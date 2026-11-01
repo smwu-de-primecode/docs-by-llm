@@ -88,16 +88,16 @@
 | OPS-04 | 시스템 상태 | 권장 | 다음 단계 | 미룸 |  |  |
 | OPS-05 | 지원 언어 목록은 관리 화면 없이 설정과 마이그레이션으로 관… | 필수 | 1주차 | 대기 |  |  |
 | OPS-06 | 뱃지 관리 | 권장 | 다음 단계 | 미룸 |  |  |
-| SEC-01 | XSS | 필수 | 1주차 | 대기 |  |  |
+| SEC-01 | XSS | 필수 | 1주차 | 진행 | web d7898e6 | `dangerouslySetInnerHTML` 금지 린트. DOMPurify 렌더러·CSP는 남음 |
 | SEC-02 | CSRF | 필수 | 1주차 | 대기 |  |  |
 | SEC-03 | SQL 인젝션 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
 | SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
-| SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 대기 |  |  |
-| SEC-06 | 타입 혼동 | 필수 | 2주차 | 대기 |  |  |
+| SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 진행 | judgement 1da616c | arm64 실행 VM 준비 문서(네트워크 차단·VM 분리). 엔진 설치·탈출 시도 검사는 S1 |
+| SEC-06 | 타입 혼동 | 필수 | 2주차 | 진행 | server 797a3bf, web d8141be | 요청 DTO의 알 수 없는 필드 거부와 테스트, `===` 강제 린트. JSONB JSON Schema 검사는 기능별로 |
 | SEC-07 | 퍼징 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
 | SEC-08 | 접근 제어 | 필수 | 1주차 | 대기 |  |  |
 | SEC-09 | 인증·세션 | 필수 | 1주차 | 대기 |  |  |
-| SEC-10 | 전송·보안 헤더 | 필수 | 1주차 | 대기 |  |  |
+| SEC-10 | 전송·보안 헤더 | 필수 | 1주차 | 진행 | web 5a9ecfd | 개발 서버 COOP·COEP 헤더. 서버 보안 헤더·HSTS·CSP는 남음 |
 | SEC-11 | 파일 업로드·내보내기 | 필수 | 1주차 | 대기 |  |  |
 | SEC-12 | AI 프롬프트 인젝션 | 필수 | 4주차(조건부) | 대기 |  |  |
 | SEC-13 | 서비스 거부 | 필수 | 2주차 | 대기 |  |  |
@@ -113,3 +113,16 @@
 | NFR-09 | 테스트 | 필수 | 전 주차 | 대기 |  |  |
 | NFR-10 | 문서화 | 필수 | 전 주차 | 대기 |  |  |
 | NFR-11 | 화면 언어 | 필수 | 전 주차 | 대기 |  |  |
+
+## 기반 작업 기록
+
+요구사항 ID에 딱 맞지 않는 기반 작업입니다.
+
+| 날짜 | 저장소 | 내용 |
+| --- | --- | --- |
+| 11/1 | db-artifacts | V1에 데이터 모델 변경 11건 반영(요구사항 명세서 '데이터 모델 변경 사항') |
+| 11/2 | server | 4주 범위 테이블 41개의 JPA 엔티티와 응답·요청 DTO(`ddl-auto=validate` 통과). 다음 단계·범위 밖 전용 5개(`pii.consent_record`, `problem_review`, `banned_word`, `code_snapshot`, `execution_trace`)는 제외. WebSocket·springdoc 3.2.0 의존성 |
+| 11/2 | web | Vite + React + TypeScript 앱, 디자인 토큰·컴포넌트 스타일, 같은 출처 글꼴 4종, 컴포넌트 7종(Icon·Button·TextField·Banner·ErrorHint·Top·AppBar) |
+| 11/2 | infra | SeaweedFS(S3 호환, MinIO 대체) 추가, `.env.example` |
+| 11/2 | judgement | 실행 VM(OCI Ampere A1, arm64) 준비 문서 |
+| 11/2 | 전체 | 모든 저장소 CLAUDE.md에 주석 작성 원칙(짧은 명사형) 추가 |
