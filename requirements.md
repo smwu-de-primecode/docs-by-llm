@@ -270,6 +270,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 파일 | S3 호환 스토리지(개발 시 SeaweedFS). PDF는 API가 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달 | COEP를 켜면 다른 출처의 리소스가 막힘. MinIO는 2026년 커뮤니티 저장소 보관과 이미지 배포 중단으로 제외 |
 | 배포 | Nginx 하나의 도메인에서 `/`, `/api/`, `/ws/`, `/collab/`로 나눔. Docker Compose, 서비스 VM과 실행 VM 분리 | 같은 출처로 두어 쿠키·CORS·COEP 문제를 없앰 |
 | 타입 공유 | springdoc-openapi로 명세를 만들고 openapi-typescript 또는 orval로 TypeScript 타입 생성 | springdoc의 Spring Boot 4 지원 버전 확인 필요 |
+| API 호환 | 경로에 버전을 두지 않고 호환되는 변경(엔드포인트·필드·열거형 값 추가)만 함. 의미가 바뀌면 확장 → 전환 → 정리, server를 먼저 배포. 규칙과 영역별 설계는 [API 설계](api/README.md) | 열어 둔 탭, 서버 2대 순차 배포, collab 별도 배포로 이전 코드와 새 코드가 함께 돎 |
 | 관측·부하 | Prometheus, Grafana, k6 |  |
 | 태블릿 앱 | Flutter WebView 셸(선택) | 학생 웹 화면을 그대로 사용 |
 | AI | 제공사·모델 미정 | 확인이 필요한 사항 참고 |
