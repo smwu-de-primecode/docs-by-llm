@@ -1,6 +1,6 @@
 # PrimeCode 시스템 설계서
 
-Oct 30, 2026 · @Shin Yuna
+Oct 30, 2026 · @Shin Yuna · 11월 2일 개정(서버 실행 엔진 go-judge, ADR-001)
 
 > 11월 1일 기준: [요구사항 명세서](requirements.md)와 다르면 명세서를 따릅니다. 데이터 모델은 명세서의 '데이터 모델 변경 사항'을 반영한 db-artifacts 저장소의 `migrations/V1__init_schema.sql`이 기준이며, 이 문서의 ERD와 테이블 명세(테이블 39개, 검사 41건 기준)에는 그 변경이 아직 반영되어 있지 않습니다. 반영 후 DDL은 테이블 46개, 검사 93건입니다.
 
@@ -8,7 +8,7 @@ Oct 30, 2026 · @Shin Yuna
 
 PrimeCode는 중학교 정보 수업에서 PRIMM(예측·실행·조사·수정·제작) 단계를 지원하는 실시간 코딩 수업 플랫폼입니다. 대학원 과제용 프로토타입이자 제품화를 고려한 포트폴리오 프로젝트로, 다음 원칙에 따라 설계했습니다.
 
-- **검증된 오픈소스 활용:** 서버 실행·채점은 Piston(대안 Judge0 CE), 동시 편집은 Yjs와 Hocuspocus, 에디터는 CodeMirror 6을 사용합니다.
+- **검증된 오픈소스 활용:** 서버 실행·채점은 go-judge, 동시 편집은 Yjs와 Hocuspocus, 에디터는 CodeMirror 6을 사용합니다.
 - **상태는 서버 메모리 밖에:** 실시간 상태는 Redis, 영속 데이터와 변경 이력은 PostgreSQL에 둡니다. 서버를 여러 대로 늘려도 같게 동작합니다.
 - **채점은 항상 서버에서:** 실행은 언어에 따라 브라우저(WebAssembly) 또는 서버에서 하지만, 학생 기기의 실행 결과는 채점에 쓰지 않습니다.
 - **개인정보 최소화:** 실명과 동의 기록은 별도 `pii` 스키마에 두고, 학습 데이터는 가명 ID로만 연결합니다.
@@ -54,11 +54,11 @@ PrimeCode는 중학교 정보 수업에서 PRIMM(예측·실행·조사·수정�
 
 ### 서버 실행 엔진
 
-서버 실행과 채점에는 Piston을 기본 엔진으로 권합니다. Judge0의 기본 컴파일러 이미지는 Kotlin 1.3.70, OpenJDK 13, Rust 1.40, Swift 5.2.3, Go 1.13.5, TypeScript 3.7.4로 2020년 무렵 버전입니다([judge0-compilers](https://github.com/amikryukov/judge0-compilers)). 최신 언어를 쓰려면 이 이미지를 직접 다시 만들어야 합니다.
+서버 실행과 채점에는 go-judge를 씁니다([ADR-001](adr/001-execution-engine.md)). 스파이크 S1에서 Piston과 같은 기준(탈출 시도 5종, Kotlin 제출 10초)으로 비교해 정했습니다.
 
-- **Piston:** MIT 라이선스이고, 언어를 패키지 단위로 버전을 지정해 설치합니다. 지원 목록에 Kotlin, Rust, Swift, Go, TypeScript, Dart가 있습니다([Piston README](https://github.com/coryvirok/piston)).
-- **엔진을 바꿀 수 있는 구조:** 대기열과 결과 매칭은 API 서버가 직접 하므로, 엔진은 코드를 받아 격리 실행하고 결과만 돌려줍니다. 언어마다 `programming_language.server_engine`으로 엔진을 고르므로 일부 언어만 Judge0에 남겨 둘 수도 있습니다.
-- **도입 전 확인:** Piston README는 Docker를 주된 격리 수단으로 설명합니다. isolate를 쓰는 Judge0와 격리 수준을 비교하고, 저장소의 유지보수 상태와 언어 패키지의 실제 최신 버전도 확인하십시오. Judge0를 쓴다면 cgroup v1 설정이 필요합니다.
+- **go-judge:** MIT 라이선스이고 공식 arm64 이미지가 있습니다. 엔진이 언어 목록을 정하지 않으며, 엔진 이미지에 넣은 런타임을 API 서버가 명령줄로 실행합니다. 요청마다 CPU 시간·메모리·프로세스 수·출력 크기를 지정하고, 컴파일 결과를 캐시해 테스트케이스마다 다시 컴파일하지 않습니다. 학생 코드에는 seccomp가 걸리고, 엔진 컨테이너는 privileged가 아닙니다([go-judge](https://github.com/criyle/go-judge)).
+- **엔진을 바꿀 수 있는 구조:** 대기열과 결과 매칭은 API 서버가 직접 하므로, 엔진은 코드를 받아 격리 실행하고 결과만 돌려줍니다. 언어마다 `programming_language.server_engine`으로 엔진을 고르므로, S1을 통과한 Piston으로 되돌리거나 일부 언어만 남겨 둘 수 있습니다.
+- **제외한 엔진:** Judge0는 arm64 이미지가 없고 cgroup v1이 필요하며, 기본 컴파일러 이미지가 Kotlin 1.3.70, OpenJDK 13 등 2020년 무렵 버전입니다([judge0-compilers](https://github.com/amikryukov/judge0-compilers)). Piston은 공식 이미지가 amd64 전용이고 업스트림 유지보수가 멈춰, arm64로 직접 빌드한 S1 구성을 되돌릴 대안으로만 남깁니다([Piston](https://github.com/engineer-man/piston)).
 
 Kotlin 같은 JVM 언어에는 다음을 추가로 반영했습니다.
 
@@ -94,7 +94,7 @@ Kotlin 같은 JVM 언어에는 다음을 추가로 반영했습니다.
 | Redis | 로그인 세션, 수업 실시간 상태, 실행·채점 대기열, 제출 빈도, 접속·마지막 반응 시각, 이벤트 집계 버퍼 | 원자적 연산과 서버 간 공유 |
 | 오브젝트 스토리지 | PDF 수업 자료 원본 | 대용량 파일. API가 권한을 확인한 뒤 Nginx X-Accel-Redirect로 같은 출처에서 전달(COEP 때문에 서명된 URL 직접 다운로드는 쓰지 않음) |
 | 브라우저 | 대표 탭 잠금(Web Locks), WebAssembly 실행 엔진 캐시, Python 실시간 추적 기록 | 서버로 보낼 필요가 없는 상태 |
-| 실행 엔진 내부 저장소 | 엔진 내부 작업 기록(Judge0를 쓸 경우) | Judge0를 쓰면 자체 PostgreSQL·Redis가 따로 생김. 결과는 API 서버가 받아 우리 DB에 기록 |
+| 실행 엔진 내부 저장소 | 컴파일 결과 캐시(go-judge 파일 캐시) | API 서버가 제출을 마치면 지우고, 엔진이 30분 뒤 남은 것을 정리. 결과는 API 서버가 받아 우리 DB에 기록 |
 
 Redis 키는 다음과 같이 설계합니다.
 
@@ -195,7 +195,7 @@ erDiagram
 
     programming_language {
         text code PK "python kotlin cpp ..."
-        text server_engine "PISTON JUDGE0"
+        text server_engine "GO_JUDGE PISTON"
         text server_runtime
         text server_version
         text browser_engine "PYODIDE QUICKJS RUNNO_CLANG ..."
@@ -610,7 +610,7 @@ DDL(`V1__init_schema.sql`)은 PostgreSQL 18.6(PGlite)에서 전체 실행과 제
 | 브라우저 엔진은 있는데 버전이 없는 언어 | 거부(`programming_language_browser_pair`) |
 | 서버 전용 언어에 실시간 추적 지정 | 거부 |
 | 제한 시간 배율이 1.0\~5.0 밖 | 거부 |
-| 같은 엔진·런타임·버전 중복 등록 | 거부(`programming_language_runtime_key`). 다른 언어를 Judge0 엔진으로 등록하는 것은 허용 |
+| 같은 엔진·런타임·버전 중복 등록 | 거부(`programming_language_runtime_key`). 다른 엔진(PISTON)으로 등록하는 것은 허용, Judge0는 거부(`programming_language_server_engine_check`) |
 | 목록에 없는 언어로 제출 | 거부(외래 키). Kotlin 제출은 허용 |
 | 같은 분반에 두 번째 담당 교사 | 거부(`section_member_one_teacher`), 조교 추가는 허용 |
 | 학교 없는 교사 계정 | 거부(`app_user_school_required`) |
