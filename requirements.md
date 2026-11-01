@@ -273,7 +273,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 관측·부하 | Prometheus, Grafana, k6 |  |
 | 태블릿 앱 | Flutter WebView 셸(선택) | 학생 웹 화면을 그대로 사용 |
 | AI | 제공사·모델 미정 | 확인이 필요한 사항 참고 |
-| 저장소 | 구성 요소마다 저장소를 따로 둠(GitHub 조직 smwu-de-primecode): docs-by-llm, db-artifacts(DB 형상), server(API 서버), web, judgement(실행·채점 엔진), collab, infra | 저장소별로 독립해 관리. DB 스키마는 db 저장소만 바꾸고 api는 검증만 함. 로고 원본은 `Logo(Human)`에 그대로 둠 |
+| 저장소 | 구성 요소마다 저장소를 따로 둠(GitHub 조직 smwu-de-primecode): docs-by-llm, db-artifacts(DB 형상), server(API 서버), web, judgement(실행·채점 엔진), collab, infra | 저장소별로 독립해 관리. DB 스키마는 db-artifacts 저장소만 바꾸고 server는 검증만 함. 로고 원본은 `Logo(Human)`에 그대로 둠 |
 
 ## 데이터 모델 변경 사항
 

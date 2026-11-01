@@ -37,11 +37,11 @@
 | --- | --- | --- |
 | 일정 | 명세서는 5주 기준 | 이 문서의 4주 일정으로 바꾸고, 명세서의 '5주 일정' 절과 우선순위를 고칩니다 |
 | 이름 | 명세서·설계서는 '코드마루', 로고·디자인·폴더는 'PrimeCode' | PrimeCode로 통일(디자인 결정 문서와 같음). 문서 제목과 본문을 바꿉니다 |
-| 저장소 구조 | `APIServer/PrimeCodeServer`(커밋 없는 git), 빈 `Front`·`OnlineJudging` | **구성 요소마다 저장소를 따로 둠**(docs·db·api·web·judge·collab·infra, 4.1). DB 형상은 db 저장소가 맡고 api는 검증만 |
+| 저장소 구조 | `APIServer/PrimeCodeServer`(커밋 없는 git), 빈 `Front`·`OnlineJudging` | **구성 요소마다 저장소를 따로 둠**(docs-by-llm·db-artifacts·server·web·judgement·collab·infra, 4.1). DB 형상은 db-artifacts 저장소가 맡고 server는 검증만 |
 | JDK | `build.gradle.kts`는 toolchain 17, 이 Mac에는 JDK 23 | **JDK 23으로 정함.** 가상 스레드를 켜되, JDK 23은 `synchronized` 안에서 I/O를 하면 캐리어 스레드에 고정되므로 잠금이 필요하면 `ReentrantLock`을 씁니다 |
 | DDL | 명세서의 '데이터 모델 변경 사항' 11건이 `V1`에 아직 없음(`ai_conversation`, `bulk_job`, `assignment_branch_rule` 등, 채점 래퍼도 아직 `{{CALLS}}` 방식) | 1일차에 V1을 한 번에 고치고 `schema_check.mjs`에 검사를 추가합니다. 4주 안에 만들지 않을 기능의 테이블도 지금 넣어 두면 이후 마이그레이션이 생기지 않습니다 |
 | 개발 환경 | Docker Desktop(CLI가 PATH에 없음), Postgres.app 18(5432에서 실행 중), Apple Silicon(arm64) | 개발 DB는 Postgres.app을 쓰고, Redis·MinIO만 Docker Compose로 띄웁니다. Piston 언어 패키지는 x86_64용일 가능성이 커서 실행 엔진은 처음부터 x86_64 Linux VM에 둡니다(SEC-05의 'VM 분리'도 함께 충족) |
-| 문서 형식 | 명세서·설계서가 .docx라 Claude Code가 표를 제대로 읽기 어려움 | Claude Docs에서 Markdown으로 내보내 `docs/`에 두고, 이후 기준은 저장소의 Markdown으로 합니다 |
+| 문서 형식 | 명세서·설계서가 .docx라 Claude Code가 표를 제대로 읽기 어려움 | Claude Docs에서 Markdown으로 내보내 docs-by-llm 저장소에 두고, 이후 기준은 저장소의 Markdown으로 합니다 |
 | 디자인 가정 | 학생 ID 규칙(→ 입학년도 4자리 + 무작위 숫자 5자리로 확정), 마감 뒤 풀이, 공개 후 수정 시 기존 버전 유지, 검수 자동 점검, 보기 설정 계정 저장 | 학생 ID 규칙은 확정했습니다. 나머지는 해당 주차 전에 정합니다 |
 | brand purple | `#c600ef`(로고 고리)로 해석함 | 확인만 하면 됩니다 |
 | 조교 | 대화에서는 "학생도 조교 가능", 명세서는 "교사 계정만" | 명세서를 따릅니다(ADM-08) |
@@ -90,21 +90,21 @@
 
 ### 4.1 저장소 구조
 
-구성 요소마다 저장소를 따로 둡니다(11/1 결정). `PrimeCode/`는 저장소들을 모아 두는 작업 폴더일 뿐 git 저장소가 아닙니다. GitHub 저장소는 조직 [smwu-de-primecode](https://github.com/smwu-de-primecode)에 하나씩 있고, 아래 트리의 두 번째 열이 저장소 이름입니다(로컬 폴더 이름과 다른 곳이 있음).
+구성 요소마다 저장소를 따로 둡니다(11/1 결정). `PrimeCode/`는 저장소들을 모아 두는 작업 폴더일 뿐 git 저장소가 아닙니다. GitHub 저장소는 조직 [smwu-de-primecode](https://github.com/smwu-de-primecode)에 하나씩 있고, 로컬 폴더 이름은 저장소 이름과 같습니다.
 
 ```
 PrimeCode/                      ← 작업 폴더 (git 아님)
 ├── CLAUDE.md                   ← 여러 저장소에 걸친 작업 안내 (git에 없음)
-├── docs/    docs-by-llm        ← 명세서(기준)·설계서·이 계획·진행 표·디자인 결정, 원본 .docx는 archive/
+├── docs-by-llm/                 ← 명세서(기준)·설계서·이 계획·진행 표·디자인 결정, 원본 .docx는 archive/
 │   ├── adr/                    ← 기술 결정 기록 (1주차)
 │   ├── contracts/              ← STOMP 메시지 JSON Schema (2주차~)
 │   └── design/screens/         ← 기능별 화면 Artifact의 *.dc.html 39개 (구현 참고용)
-├── db/      db-artifacts       ← DB 형상: migrations/V1__init_schema.sql, schema_check.mjs, migrate.sh(Flyway Docker)
-├── api/     server             ← Spring Boot 4, Kotlin, JDK 23. 스키마는 검증만(ddl-auto=validate)
-├── web/     web                ← React + TS + Vite. 디자인 시스템(tokens.css, bundle.css, 컴포넌트, 글꼴)은 이 저장소에 들어감
-├── judge/   judgement          ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
-├── collab/  collab             ← Hocuspocus 동시 편집 서버
-├── infra/   infra              ← 로컬 Docker Compose(Redis), 이후 Nginx·오브젝트 스토리지·모니터링·부하 테스트(k6, 가상 학생 봇)
+├── db-artifacts/                ← DB 형상: migrations/V1__init_schema.sql, schema_check.mjs, migrate.sh(Flyway Docker)
+├── server/                      ← Spring Boot 4, Kotlin, JDK 23. 스키마는 검증만(ddl-auto=validate)
+├── web/                         ← React + TS + Vite. 디자인 시스템(tokens.css, bundle.css, 컴포넌트, 글꼴)은 이 저장소에 들어감
+├── judgement/                   ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
+├── collab/                      ← Hocuspocus 동시 편집 서버
+├── infra/                       ← 로컬 Docker Compose(Redis), 이후 Nginx·오브젝트 스토리지·모니터링·부하 테스트(k6, 가상 학생 봇)
 └── Logo(Human)/                ← 로고 원본, 어느 저장소에도 넣지 않음
 ```
 
@@ -112,13 +112,13 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 | 경계 | 정하는 쪽 | 쓰는 쪽 | 방식 |
 | --- | --- | --- | --- |
-| DB 스키마 | db | api | db가 Flyway로 적용, api는 JPA `validate`. 스키마가 바뀌는 기능은 db를 먼저 커밋 |
-| REST API | api | web | springdoc가 만든 OpenAPI 명세에서 TypeScript 클라이언트 생성 |
-| 실시간 메시지 | docs/contracts | api, web, collab | STOMP 메시지를 JSON Schema로 정의 |
-| 동시 편집 | api | collab | collab이 `/internal/collab/**`로 인증·저장·잠금 확인 |
-| 실행·채점 | api | judge | api가 대기열·채점 래퍼를 맡고 judge 엔진에 HTTP로 실행만 맡김 |
+| DB 스키마 | db-artifacts | server | db-artifacts가 Flyway로 적용, server는 JPA `validate`. 스키마가 바뀌는 기능은 db-artifacts를 먼저 커밋 |
+| REST API | server | web | springdoc가 만든 OpenAPI 명세에서 TypeScript 클라이언트 생성 |
+| 실시간 메시지 | docs-by-llm/contracts | server, web, collab | STOMP 메시지를 JSON Schema로 정의 |
+| 동시 편집 | server | collab | collab이 `/internal/collab/**`로 인증·저장·잠금 확인 |
+| 실행·채점 | server | judgement | server가 대기열·채점 래퍼를 맡고 judgement 엔진에 HTTP로 실행만 맡김 |
 
-디자인 Artifact 두 개의 파일은 Claude Code에서 내려받을 수 있습니다. 디자인 시스템 파일은 web 저장소에, 기능별 화면 `.dc.html`은 docs 저장소의 `design/screens/`에 둡니다. 화면을 구현할 때 세션이 해당 `.dc.html`을 직접 읽게 하는 것이 말로 설명하는 것보다 정확합니다.
+디자인 Artifact 두 개의 파일은 Claude Code에서 내려받을 수 있습니다. 디자인 시스템 파일은 web 저장소에, 기능별 화면 `.dc.html`은 docs-by-llm 저장소의 `design/screens/`에 둡니다. 화면을 구현할 때 세션이 해당 `.dc.html`을 직접 읽게 하는 것이 말로 설명하는 것보다 정확합니다.
 
 ### 4.2 CLAUDE.md
 
@@ -128,9 +128,9 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 ### 4.3 문서 기준 한 곳으로
 
-명세서와 설계서는 Claude Docs에서 Markdown으로 내보내 docs 저장소에 넣었고, 이후 수정은 이 Markdown에만 합니다. 두 곳을 같이 고치면 반드시 어긋납니다.
+명세서와 설계서는 Claude Docs에서 Markdown으로 내보내 docs-by-llm 저장소에 넣었고, 이후 수정은 이 Markdown에만 합니다. 두 곳을 같이 고치면 반드시 어긋납니다.
 
-### 4.4 진행 표 (docs/progress.md)
+### 4.4 진행 표 (progress.md)
 
 요구사항 ID 한 줄에 상태(대기·진행·리뷰·완료·미룸), 브랜치·커밋, 비고를 둡니다. 여러 저장소에 걸친 요구사항은 비고에 저장소별 커밋을 적습니다. 관제 세션이 하루 끝에 갱신하고, 주간 게이트에서 이 표로 판정합니다.
 
@@ -138,8 +138,8 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 저장소마다 자기 CI를 둡니다. 1주차에 다음을 넣고 이후 계속 늘립니다.
 
-- db: `npm run check`(schema_check), 빈 PostgreSQL에 `migrate.sh` 적용
-- api: `./gradlew test`(Testcontainers로 PostgreSQL·Redis, 스키마는 db 저장소의 마이그레이션을 내려받아 적용), semgrep(문자열 결합 쿼리)
+- db-artifacts: `npm run check`(schema_check), 빈 PostgreSQL에 `migrate.sh` 적용
+- server: `./gradlew test`(Testcontainers로 PostgreSQL·Redis, 스키마는 db-artifacts 저장소의 마이그레이션을 내려받아 적용), semgrep(문자열 결합 쿼리)
 - web: lint(`===`만 허용, `dangerouslySetInnerHTML` 금지 규칙), typecheck, 테스트
 - 모든 저장소: gitleaks(비밀 정보)
 - 4주차: Schemathesis(OpenAPI 기반 퍼징) 짧은 실행
@@ -161,10 +161,10 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 ### 5.2 세션 운영 규칙
 
-- **관제 세션 하나:** 작업 폴더(`PrimeCode/`)에서 엽니다. 계획, `progress.md`, 저장소 사이의 약속(OpenAPI, `docs/contracts/`), 각 저장소의 병합을 맡습니다. 작업 세션은 여기서 시작하고, 끝나면 보고를 받습니다.
-- **작업 세션은 저장소 하나에서:** 세션을 저장소 폴더(예: `PrimeCode/api`)에서 열어야 worktree로 격리할 수 있습니다. 같은 저장소에서 세션 두 개를 동시에 돌릴 때는 반드시 worktree로 나눕니다.
-- **api와 web에 걸친 기능:** api 세션이 먼저 API와 테스트를 끝내 OpenAPI 명세를 내고, web 세션이 그 명세로 생성한 TypeScript 클라이언트로 화면을 만듭니다. 둘을 동시에 돌려야 하면 관제 세션에서 요청·응답 형식을 먼저 정해 둡니다. STOMP 메시지 형식은 `docs/contracts/`에 JSON Schema로 둡니다.
-- **동시에 3개까지:** 사람이 리뷰할 수 있는 양을 넘기면 품질이 무너집니다. 저장소 안의 공통 파일(api의 SecurityConfig, web의 라우터·탐색 막대)을 두 세션이 같이 고치지 않게 합니다.
+- **관제 세션 하나:** 작업 폴더(`PrimeCode/`)에서 엽니다. 계획, `progress.md`, 저장소 사이의 약속(OpenAPI, `docs-by-llm/contracts/`), 각 저장소의 병합을 맡습니다. 작업 세션은 여기서 시작하고, 끝나면 보고를 받습니다.
+- **작업 세션은 저장소 하나에서:** 세션을 저장소 폴더(예: `PrimeCode/server`)에서 열어야 worktree로 격리할 수 있습니다. 같은 저장소에서 세션 두 개를 동시에 돌릴 때는 반드시 worktree로 나눕니다.
+- **server와 web에 걸친 기능:** server 세션이 먼저 API와 테스트를 끝내 OpenAPI 명세를 내고, web 세션이 그 명세로 생성한 TypeScript 클라이언트로 화면을 만듭니다. 둘을 동시에 돌려야 하면 관제 세션에서 요청·응답 형식을 먼저 정해 둡니다. STOMP 메시지 형식은 `docs-by-llm/contracts/`에 JSON Schema로 둡니다.
+- **동시에 3개까지:** 사람이 리뷰할 수 있는 양을 넘기면 품질이 무너집니다. 저장소 안의 공통 파일(server의 SecurityConfig, web의 라우터·탐색 막대)을 두 세션이 같이 고치지 않게 합니다.
 - **하루 한 번 이상 병합:** 저장소마다 오래 떨어진 브랜치는 통합 비용이 큽니다.
 
 ### 5.3 요구사항 묶음 하나를 처리하는 순서
@@ -178,9 +178,9 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 세션 시작 템플릿:
 
 ```
-[요구사항] ADM-03 (docs/requirements.md '조직·계정·수강 관리')
-[참고 화면] docs/design/screens/CsvImport.dc.html, Roster.dc.html
-[저장소] api(organization·identity 패키지)와 web(/t/sections/:id/roster/import). 저장소마다 따로 커밋
+[요구사항] ADM-03 (docs-by-llm/requirements.md '조직·계정·수강 관리')
+[참고 화면] docs-by-llm/design/screens/CsvImport.dc.html, Roster.dc.html
+[저장소] server(organization·identity 패키지)와 web(/t/sections/:id/roster/import). 저장소마다 따로 커밋
 [완료 기준] 수용 기준을 테스트로:
   - "ADM-03 30행 중 2행이 오류면 28명을 만들고 오류 사유를 보여 준다"
   - "ADM-03 같은 파일을 다시 올려도 중복 생성되지 않는다"
