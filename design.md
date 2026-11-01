@@ -100,7 +100,9 @@ Redis 키는 다음과 같이 설계합니다.
 
 | 키 | 자료형 | 내용 |
 | --- | --- | --- |
-| `session:user:{userId}` | 문자열 (TTL) | 활성 세션 ID. 존재하면 새 로그인을 거부하고 교사가 해제 |
+| `session:user:{userId}` | 집합 (TTL) | 그 계정의 세션 ID. 다른 세션이 살아 있으면 로그인은 허용하고 경고(AUTH-02), 교사가 해제할 때 모두 지움 |
+| `login:fail:{loginId}` | 문자열 (TTL 10분) | 연속 로그인 실패 수. 5번이면 잠금(AUTH-07) |
+| `login:code:{userId}` | 해시 (TTL 10분) | 교사가 발급한 일회용 로그인 코드의 해시와 남은 시도 수(AUTH-08) |
 | `lesson:{sessionId}:state` | 해시 | 화면 모드, 조작 잠금, 자료·페이지, 배정 과제, `version`. Lua 스크립트로 버전과 함께 원자적으로 변경 |
 | `lesson:{sessionId}:edit-lock` | 집합 | 교사가 편집을 잠근 학생 ID. 동시 편집 서버가 확인 |
 | `lesson:{sessionId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각. 무활동 학생 조회 |
@@ -581,7 +583,7 @@ erDiagram
 | 커뮤니티 | `user_badge` | 사용자별 뱃지와 등급 | 2 |
 | AI 피드백 | `ai_feedback_rule` | 교사 자연어 원문과 확인된 규칙(분반 기본·과제별) | 3 |
 | AI 피드백 | `ai_feedback` | 제공한 피드백, 모델, 토큰 수, 학생 평가 | 3 |
-| 인증·감사 | `login_history` | 로그인 결과(동시 세션 거부 포함) | 1 |
+| 인증·감사 | `login_history` | 로그인 결과(동시 세션 경고 포함) | 1 |
 | 인증·감사 | `audit_log` | 비밀번호 재설정, 세션 해제, 실명 조회, 편집 잠금 등 조치 이력 | 1 |
 
 ## DDL 설계 결정과 검증
