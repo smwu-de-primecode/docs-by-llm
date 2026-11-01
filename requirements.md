@@ -1,6 +1,6 @@
 # PrimeCode 요구사항 명세서
 
-Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙)
+Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙, 실행 VM arm64, 개발용 S3 저장소 SeaweedFS)
 
 PrimeCode 4주 구현의 기준이 되는 요구사항입니다. 교사와 학생 기능을 중심으로 구현하고, 플랫폼 관리자는 일부 기능만 구현하며, 학교·교육청 관리자는 권한 구조에만 반영합니다. 이 문서와 [PrimeCode 시스템 설계서](design.md)가 다르면 이 문서를 따릅니다.
 
@@ -265,9 +265,9 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 인증 | Spring Security 세션, Spring Session(Redis), CSRF 토큰 | 서버에서 세션을 끊을 수 있어 동시 세션 제한·일괄 해제 가능 |
 | 실시간 메시지 | STOMP(Spring WebSocket), Redis Pub/Sub | 여러 서버 인스턴스 사이 메시지 전달 |
 | 동시 편집 | Hocuspocus(Node.js)와 Yjs. API가 발급한 단기 토큰으로 인증하고, 저장은 API를 거침 | JVM용 Yjs 서버는 검증 사례가 적음 |
-| 서버 실행·채점 | Piston(기본), Judge0(대안), 별도 VM. 대기열은 API 서버가 Redis로 관리 | Judge0 기본 이미지의 컴파일러는 2020년 무렵 버전. Piston의 격리 수준은 도입 전에 검증 |
+| 서버 실행·채점 | Piston(기본), Judge0(대안), 별도 VM(OCI Ampere A1, arm64). 대기열은 API 서버가 Redis로 관리 | Judge0 기본 이미지의 컴파일러는 2020년 무렵 버전. Piston의 격리 수준은 도입 전에 검증. Piston·Judge0 공식 이미지와 Piston 언어 패키지는 amd64 전용이라 Piston을 VM에서 직접 빌드하고, Judge0는 arm64에서 쓰기 어려움. 최종 선택은 스파이크 S1 뒤 ADR-001 |
 | 데이터 | PostgreSQL 16 이상(Flyway), Redis | 반정형 데이터는 JSONB |
-| 파일 | S3 호환 스토리지(개발 시 MinIO). PDF는 API가 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달 | COEP를 켜면 다른 출처의 리소스가 막힘 |
+| 파일 | S3 호환 스토리지(개발 시 SeaweedFS). PDF는 API가 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달 | COEP를 켜면 다른 출처의 리소스가 막힘. MinIO는 2026년 커뮤니티 저장소 보관과 이미지 배포 중단으로 제외 |
 | 배포 | Nginx 하나의 도메인에서 `/`, `/api/`, `/ws/`, `/collab/`로 나눔. Docker Compose, 서비스 VM과 실행 VM 분리 | 같은 출처로 두어 쿠키·CORS·COEP 문제를 없앰 |
 | 타입 공유 | springdoc-openapi로 명세를 만들고 openapi-typescript 또는 orval로 TypeScript 타입 생성 | springdoc의 Spring Boot 4 지원 버전 확인 필요 |
 | 관측·부하 | Prometheus, Grafana, k6 |  |
