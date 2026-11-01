@@ -105,7 +105,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 ├── judgement/                   ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
 ├── collab/                      ← Hocuspocus 동시 편집 서버
 ├── infra/                       ← 로컬 Docker Compose(Redis·SeaweedFS), 이후 Nginx·모니터링·부하 테스트(k6, 가상 학생 봇)
-└── Logo(Human)/                ← 로고 원본, 어느 저장소에도 넣지 않음
+└── Logo(Human)/                ← 로고 원본, 고치거나 옮기지 않음(웹 로고 SVG만 web에 복사)
 ```
 
 저장소 사이의 약속은 경계 몇 곳에서만 맺습니다.
