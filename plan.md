@@ -90,21 +90,21 @@
 
 ### 4.1 저장소 구조
 
-구성 요소마다 저장소를 따로 둡니다(11/1 결정). `PrimeCode/`는 저장소들을 모아 두는 작업 폴더일 뿐 git 저장소가 아닙니다. GitHub에도 저장소를 하나씩 만듭니다.
+구성 요소마다 저장소를 따로 둡니다(11/1 결정). `PrimeCode/`는 저장소들을 모아 두는 작업 폴더일 뿐 git 저장소가 아닙니다. GitHub 저장소는 조직 [smwu-de-primecode](https://github.com/smwu-de-primecode)에 하나씩 있고, 아래 트리의 두 번째 열이 저장소 이름입니다(로컬 폴더 이름과 다른 곳이 있음).
 
 ```
 PrimeCode/                      ← 작업 폴더 (git 아님)
 ├── CLAUDE.md                   ← 여러 저장소에 걸친 작업 안내 (git에 없음)
-├── docs/    primecode-docs     ← 명세서(기준)·설계서·이 계획·진행 표·디자인 결정, 원본 .docx는 archive/
+├── docs/    docs-by-llm        ← 명세서(기준)·설계서·이 계획·진행 표·디자인 결정, 원본 .docx는 archive/
 │   ├── adr/                    ← 기술 결정 기록 (1주차)
 │   ├── contracts/              ← STOMP 메시지 JSON Schema (2주차~)
 │   └── design/screens/         ← 기능별 화면 Artifact의 *.dc.html 39개 (구현 참고용)
-├── db/      primecode-db       ← DB 형상: migrations/V1__init_schema.sql, schema_check.mjs, migrate.sh(Flyway Docker)
-├── api/     primecode-api      ← Spring Boot 4, Kotlin, JDK 23. 스키마는 검증만(ddl-auto=validate)
-├── web/     primecode-web      ← React + TS + Vite. 디자인 시스템(tokens.css, bundle.css, 컴포넌트, 글꼴)은 이 저장소에 들어감
-├── judge/   primecode-judge    ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
-├── collab/  primecode-collab   ← Hocuspocus 동시 편집 서버
-├── infra/   primecode-infra    ← 로컬 Docker Compose(Redis), 이후 Nginx·오브젝트 스토리지·모니터링·부하 테스트(k6, 가상 학생 봇)
+├── db/      db-artifacts       ← DB 형상: migrations/V1__init_schema.sql, schema_check.mjs, migrate.sh(Flyway Docker)
+├── api/     server             ← Spring Boot 4, Kotlin, JDK 23. 스키마는 검증만(ddl-auto=validate)
+├── web/     web                ← React + TS + Vite. 디자인 시스템(tokens.css, bundle.css, 컴포넌트, 글꼴)은 이 저장소에 들어감
+├── judge/   judgement          ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
+├── collab/  collab             ← Hocuspocus 동시 편집 서버
+├── infra/   infra              ← 로컬 Docker Compose(Redis), 이후 Nginx·오브젝트 스토리지·모니터링·부하 테스트(k6, 가상 학생 봇)
 └── Logo(Human)/                ← 로고 원본, 어느 저장소에도 넣지 않음
 ```
 

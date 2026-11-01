@@ -273,11 +273,11 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 관측·부하 | Prometheus, Grafana, k6 |  |
 | 태블릿 앱 | Flutter WebView 셸(선택) | 학생 웹 화면을 그대로 사용 |
 | AI | 제공사·모델 미정 | 확인이 필요한 사항 참고 |
-| 저장소 | 구성 요소마다 저장소를 따로 둠: primecode-docs, primecode-db(DB 형상), primecode-api, primecode-web, primecode-judge(실행·채점 엔진), primecode-collab, primecode-infra | 저장소별로 독립해 관리. DB 스키마는 db 저장소만 바꾸고 api는 검증만 함. 로고 원본은 `Logo(Human)`에 그대로 둠 |
+| 저장소 | 구성 요소마다 저장소를 따로 둠(GitHub 조직 smwu-de-primecode): docs-by-llm, db-artifacts(DB 형상), server(API 서버), web, judgement(실행·채점 엔진), collab, infra | 저장소별로 독립해 관리. DB 스키마는 db 저장소만 바꾸고 api는 검증만 함. 로고 원본은 `Logo(Human)`에 그대로 둠 |
 
 ## 데이터 모델 변경 사항
 
-아래 변경은 2026년 11월 1일 primecode-db 저장소의 V1(`migrations/V1__init_schema.sql`)에 모두 반영했습니다. 반영 후 테이블 46개(public 44, pii 2), 파티션 3개, 인덱스 109개이고, `schema_check.mjs` 검사 93건이 모두 통과하며, PostgreSQL 18.6(Postgres.app)에 Flyway로 적용됩니다. 아직 배포 전이므로 이후 변경도 V1을 직접 고치고 검사를 함께 추가합니다.
+아래 변경은 2026년 11월 1일 db-artifacts 저장소의 V1(`migrations/V1__init_schema.sql`)에 모두 반영했습니다. 반영 후 테이블 46개(public 44, pii 2), 파티션 3개, 인덱스 109개이고, `schema_check.mjs` 검사 93건이 모두 통과하며, PostgreSQL 18.6(Postgres.app)에 Flyway로 적용됩니다. 아직 배포 전이므로 이후 변경도 V1을 직접 고치고 검사를 함께 추가합니다.
 
 | 변경 | 내용 | 관련 요구사항 |
 | --- | --- | --- |
@@ -337,7 +337,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
    - PDF 수업 자료: 설계서의 '서명된 URL로 직접 다운로드'가 아니라 같은 출처로 전달합니다.
    - AI 피드백 데이터: 단일 응답이 아니라 대화 구조입니다.
    - 채점 래퍼: 테스트케이스 입력을 표준 입력의 JSON으로 전달합니다.
-2. DDL과 검증 스크립트는 primecode-db 저장소의 `migrations/V1__init_schema.sql`과 `schema_check.mjs`에 둡니다. 데이터 모델 변경 사항을 반영할 때는 검사도 함께 추가합니다.
+2. DDL과 검증 스크립트는 db-artifacts 저장소의 `migrations/V1__init_schema.sql`과 `schema_check.mjs`에 둡니다. 데이터 모델 변경 사항을 반영할 때는 검사도 함께 추가합니다.
 3. 커밋, PR, 테스트 이름에 요구사항 ID를 씁니다(예: `ADM-03`).
 4. 요구사항이 바뀌면 이 문서를 먼저 고친 뒤 구현합니다. 우선순위는 표의 우선순위 칸을 고칩니다.
 5. '구현하지 않는 범위'에 있는 항목은 요청이 없으면 만들지 않습니다.
