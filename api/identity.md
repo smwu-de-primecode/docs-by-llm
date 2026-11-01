@@ -1,0 +1,482 @@
+# 인증·계정 API
+
+2026-11-02 작성 · 공통 규칙(경로, 상태 코드, 오류, 목록, 권한 표기, 하위 호환)은 [README](README.md)를 따릅니다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 요구사항 | AUTH-01~03·06·07, ADM-02·03·05 (함께 지키는 보안: SEC-02·09·11·13·14) |
+| server 패키지 | `identity`(실명은 `identity.pii`에서만 읽음), `audit` |
+| 관련 테이블 | `app_user`, `pii.user_identity`, `pii.consent_record`(읽기), `academic_record`, `bulk_job`, `login_history`, `audit_log` |
+| Redis | `session:user:{userId}`(활성 세션), `login:fail:{loginId}`(연속 로그인 실패 수) |
+| 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 **infra 설정 필요(결정 대기)**) |
+| 주차 | 1주 (차시 종료 때 세션 일괄 해제는 3주, → [lesson.md](lesson.md)) |
+
+## 개요
+
+- 로그인은 세션 쿠키 방식이고 `/api/auth/**` 5개는 구현되어 동결입니다. 1주에 같은 경로에 활성 세션 1개(AUTH-02)와 로그인 실패 잠금(AUTH-07)을 더합니다. 기존 응답에 오류 코드만 추가되는 호환 변경입니다.
+- 계정은 두 경로로 생깁니다. 플랫폼 관리자가 교사 계정을 발급하고(ADM-02), 교사가 CSV·엑셀로 학생 계정을 일괄 생성합니다(ADM-03: 업로드 → 미리보기 → 반영 → 안내문 인쇄). 임시 비밀번호는 응답으로 한 번만 주고 어디에도 평문으로 남기지 않습니다.
+- 만든 계정은 `/api/users/{userId}/...` 조치로 관리합니다(임시 비밀번호, 세션 해제, 잠금·해제, 탈퇴. ADM-05). 조치마다 `audit_log`에 남깁니다.
+- 실명을 누가 언제 받고 언제 감사 로그를 남기는지 이 문서가 정하고, 다른 영역(분반 명단, 게시판 작성자 표시·익명 확인)이 따릅니다.
+- 계정 목록(교사 목록, 학교 학생 검색)도 여기서 정합니다. 조교 지정·수강 배정 화면은 이 목록에서 고른 `userId`를 [organization.md](organization.md)의 배정 API로 보냅니다.
+
+**범위**(README 범위에 더함)
+
+| 범위 | 뜻 |
+| --- | --- |
+| 관리 학생 | `app_user.created_by`가 호출자인 학생, 또는 호출자가 담당 교사(`TEACHER`, `left_at IS NULL`)인 분반의 현재 수강 학생 |
+| 본인(작업 요청자) | `bulk_job.requested_by`가 호출자 |
+
+## 엔드포인트 요약
+
+권한 칸의 범위는 교사 기준입니다. 플랫폼 관리자는 README 권한 키 표대로 같은 키를 '전체' 범위로 가집니다.
+
+| 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/auth/csrf` | CSRF 쿠키 발급 | 누구나 | SEC-02 | 구현됨 |
+| POST | `/api/auth/login` | 로그인 | 누구나(CSRF 토큰 필요) | AUTH-01·02·03·07, SEC-09 | 구현됨 |
+| POST | `/api/auth/logout` | 로그아웃 | 본인 | AUTH-01·02 | 구현됨 |
+| GET | `/api/auth/me` | 내 계정 | 본인 | AUTH-01·06 | 구현됨 |
+| POST | `/api/auth/password` | 비밀번호 변경 | 본인 | AUTH-06 | 구현됨 |
+| POST | `/api/schools/{schoolId}/teachers` | 교사 계정 발급(1~50명) | `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-02 | 1주 |
+| GET | `/api/schools/{schoolId}/teachers` | 교사 목록(계정 관리, 조교 후보) | `ACCOUNT_LOOKUP` @ 학교(관리 정보는 `TEACHER_ACCOUNT_MANAGE` 호출자에게만) | ADM-02·05·08 | 1주 |
+| GET | `/api/schools/{schoolId}/students` | 학생 계정 검색(계정 관리, 수강 배정 후보) | `ACCOUNT_LOOKUP` @ 학교 | ADM-05·09 | 1주 |
+| POST | `/api/users/{userId}/reset-password` | 임시 비밀번호 발급 | `ACCOUNT_STATUS_MANAGE` @ 관리 학생, 교사 계정은 `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-05, AUTH-06 | 1주 |
+| POST | `/api/users/{userId}/release-session` | 활성 세션 해제 | 위와 같음 | ADM-05, AUTH-02 | 1주 |
+| POST | `/api/users/{userId}/lock` | 계정 잠금 | 위와 같음 | ADM-05 | 1주 |
+| POST | `/api/users/{userId}/unlock` | 잠금 해제(로그인 실패 잠금 포함) | 위와 같음 | ADM-05, AUTH-07 | 1주 |
+| POST | `/api/users/{userId}/withdraw` | 탈퇴 처리 | `ACCOUNT_WITHDRAW` @ 전체 | ADM-05 | 1주 |
+| POST | `/api/schools/{schoolId}/bulk-jobs` | 학생 명단 업로드와 미리보기 | `STUDENT_ACCOUNT_CREATE` @ 학교 | ADM-03, SEC-11 | 1주 |
+| GET | `/api/schools/{schoolId}/bulk-jobs` | 일괄 작업 기록 | `STUDENT_ACCOUNT_CREATE` @ 학교(교사는 본인 작업만) | ADM-03 | 1주 |
+| GET | `/api/bulk-jobs/{jobId}` | 작업 상세 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
+| POST | `/api/bulk-jobs/{jobId}/apply` | 반영과 초기 비밀번호 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
+| POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
+| POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 1주 |
+
+로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 더하는 일은 1주입니다(경로·요청·응답 그대로).
+
+## 엔드포인트 상세
+
+### 이 영역의 공통 규칙
+
+#### 관리 범위와 거부
+
+| 대상 계정 | 조치 | 권한 키 | 교사의 범위 | 플랫폼 관리자 |
+| --- | --- | --- | --- | --- |
+| 학생 | 임시 비밀번호, 세션 해제, 잠금·해제 | `ACCOUNT_STATUS_MANAGE` | 관리 학생(위 '범위') | 전체 |
+| 교사 | 위와 같은 조치 | `TEACHER_ACCOUNT_MANAGE` | 없음 | 전체 |
+| 학생·교사 | 탈퇴 | `ACCOUNT_WITHDRAW` | 없음 | 전체 |
+| 플랫폼 관리자, 본인 | 모든 조치 | — | 403(관리자 계정은 볼 수 없어 404) | 403 |
+
+- 조교는 계정 조치를 할 수 없습니다(명세 '역할과 권한').
+- 거부는 README '오류'를 따릅니다. 교사가 볼 수 있는 계정은 아래 목록에 나오는 같은 학교 학생·교사와 본인이고, 관리자는 모두 봅니다.
+  - ID로 대상을 고르는 경로(`/api/users/{userId}/**`, `/api/bulk-jobs/{jobId}/**`): 볼 수 없으면 404 `RESOURCE_NOT_FOUND`(학생 호출자, 다른 학교 계정, 남의 일괄 작업), 볼 수 있지만 범위 밖이면 403 `FORBIDDEN`(관리 학생이 아닌 학생, 교사 계정, 조교).
+  - 학교 아래 목록·만들기(`/api/schools/{schoolId}/...`): 다른 학교면 404, 같은 학교인데 권한 키가 없으면(학생) 403.
+- '담당 교사인 분반의 학생' 판정은 계정 하나면 organization `isTeacherOfStudent(teacherId, studentId)`, 목록의 `manageable`은 `sectionIdsOf(호출자, [TEACHER])` 분반마다 `currentStudentIds(sectionId)`를 한 번씩 읽어 씁니다.
+
+#### 실명 조회 규칙
+
+- 실명·이메일은 `pii.user_identity`에만 있고, 읽는 코드는 `identity.pii`의 실명 조회 서비스 하나입니다. 다른 패키지는 이 서비스로만 실명을 받습니다.
+- **응답에 실명을 넣으면 그 응답 하나마다 `audit_log` 1행**을 같은 트랜잭션에 남깁니다(사람 수만큼이 아님). 행은 실명 조회 서비스가 쓰고, 호출자는 `action`·`detail`만 넘깁니다(아래 '다른 영역이 쓰는 identity 서비스').
+
+| 칸 | 값 |
+| --- | --- |
+| `action` | 익명 작성자 확인이면 `ANONYMOUS_AUTHOR_REVEALED`, 그 밖에는 `IDENTITY_VIEWED` |
+| `target_user_id` | 한 명이면 그 사람, 여러 명이면 `null` |
+| `section_id` | 분반 화면이면 그 분반 |
+| `detail` | `IDENTITY_VIEWED`는 `{"purpose":"ROSTER","userIds":[101,102]}`, 익명 작성자 확인은 community.md가 정한 `{targetType, targetId, note}` |
+
+- 실명을 받는 사람과 경로(이 표에 없는 경로는 실명을 넣지 않음)
+
+| 받는 사람 | 누구의 실명 | 경로 | 감사(`purpose`) |
+| --- | --- | --- | --- |
+| 플랫폼 관리자 | 교사(이메일 포함)·학생 | 교사 목록, 학생 검색 | `TEACHER_LIST`, `STUDENT_SEARCH` |
+| 같은 학교 교사 | 같은 학교 교사(이메일 제외)·학생 | 교사 목록(조교 후보), 학생 검색(계정 관리·수강 배정 후보) | `TEACHER_LIST`, `STUDENT_SEARCH` |
+| 분반 운영(교사·조교) | 그 분반 구성원(명단 `includeLeft=true`면 나간 구성원 포함) | 분반 명단(→ [organization.md](organization.md)) | `ROSTER` |
+| 일괄 작업 요청자 | 비밀번호를 다시 발급한 학생 | 안내문 다시 만들기 | `CREDENTIAL_SHEET` |
+| 분반 교사(신고된 글은 관리자) | 익명 글 작성자 | 익명 작성자 확인(→ [community.md](community.md), BOARD-02) | `ANONYMOUS_AUTHOR_REVEALED` 동작 |
+| 분반 구성원 | 실명 공개를 고른 학생 질문·답변 작성자. 교사·조교 답변 작성자는 분반 운영 조회자에게만 실명이고, 학생에게는 이름 없이(`name` null, web은 '선생님') | 질문·답변(→ [community.md](community.md), BOARD-02) | 감사 없음(작성자의 선택) |
+| 선정 코드를 볼 수 있는 같은 학교 계정 | `showAuthor = true` 선정 코드 작성자(분반 교사가 고름). 다른 학교 조회자는 별명 | 선정 코드 목록·상세(→ [community.md](community.md), BOARD-05) | 감사 없음(공개 결정은 `curation.selected_by`에 남음) |
+
+- 학생은 마지막 두 행의 학생 작성자 말고는 다른 사람의 실명을 받지 않습니다. 학생에게 가는 응답에는 교사 실명을 넣지 않습니다(화면 표시는 '선생님').
+- 감사하지 않는 경우: 요청자가 방금 보낸 이름을 그대로 돌려줄 때(교사 발급 응답, 일괄 생성의 업로드·반영 응답. pii를 읽지 않음), 서버 안에서 비교만 하고 내보내지 않을 때(일괄 생성의 이름 대조), 작성자나 분반 교사가 공개를 고른 게시판 이름(위 표 마지막 두 행. 공개 결정이 게시물·선정 행에 남고, 조회마다 남기면 감사 로그가 넘침).
+- 대시보드, 제출 목록, AI 대화 열람처럼 자주 오는 응답은 실명 대신 `userId`(필요하면 `loginId`)만 담고, web이 분반 명단에서 받은 이름을 붙여 보여 줍니다. 실명을 넣는 경로를 늘리려면 이 표에 `purpose`와 함께 추가합니다.
+- 별명(`nickname`)은 실명·계정 ID와 한 응답에 싣지 않습니다. 별명이 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다(→ community.md '작성자 표시'). 예외는 본인 계정인 `UserResponse`뿐이고, 서비스도 별명은 `Accounts.nicknames`로만 따로 줍니다.
+- `UserIdentityResponse.email`은 플랫폼 관리자에게만 채우고 그 밖에는 `null`입니다. 로그·오류 메시지에는 실명을 남기지 않습니다(SEC-14).
+
+#### 활성 세션 하나 (AUTH-02)
+
+- 키 `session:user:{userId}` = 그 계정의 활성 세션 ID. **세션이 살아 있는지는 TTL이 아니라 키가 가리키는 세션이 세션 저장소(Spring Session, Redis)에 있는지로 판단합니다.** TTL 24시간은 키 정리용입니다(제안값).
+- 로그인(비밀번호 확인이 끝난 뒤)
+  1. 키가 없으면 3으로.
+  2. 키가 있으면: 값이 이 브라우저의 현재 세션 ID면 같은 브라우저 재로그인이므로 3으로. 값의 세션이 저장소에 없으면(비활동 만료 등) 3으로. 그 밖에는 409 `SESSION_ALREADY_ACTIVE`와 `login_history` `REJECTED_CONCURRENT`이고, 이 브라우저의 지금 세션은 건드리지 않습니다.
+  3. 키를 비교 삭제합니다(값이 2에서 본 값과 같을 때만 지우는 짧은 Lua 스크립트). 지금처럼 기존 세션을 무효화하고 새 세션을 만든 뒤 `SET session:user:{userId} {새 세션 ID} NX EX 86400`. NX가 실패하면(그사이 다른 브라우저가 차지) 새 세션을 무효화하고 409 `SESSION_ALREADY_ACTIVE`.
+- 동시 로그인 경합에서도 `SET NX`는 하나만 성공하므로 세션은 1개입니다(SEC-04).
+- 같은 브라우저에서 다른 계정으로 로그인하면(AUTH-03) 이전 계정의 키는 남지만, 그 계정이 다음에 로그인할 때 2의 '저장소에 없음'으로 정리됩니다.
+- 로그아웃: 키 값이 내 세션 ID면 비교 삭제한 뒤 세션을 무효화합니다.
+- 해제: 키가 가리키는 세션을 세션 저장소에서 지우고 키를 비교 삭제합니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
+- 적용 대상은 모든 계정입니다(명세 '한 계정은').
+
+#### 로그인 실패 잠금 (AUTH-07)
+
+- 키 `login:fail:{loginId}` = 연속 실패 수. 실패마다 `INCR`하고 TTL을 잠금 시간으로 다시 겁니다(마지막 실패부터). 값이 최대 실패 수 이상이면 잠김입니다.
+- IP가 아니라 로그인 ID 기준이라 같은 교실(같은 공인 IP)의 다른 학생은 영향이 없습니다. 없는 로그인 ID도 똑같이 세고 잠가, 잠금 응답으로 계정이 있는지 드러나지 않습니다.
+- 수치는 설정값이고 API 계약에 넣지 않습니다: `primecode.auth.login-lock.max-failures`(제안 5), `primecode.auth.login-lock.duration`(제안 15분, 웹 문구 '10분'과 결정 대기, plan.md 2절). web은 숫자를 고정해 쓰지 않고 `Retry-After`로 남은 시간을 보여 줍니다.
+- **해시 동시 실행 제한:** 비밀번호 해시 계산(비교·생성)은 서버마다 동시에 N개까지만 합니다(`Semaphore`, 제안: CPU 코어 수). 자리를 짧게(제안 2초) 기다려도 못 얻으면 실패 수를 세지 않고 429 `RATE_LIMITED`, `Retry-After: 1`입니다. 로그인 ID를 바꿔 가며 보내는 요청은 계정 잠금에 걸리지 않는데, Argon2id가 해시마다 19MiB를 쓰므로(`SecurityConfig`) 이 제한이 없으면 메모리·CPU가 바닥날 수 있습니다(SEC-09·13).
+- 로그인 순서(1 다음의 비밀번호 확인은 위 자리를 얻은 뒤 함)
+
+| 순서 | 조건 | 응답 | `login_history.result`(계정이 있을 때) |
+| --- | --- | --- | --- |
+| 1 | 잠겨 있음. 비밀번호를 확인하지 않음 | 429 `LOGIN_TEMPORARILY_LOCKED`, `Retry-After` = 키 TTL(초) | `LOCKED` |
+| 2 | 없는 ID, 틀린 비밀번호, 탈퇴 계정. 실패 수 +1 | 401 `BAD_CREDENTIALS`(지금과 같음) | `BAD_CREDENTIALS` |
+| 3 | 관리자·교사가 잠근 계정(`status = LOCKED`) | 403 `ACCOUNT_LOCKED`(지금과 같음) | `LOCKED` |
+| 4 | 비밀번호가 맞음. 실패 수 삭제 → 활성 세션 규칙 | 409 `SESSION_ALREADY_ACTIVE` 또는 200 | `REJECTED_CONCURRENT` 또는 `SUCCESS` |
+
+- 비밀번호 변경의 현재 비밀번호 오류(400 `WRONG_CURRENT_PASSWORD`)도 같은 키에 더하고, 잠기면 비밀번호 변경도 429 `LOGIN_TEMPORARILY_LOCKED`입니다(제안). 세션을 가진 사람이 현재 비밀번호를 무한히 맞춰 보지 못하게 하기 위해서입니다.
+- 잠금은 시간이 지나거나 교사·관리자의 잠금 해제·임시 비밀번호 발급(키 삭제)으로 풀립니다.
+- `login_history`는 오류 응답으로 롤백되지 않게 별도 트랜잭션으로 씁니다. 없는 로그인 ID는 `user_id`가 없어 기록하지 않습니다. `client_type`은 지금 항상 `WEB`입니다.
+
+#### 임시 비밀번호, 로그인 ID, 별명
+
+| 값 | 규칙 |
+| --- | --- |
+| 임시 비밀번호 | `SecureRandom`으로 8자, 영문 소문자·숫자에서 헷갈리는 문자(`0`·`o`·`1`·`l`·`i`)를 뺌(제안). Argon2id 해시만 저장하고 평문은 그 응답에서 한 번만 줌. 발급하면 `must_change_password = true`(AUTH-06) |
+| 학생 로그인 ID | 입학년도 4자리 + `SecureRandom` 숫자 5자리(`00000`~`99999`). 입학년도 = 학년도 − 학년 + 1(2026학년도 3학년 → `2024`). 이미 있거나 같은 작업에서 뽑은 ID면 다시 뽑고, 20번 실패하면 그 행을 ERROR. 마지막 보장은 `app_user.login_id` 고유 제약. 실명을 넣지 않음 |
+| 교사 로그인 ID | 관리자가 정함. 영문 소문자로 시작하는 4~30자라 학생 ID(숫자 9자리)와 겹치지 않음 |
+| 별명(`nickname`) | 계정을 만들 때 서버가 정해진 단어 목록(형용사 + 동물, 예: 졸린 고래)에서 무작위로 정함. 실명·로그인 ID를 넣지 않음 |
+
+- 비밀번호가 담긴 응답은 Spring Security 기본 헤더(`Cache-Control: no-store`)를 유지하고, 비밀번호를 로그에 남기지 않습니다(SEC-14).
+
+#### 감사 로그
+
+| 조치 | `action` | `target_user_id` | `detail` 예 |
+| --- | --- | --- | --- |
+| 교사 계정 발급 | `ACCOUNT_CREATED` | 새 교사(계정마다 1행) | `{"schoolId":5}` |
+| 임시 비밀번호 발급 | `PASSWORD_RESET` | 대상 | `{}`, 안내문 다시 만들기는 `{"bulkJobId":3}` |
+| 세션 해제 | `SESSION_RELEASED` | 대상 | `{}`, 차시 종료 일괄 해제는 `{"lessonId":12}`(→ lesson.md) |
+| 잠금 / 잠금 해제 | `ACCOUNT_LOCKED` / `ACCOUNT_UNLOCKED` | 대상 | 해제는 `{"loginLockCleared":true}` |
+| 탈퇴 | `ACCOUNT_WITHDRAWN` | 대상 | `{}` |
+| 일괄 반영 | `BULK_ACCOUNTS_CREATED` | `null` | `{"bulkJobId":3,"createdCount":28}` |
+| 실명 응답 | `IDENTITY_VIEWED` | 한 명이면 대상 | `{"purpose":"STUDENT_SEARCH","userIds":[101,102]}` |
+
+- 조치와 같은 트랜잭션에 씁니다. 성공한 요청마다 1행(교사 발급은 계정마다 1행)이고, 이미 같은 상태(잠긴 계정 잠금 등)여도 남깁니다.
+- **DB 변경 필요(결정 대기):** `ACCOUNT_CREATED`가 V1 `audit_log.action` CHECK에 없어 db-artifacts 마이그레이션이 있어야 씁니다. 학생 일괄 생성은 작업 하나에 `BULK_ACCOUNTS_CREATED` 1행입니다.
+
+#### 다른 영역이 쓰는 identity 서비스
+
+이름은 제안입니다.
+
+| 서비스(내부) | 하는 일 | 쓰는 영역 |
+| --- | --- | --- |
+| `SessionRelease.release(userIds, actorId, sectionId, detail)` | 활성 세션 해제와 대상마다 `SESSION_RELEASED`. 실제로 지운 세션 수를 돌려줌 | lesson(AUTH-04) |
+| 이벤트 `SessionsReleased(userIds)` | `release`의 커밋 뒤(`AFTER_COMMIT`), 대상 전체 | workspace(collab `ACCESS_REVOKED`) |
+| `RealNames.find(viewerId, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
+| `RealNames.display(userIds)` | 감사 없는 실명. 실명 표의 게시판 두 행(실명 공개 글, `showAuthor = true` 선정 코드)에만 | community |
+| `Consents.has(userId, type)` | 취소되지 않은 동의가 있는지(`pii.consent_record`) | community(`PUBLIC` 선정의 `PUBLIC_CODE_SHARING`) |
+| `Accounts.summaries(userIds, schoolYear)` | `loginId`·`accountType`·`schoolId`·`status`·`mustChangePassword`와 그 학년도 학적(별명 없음) | organization(명단, 대상 계정 규칙), community(작성자 표시의 계정 유형) |
+| `Accounts.nicknames(userIds)` | 별명만 | community(학생 조회자에게 보내는 별명 표시) |
+| `AcademicRecords.studentIds(schoolId, schoolYear, grade, classNo)` | 학년·반의 학생 ID | organization(학년·반 일괄 배정) |
+
+- 인증 주체 `LoginUser`에 `accountType`·`schoolId`(플랫폼 관리자는 `null`)를 더합니다. `SessionUserFilter`가 요청마다 계정을 이미 읽으므로 추가 조회가 없고, 모든 영역이 권한 키 배정과 학교 범위 판정에 이 값을 씁니다.
+
+### 인증 (구현됨, 동결)
+
+경로·요청·응답을 바꾸지 않습니다(README '이미 구현된 API'). 지금 동작은 `AuthController`·`AuthService`·`SessionUserFilter`·`SecurityConfig` 기준입니다.
+
+| 엔드포인트 | 지금 동작 | 1주에 더함 |
+| --- | --- | --- |
+| GET `/api/auth/csrf` | `XSRF-TOKEN` 쿠키가 없을 때만 발급하고 204(HttpOnly 아님, SameSite=Lax, Secure는 설정값). 로그인 전 첫 화면에서 부름 | — |
+| POST `/api/auth/login` | `LoginRequest` → 200 `UserResponse`. `X-XSRF-TOKEN` 필요. Argon2id로 비교하고, 없는 ID도 가짜 해시와 비교해 응답 시간을 맞춤. 없는 ID·틀린 비밀번호·탈퇴 계정은 401 `BAD_CREDENTIALS`, 비밀번호가 맞은 잠긴 계정은 403 `ACCOUNT_LOCKED`. 성공하면 `last_login_at` 갱신, 기존 세션 무효화 후 새 세션(속성은 `userId`만, AUTH-03·SEC-09), CSRF 토큰 새로 발급 | 실패 잠금(429), 해시 동시 실행 제한(429 `RATE_LIMITED`), 활성 세션 거부(409), `login_history` 기록. `last_login_at`은 세션을 차지한 뒤에만 갱신 |
+| POST `/api/auth/logout` | 세션 무효화, CSRF 토큰 새로 발급, 204. 로그인하지 않았으면 401 | `session:user` 키 비교 삭제 |
+| GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | — |
+| POST `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse`. 현재 비밀번호 오류 400 `WRONG_CURRENT_PASSWORD`, 같은 비밀번호 400 `SAME_AS_CURRENT_PASSWORD`. 성공하면 `must_change_password = false`, 세션 유지 | 현재 비밀번호 오류를 실패 수에 더함, 잠겼으면 429(제안), 해시 동시 실행 제한 |
+
+- 요청마다 세션의 `userId`로 DB에서 계정을 읽습니다. `status`가 `ACTIVE`가 아니면(잠금·탈퇴) 로그인하지 않은 것으로 보고 401 `UNAUTHENTICATED`입니다.
+- `must_change_password = true`면 csrf·me·password·logout 외의 `/api/**`가 403 `PASSWORD_CHANGE_REQUIRED`입니다(AUTH-06). STOMP 연결도 `/ws` 핸드셰이크 때 `/api/**`와 같은 검사를 받습니다(→ README 'server가 강제하는 규칙').
+- 상태를 바꾸는 요청에 CSRF 토큰이 없거나 틀리면 403 `CSRF_INVALID`. 비활동 만료는 60분(제안값, AUTH-04 → lesson.md)입니다.
+
+| 수용 기준 | 이 API로 확인하는 방법 |
+| --- | --- |
+| AUTH-02 다른 브라우저의 두 번째 로그인 거부와 `REJECTED_CONCURRENT` 기록 | 쿠키가 다른 두 클라이언트로 로그인 → 두 번째가 409 `SESSION_ALREADY_ACTIVE`, `login_history`에 `REJECTED_CONCURRENT` 1행 |
+| AUTH-02 동시 로그인 경합에서도 세션 1개 | 클라이언트 N개가 병렬 로그인 → 200은 1개, 키 값이 그 세션 ID |
+| AUTH-02 해제 후 로그인 가능 | `POST /api/users/{id}/release-session` 뒤 두 번째 클라이언트 로그인 200, 첫 클라이언트는 401 |
+| AUTH-07 연속 실패 후 잠금, 같은 IP의 다른 학생은 영향 없음 | 같은 `loginId`로 최대 실패 수만큼 틀린 뒤 맞는 비밀번호도 429, 같은 클라이언트의 다른 `loginId`는 200 |
+| AUTH-01·03·06 | 구현됨(`AuthApiTest`) |
+
+### 교사 계정 (ADM-02)
+
+**POST `/api/schools/{schoolId}/teachers` · 교사 계정 발급**
+
+| 항목 | 내용 |
+| --- | --- |
+| 요청 → 응답 | `CreateTeachersRequest` → 201 `ListResponse<CredentialResponse>`(요청 순서) |
+| 오류 | 409 `LOGIN_ID_TAKEN`(`fieldErrors[].field` 예 `teachers[2].loginId`). 요청 안에서 로그인 ID가 겹치면 400 `VALIDATION_FAILED`. 학교가 없으면 404 |
+| 규칙 | 한 명이든 여러 명이든 이 경로 하나(1~50명)이고, 전부 만들거나 하나도 만들지 않습니다. `app_user`(`TEACHER`, 경로의 학교, `must_change_password = true`, `created_by` = 관리자, 별명)와 `pii.user_identity`(실명·이메일)를 만들고, 계정마다 감사 `ACCOUNT_CREATED`(**DB 변경 필요(결정 대기)**, 아래 '감사 로그')를 남깁니다. 학교는 organization `schoolInfo(schoolId)`로 확인하고 `null`이면 404입니다. |
+| 수용 기준 | ADM-02 '발급받은 교사가 첫 로그인 때 비밀번호 변경': 응답의 임시 비밀번호로 로그인하면 `mustChangePassword = true`이고, 다른 API가 403 `PASSWORD_CHANGE_REQUIRED`, 비밀번호 변경 뒤 200. |
+
+**GET `/api/schools/{schoolId}/teachers` · 교사 목록**
+
+| 항목 | 내용 |
+| --- | --- |
+| 응답 | 200 `ListResponse<AccountResponse>`, 로그인 ID 순 |
+| `TEACHER_ACCOUNT_MANAGE` 호출자(관리자) | 그 학교의 모든 교사(탈퇴 포함), 이메일, `manageable = true` |
+| 그 밖의 `ACCOUNT_LOOKUP` 호출자(같은 학교 교사) | 조교 후보와 담당 교사 이름 표시용. 탈퇴 계정 제외, 이메일은 `null`, `manageable = false`. 다른 학교면 404 |
+| 감사 | `IDENTITY_VIEWED` 1행(`TEACHER_LIST`) |
+| 쓰는 화면 | 관리자 '학교·교사 계정', 교사 조교 지정(→ organization.md ADM-08) |
+
+### 학생 계정 검색
+
+**GET `/api/schools/{schoolId}/students`** → 200 `PageResponse<AccountResponse>`
+
+| 매개변수 | 뜻 |
+| --- | --- |
+| `schoolYear` | 학적 학년도. 없으면 현재 학년도(3월 1일 기준, Asia/Seoul) |
+| `grade`, `classNo` | 선택. 학년·반 고르기 |
+| `q` | 선택, 2~30자. 숫자만이면 로그인 ID 앞부분 일치, 아니면 실명 부분 일치. `LIKE`의 `%`·`_`는 이스케이프(SEC-03) |
+| `page`, `size` | README '목록' |
+
+- 대상은 그 학년도 학적이 있는 학생이고, 정렬은 학년·반·번호·로그인 ID로 고정입니다. 교사 호출자에게는 탈퇴 계정을 빼고 보여 줍니다.
+- `manageable`은 호출자의 관리 학생인지입니다(판정은 위 '관리 범위와 거부'). 범위 밖 학생도 목록에는 나오지만(수강 배정 후보) 계정 조치는 403입니다.
+- 감사: `IDENTITY_VIEWED` 1행(`STUDENT_SEARCH`, 그 페이지의 `userIds`).
+- 쓰는 화면: 관리자·교사의 계정 관리(교사가 만든 학생 찾기 포함), 수강 개별 추가(→ organization.md ADM-09). 학년·반 일괄 배정은 organization이 학적을 직접 읽으므로 이 목록을 거치지 않습니다.
+
+### 계정 조치 (ADM-05)
+
+권한과 거부는 위 '관리 범위'를 따릅니다. 요청 본문은 없습니다.
+
+| 경로 | 바꾸는 것 | 응답 | 이 경로의 오류 |
+| --- | --- | --- | --- |
+| POST `/api/users/{userId}/reset-password` | 새 임시 비밀번호, `must_change_password = true`, 활성 세션 해제, 실패 잠금 삭제 | 200 `TemporaryPasswordResponse` | 409 `ACCOUNT_WITHDRAWN` |
+| POST `/api/users/{userId}/release-session` | 활성 세션 해제. 세션이 없어도 성공(재시도 안전) | 204 | — |
+| POST `/api/users/{userId}/lock` | `status = LOCKED`, 활성 세션 해제. 이미 잠겼어도 204 | 204 | 409 `ACCOUNT_WITHDRAWN` |
+| POST `/api/users/{userId}/unlock` | `LOCKED` → `ACTIVE`, 실패 잠금 삭제. 실패 잠금만 걸린 `ACTIVE` 계정도 이것으로 풂 | 204 | 409 `ACCOUNT_WITHDRAWN` |
+| POST `/api/users/{userId}/withdraw` | `status = WITHDRAWN`, 활성 세션 해제. 되돌리는 API는 없음 | 204 | 409 `ACCOUNT_WITHDRAWN`, 409 `TEACHER_STILL_ASSIGNED` |
+
+- 모든 조치는 '감사 로그' 표대로 1행을 남깁니다. 조치 응답에 실명이 담긴 계정 정보를 돌려주지 않는 것은 조치마다 `IDENTITY_VIEWED`가 생기지 않게 하기 위해서이고, web은 목록에서 상태만 바꿔 보여 줍니다.
+- 탈퇴해도 학적·분반 구성원·제출·게시물은 그대로 둡니다(기록 보존, 명단에는 `accountStatus`로 표시). 실제 삭제와 실명 파기는 범위 밖입니다(확장 지점).
+- 교사 탈퇴: 마감되지 않은 분반의 현재 담당 교사면(organization `sectionIdsOf(userId, [TEACHER])` 중 `sectionInfo(sectionId).archivedAt`이 `null`인 분반이 있음) 409 `TEACHER_STILL_ASSIGNED`이고, 먼저 담당 교사를 교체합니다(→ organization.md ADM-08). 조교 행은 남아도 로그인할 수 없으므로 막지 않습니다.
+
+| 수용 기준 | 이 API로 확인하는 방법 |
+| --- | --- |
+| ADM-05 조치마다 `audit_log` 기록 | 다섯 조치를 한 번씩 → `audit_log`에 해당 `action` 행이 각각 1개(`actor_id`, `target_user_id`) |
+| ADM-05 권한 범위 밖 학생에 대한 요청은 거부 | 다른 교사가 만들고 다른 분반에 있는 같은 학교 학생 → 403, 다른 학교 학생 → 404, 조교 → 403, 교사의 탈퇴 요청 → 403, 학생 호출자 → 404. 상태와 감사 로그는 바뀌지 않음 |
+
+### 학생 계정 일괄 생성 (ADM-03)
+
+상태 흐름: 업로드(`PREVIEW`) → 반영(`COMPLETED`), 또는 취소(`CANCELLED`). `RUNNING`은 반영 트랜잭션 안에서만 보이고, `FAILED`는 학년도 전환(다음 단계)용으로 남깁니다.
+
+**POST `/api/schools/{schoolId}/bulk-jobs` · 업로드와 미리보기**
+
+| 항목 | 내용 |
+| --- | --- |
+| 요청 → 응답 | `multipart/form-data` → 201 `BulkJobDetailResponse`. 칸은 `file`(CSV·엑셀)과 `CreateBulkJobRequest`의 `schoolYear`·`targetSectionId`·`idempotencyKey`(폼 칸) |
+| 오류 | 파일 문제는 400 `VALIDATION_FAILED`(`fieldErrors[0].field = "file"`, 메시지에 사유), 파일 크기 초과도 같은 응답 |
+| 빈도 제한 | `bulk-upload` · 10회 · 1분 · 429 `RATE_LIMITED`(제안, README '빈도 제한') |
+| 멱등 | 같은 `idempotencyKey`(요청자 기준 고유 제약)면 파일을 다시 읽지 않고 처음 작업을 200 `BulkJobDetailResponse`(아래 GET 상세와 같은 내용)로 돌려줍니다. 동시에 같은 키가 오면 고유 제약 위반을 잡아 먼저 만든 작업을 돌려주고 방금 저장한 파일은 지웁니다. |
+| 분반 | 호출자가 `targetSectionId`에 `ROSTER_MANAGE`(그 분반의 담당 교사, 관리자)를 가져야 합니다. 볼 수 없는 분반은 404, 보지만 담당 교사가 아니면 403(organization `SectionAccess.require`). organization `sectionInfo(targetSectionId)`의 `schoolId`가 경로의 학교가 아니거나 `schoolYear`가 요청의 `schoolYear`와 다르면 400 `VALIDATION_FAILED`(`targetSectionId`) |
+| 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(제안 1일)으로 반영·취소하지 않아도 지워집니다. **infra 설정 필요(결정 대기):** SeaweedFS 버킷 수명 규칙이 아직 infra에 없고, 생기기 전에는 `BULK_JOB_EXPIRED`가 나지 않습니다. `row_results`에는 행 번호·결과·사유만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
+| 응답의 실명 | `rows`에 파일에서 읽은 학년·반·번호·이름이 들어갑니다. 요청자가 올린 값이라 감사하지 않습니다. |
+
+파일 검사(SEC-11, 수치는 제안값)
+
+| 항목 | 규칙 |
+| --- | --- |
+| 형식 | 확장자 `.csv`·`.xlsx`만. xlsx는 ZIP 시그니처(`PK\x03\x04`), csv는 NUL 바이트가 없는 텍스트. 브라우저가 보낸 Content-Type은 믿지 않음. `.xls`·`.xlsm` 거부 |
+| 크기 | 파일 512KB(multipart 본문이 Nginx 기본 요청 한도 1MB 안에 들게, → lesson.md '요청 크기'), 데이터 300행. 빈 파일·데이터 행 0개도 거부 |
+| CSV 인코딩 | UTF-8(BOM 허용), UTF-8로 읽히지 않으면 CP949(한국어 엑셀의 CSV 기본 저장) |
+| 엑셀 | 첫 시트만. 수식은 실행하지 않고 저장된 결과 값을 읽음. Apache POI의 압축 해제 비율 검사(zip bomb) 유지 |
+| 머리글 | 첫 행. `학년`·`반`·`번호`·`이름` 칸을 이름으로 찾고(순서 무관) 나머지 칸은 읽지 않음 |
+
+행 검사
+
+| 결과 | 조건 | `message` 예 |
+| --- | --- | --- |
+| `ERROR` | 학년이 학교급(organization `schoolInfo(schoolId).schoolLevel`) 범위 밖(중학교 1~3), 반·번호가 1~99 정수가 아님, 이름이 비었거나 30자 초과·한글·영문·공백 밖의 문자·첫 글자가 `=`·`+`·`-`·`@`, 같은 파일 앞 행과 학년·반·번호가 같음, 같은 학교·학년도·학년·반·번호의 학적이 있는데 이름이 다름(제안) | 반이 비어 있어요 |
+| `SKIPPED` | 같은 학교·학년도·학년·반·번호의 학적이 있고 이름도 같음(같은 파일을 다시 올린 경우) | 이미 있는 학생이에요 |
+| `READY` | 그 밖. 반영하면 만들어짐 | — |
+
+**GET `/api/schools/{schoolId}/bulk-jobs` · 작업 기록**
+
+- 200 `PageResponse<BulkJobResponse>`, 최근 순. 교사는 본인이 요청한 작업만, 관리자는 그 학교 전체를 봅니다.
+
+**GET `/api/bulk-jobs/{jobId}` · 작업 상세**
+
+- 200 `BulkJobDetailResponse`. `rows`는 `row_results`로 만들고 `realName`은 항상 `null`입니다. `CREATED`·`SKIPPED` 행은 계정의 로그인 ID와 그 학년도 학적을 채웁니다. 요청자가 아니면 404(관리자 제외).
+
+**POST `/api/bulk-jobs/{jobId}/apply` · 반영**
+
+| 항목 | 내용 |
+| --- | --- |
+| 요청 → 응답 | 본문 없음 → 200 `BulkJobApplyResponse` |
+| 오류 | 409 `BULK_JOB_STATUS_CONFLICT`(`PREVIEW`가 아님), 409 `BULK_JOB_EXPIRED`(정리본이 수명 규칙으로 지워짐) |
+| 1. 트랜잭션 밖 | 정리한 CSV를 다시 읽어(없으면 409 `BULK_JOB_EXPIRED`) 행 검사를 다시 하고, `READY` 행마다 임시 비밀번호와 해시를 미리 만듭니다(해시는 CPU 작업이라 DB 연결을 오래 잡지 않게). |
+| 2. 트랜잭션 안 | ① `UPDATE bulk_job SET status = 'RUNNING' WHERE id = ? AND status = 'PREVIEW'`가 0행이면 409(같은 작업을 두 번 반영할 수 없음). ② `pg_advisory_xact_lock`(키: 학교 ID)으로 같은 학교의 반영을 한 번에 하나씩(다른 작업과 같은 학생을 동시에 만들지 않게). ③ 행마다 학적을 다시 대조하고(그사이 생겼으면 `SKIPPED`), 로그인 ID를 뽑아 `app_user`(`STUDENT`, `must_change_password = true`, `created_by` = 요청자, 별명)·`pii.user_identity`(실명)·`academic_record`를 만듭니다. ④ `targetSectionId`가 있으면 `CREATED` 학생을 organization `enrollStudents`로 수강 배정합니다. ⑤ `row_results`(`READY` → `CREATED` + `userId`), `status = COMPLETED`, `finished_at`, 감사 `BULK_ACCOUNTS_CREATED` |
+| 3. 커밋 뒤 | 정리한 CSV를 지웁니다(`file_storage_key`는 기록으로 남김). 지우기에 실패하면 로그만 남깁니다. |
+| 실패 | 예상하지 못한 오류는 전체 롤백되어 `PREVIEW`로 남고 다시 반영할 수 있습니다. 드물게 다른 학교의 작업과 로그인 ID가 겹쳐 고유 제약에 걸리면 서버가 한 번 다시 시도합니다. |
+| 초기 비밀번호 | `credentials`는 이 응답에서 한 번만 나오고 어디에도 저장하지 않습니다. web은 이 응답으로 안내문 인쇄 화면을 그립니다. 잃어버리면 '안내문 다시 만들기'를 씁니다. |
+| 시간 | 동기 처리라 해시 시간만큼 걸립니다(300행이면 10초 안팎 예상, 1주에 측정). |
+
+**POST `/api/bulk-jobs/{jobId}/cancel` · 미리보기 취소**
+
+- 200 `BulkJobResponse`. `PREVIEW` → `CANCELLED`, `finished_at`을 채우고 정리한 CSV를 지웁니다. `PREVIEW`가 아니면 409 `BULK_JOB_STATUS_CONFLICT`.
+
+**POST `/api/bulk-jobs/{jobId}/reissue-passwords` · 안내문 다시 만들기**
+
+- 200 `ListResponse<CredentialResponse>`(학년·반·번호 순). 본문 없음.
+- `COMPLETED` 작업의 `CREATED` 계정 중 아직 한 번도 로그인하지 않은(`last_login_at IS NULL`) `ACTIVE` 계정에 임시 비밀번호를 새로 발급합니다. 이전 안내문의 비밀번호는 쓸 수 없게 됩니다. 이미 로그인한 학생은 빠지고, 필요하면 계정 조치의 임시 비밀번호를 씁니다.
+- 실명을 pii에서 읽으므로 `IDENTITY_VIEWED` 1행(`CREDENTIAL_SHEET`), 계정마다 `PASSWORD_RESET`(`{"bulkJobId":3}`).
+- `COMPLETED`가 아니면 409 `BULK_JOB_STATUS_CONFLICT`.
+
+**안내문과 내보내기 (SEC-11)**
+
+- 안내문은 web이 반영·다시 만들기 응답으로 인쇄 화면을 그립니다. server는 이 영역에서 CSV·엑셀 파일을 내보내지 않습니다.
+- web이 CSV 내려받기를 두면 `=`·`+`·`-`·`@`·탭·CR로 시작하는 칸 앞에 `'`를 붙입니다. server는 입력 단계에서 이런 이름을 막습니다(일괄 생성 `ERROR`, 교사 발급 `realName` 검증).
+
+| 수용 기준 | 이 API로 확인하는 방법 |
+| --- | --- |
+| ADM-03 30행 중 오류가 2행이면 28명 생성과 오류 사유 표시 | 업로드 응답 `rows`의 `ERROR` 2개와 `message`, 반영 응답 `credentials` 28개, `job.createdCount = 28`·`errorCount = 2` |
+| ADM-03 같은 파일을 다시 올려도 중복 생성 없음 | 같은 키 → 같은 작업 200. 새 키로 같은 파일 → 모든 행 `SKIPPED`, 반영해도 `createdCount = 0`. 두 작업을 동시에 반영해도 학적 중복 없음(조건부 UPDATE, 학교 잠금) |
+| ADM-03 작업 기록 저장 | `bulk_job` 행과 `row_results`, 감사 `BULK_ACCOUNTS_CREATED`, 작업 기록 목록에 나옴 |
+| ADM-03 로그인 ID가 모두 `입학년도 4자리 + 숫자 5자리`이고 서로 다름 | `credentials[].loginId`가 모두 `^\d{9}$`, 앞 4자리 = 학년도 − 학년 + 1, 서로 다름 |
+| SEC-11 수식으로 시작하는 이름이 실행되지 않음 | `=1+1` 이름 행이 `ERROR`, web 내보내기 이스케이프 테스트 |
+
+## 실시간 메시지
+
+이 영역은 STOMP 메시지를 보내거나 받지 않습니다. 해제된 세션의 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, 일괄 반영은 동기 응답이라 완료 알림이 없습니다.
+
+## 새로 만들거나 바꿀 DTO
+
+`UserResponse`·`LoginRequest`·`ChangePasswordRequest`는 동결입니다. 아래 기존 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
+
+**`CreateTeacherRequest`** (바꿈)
+
+| 바꾸는 점 | 이유 |
+| --- | --- |
+| `schoolId` 제거 | 학교는 경로로 받음(README '경로와 메서드') |
+| `loginId` 검증을 `^[a-z][a-z0-9._-]{3,29}$`로 | 학생 ID(숫자 9자리)와 겹치지 않게 |
+| `realName` 첫 글자 `=`·`+`·`-`·`@` 금지 | SEC-11 |
+
+**`CreateBulkJobRequest`** (필드 그대로): multipart 폼 칸으로 받고, KDoc의 '학교 - 요청 교사의 학교'를 '학교 - 경로'로 고칩니다(관리자 대행).
+
+**`BulkJobResponse`** (바꿈): `rowResults`를 빼고 아래 수를 더합니다. 행은 `BulkJobDetailResponse.rows`로 타입을 갖춰 주고, 목록 응답을 가볍게 합니다.
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `readyCount` | Int | `PREVIEW`일 때 만들 행 |
+| `createdCount` | Int | |
+| `skippedCount` | Int | |
+| `errorCount` | Int | |
+
+**`UserIdentityResponse`** (필드 그대로): 이메일을 `null`로 만드는 생성 함수를 더하고, KDoc의 '생성마다 감사'를 '실명 조회 서비스를 거쳐 응답 하나에 감사 1행'으로 고칩니다.
+
+**`CreateTeachersRequest`** (새)
+
+| 필드 | 타입 | 검증 |
+| --- | --- | --- |
+| `teachers` | `List<CreateTeacherRequest>` | 1~50개, `@Valid` |
+
+**`CredentialResponse`** (새) · 안내문 한 줄(교사 발급, 일괄 반영, 다시 만들기)
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `userId` | Long | |
+| `loginId` | String | |
+| `realName` | String | |
+| `temporaryPassword` | String | 이 응답에서만 |
+| `row` | Int? | 일괄 생성 파일 행 번호. 교사 발급은 `null` |
+| `grade`, `classNo`, `studentNo` | Short? | 학생 학적. 교사는 `null` |
+
+**`TemporaryPasswordResponse`** (새)
+
+| 필드 | 타입 |
+| --- | --- |
+| `userId` | Long |
+| `loginId` | String |
+| `temporaryPassword` | String |
+
+**`AccountResponse`** (새) · 계정 목록 한 줄. 실명과 함께 나가므로 `nickname`을 싣지 않습니다(`UserResponse`는 동결된 `/api/auth/**`에만).
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | Long | |
+| `loginId` | String | |
+| `accountType` | `AccountType` | |
+| `status` | `AccountStatus` | |
+| `mustChangePassword` | Boolean | |
+| `lastLoginAt` | Instant? | |
+| `createdBy` | Long? | 만든 교사·관리자 |
+| `identity` | `UserIdentityResponse?` | 실명. 신원 정보가 없으면 `null`. `email`은 관리자에게만 |
+| `academicRecord` | `AcademicRecordResponse?` | 학생은 요청 학년도 학적, 교사는 `null` |
+| `manageable` | Boolean | 호출자가 이 계정에 ADM-05 조치를 할 수 있는지 |
+
+활성 세션·실패 잠금 상태는 싣지 않습니다. 행마다 Redis를 불러야 하고, 세션 해제·잠금 해제가 '없어도 성공'이라 화면은 조치 버튼을 늘 보입니다. 필요해지면 필드 추가(호환)로 넣습니다.
+
+**`BulkJobDetailResponse`** (새)
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `job` | `BulkJobResponse` | |
+| `rows` | `List<BulkJobRowResponse>` | 행 번호 순 |
+
+**`BulkJobApplyResponse`** (새)
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `job` | `BulkJobResponse` | |
+| `rows` | `List<BulkJobRowResponse>` | 행 번호 순 |
+| `credentials` | `List<CredentialResponse>` | `CREATED` 행만, 학년·반·번호 순 |
+
+**`BulkJobRowResponse`** (새)
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `row` | Int | 파일 행 번호(머리글 = 1) |
+| `result` | `BulkRowResult` | |
+| `message` | String? | `ERROR`·`SKIPPED` 사유 |
+| `userId`, `loginId` | Long?, String? | `CREATED`·`SKIPPED` 행 |
+| `grade`, `classNo`, `studentNo` | Short? | 업로드·반영 응답은 파일 값(읽지 못했으면 `null`), GET 상세는 `CREATED`·`SKIPPED` 행의 학적 |
+| `realName` | String? | 업로드·반영 응답에만(파일 값). GET 상세는 `null` |
+
+**`BulkRowResult`** (새 열거형): `READY`, `CREATED`, `SKIPPED`, `ERROR`, `MATCHED`, `WITHDRAW_CANDIDATE`. 뒤의 둘은 학년도 전환용이라 지금 응답에 나오지 않지만, web은 README '받는 쪽 규칙'대로 기본 처리를 둡니다.
+
+목록은 README의 `ListResponse<T>`·`PageResponse<T>`를 씁니다.
+
+## 오류 코드
+
+기존 `ACCOUNT_LOCKED`(403)는 관리자·교사가 잠근 계정이고, 시간이 지나면 풀리는 `LOGIN_TEMPORARILY_LOCKED`와 구분합니다. 화면 안내(문의 vs 기다리기)가 다르기 때문입니다.
+
+| 코드 | 상태 | 문구(해요체) | 언제 |
+| --- | --- | --- | --- |
+| `SESSION_ALREADY_ACTIVE` | 409 | 다른 곳에서 이미 로그인되어 있어요. 그곳에서 로그아웃하거나 선생님께 로그인 해제를 부탁해 주세요. | 로그인. 다른 브라우저에 활성 세션이 있음(AUTH-02) |
+| `LOGIN_TEMPORARILY_LOCKED` | 429 | 비밀번호를 여러 번 틀려서 잠시 로그인할 수 없어요. 잠시 뒤 다시 시도하거나 선생님께 잠금 해제를 부탁해 주세요. | 로그인, 비밀번호 변경. 연속 실패 잠금 중(AUTH-07), `Retry-After` 헤더 |
+| `LOGIN_ID_TAKEN` | 409 | 이미 쓰고 있는 아이디예요. | 교사 계정 발급 |
+| `ACCOUNT_WITHDRAWN` | 409 | 탈퇴한 계정이에요. | 탈퇴 계정에 임시 비밀번호·잠금·해제·탈퇴 |
+| `TEACHER_STILL_ASSIGNED` | 409 | 담당하는 분반이 있는 교사예요. 먼저 담당 교사를 바꿔 주세요. | 교사 탈퇴 |
+| `BULK_JOB_STATUS_CONFLICT` | 409 | 지금 작업 상태에서는 할 수 없어요. 새로 고친 뒤 다시 확인해 주세요. | 반영·취소(`PREVIEW` 아님), 안내문 다시 만들기(`COMPLETED` 아님) |
+| `BULK_JOB_EXPIRED` | 409 | 미리보기 기간이 지났어요. 파일을 다시 올려 주세요. | 반영. 정리본이 수명 규칙(제안 1일, **infra 설정 필요(결정 대기)**)으로 지워짐 |
+
+## 확장 지점
+
+| 다음 단계 기능 | 들어올 자리 | 지금 설계가 막지 않는 이유 |
+| --- | --- | --- |
+| ADM-04 학년도 전환 | 업로드 요청에 nullable `jobType`(없으면 `ACCOUNT_CREATE`), 졸업·전출 후보 확인은 `POST /api/bulk-jobs/{jobId}/...` 동작 추가 | `bulk_job.job_type`, `BulkRowResult`의 `MATCHED`·`WITHDRAW_CANDIDATE` 자리가 있고, nullable 요청 필드 추가는 호환. 오래 걸리면 그 유형만 202 비동기로 |
+| 학교 관리자 | 권한 키 배정 표에 열 추가(`TEACHER_ACCOUNT_MANAGE`·`ACCOUNT_STATUS_MANAGE`·`ACCOUNT_WITHDRAW`·`ACCOUNT_LOOKUP` @ 학교) | 만들기·목록이 `/api/schools/{schoolId}/...` 아래라 범위 검사만 바뀌고 경로는 그대로 |
+| 개인정보 동의·파기 | 동의 화면과 `pii.consent_record` 쓰기, 탈퇴 계정 실명 파기 | 실명은 `identity.pii` 한 곳에서만 읽고, 동의 확인은 `Consents.has` 하나, 업로드 정리본은 수명 규칙으로 지워짐 |
+| 외부 연동(SSO, 나이스 명단) | `/api/auth/` 아래 새 로그인 경로, 학적 채우기는 일괄 작업 유형 추가 | 활성 세션·실패 잠금·감사가 로그인 방식과 무관한 서비스라 그대로 재사용 |
+| 태블릿 앱 | `login_history.client_type = TABLET_APP`을 요청 헤더(예: `X-Client-Type`)로 판별 | 동결된 `LoginRequest`를 바꾸지 않음 |
+| ADM-11 학기 마감 | 마감 분반을 `targetSectionId`로 고르면 409 `SECTION_ARCHIVED`(organization.md 코드) | 분반 확인을 organization `SectionAccess`에 맡기고, 오류 코드 추가는 호환 |
+| OPS-04 시스템 상태 | 활성 세션 수 | `session:user:*` 키로 셀 수 있음 |
+| 보기 설정 계정 저장(design-system.md 가정) | `GET`·`PUT /api/me/preferences`, `app_user`에 JSON 컬럼 하나 | 4주는 web이 `localStorage`에 기기별로 둡니다(제안, 키에 `userId`를 넣어 같은 컴퓨터의 다른 학생과 섞지 않음). 경로·컬럼 추가라 호환 |
+
+## 결정과 이유
+
+- **반영은 동기 200:** 초기 비밀번호를 저장하지 않고 한 번만 주려면 반영과 응답이 같은 요청이어야 합니다. 300행 상한이면 몇 초 안에 끝나 비동기 작업·상태 조회·재시작 복구가 필요 없습니다.
+- **비밀번호를 잃어버리면 다시 발급:** Redis 임시 보관도 평문 보관이라 쓰지 않고, 아직 로그인하지 않은 계정만 새로 발급합니다.
+- **업로드는 네 칸만, 반영·취소 뒤 삭제, 늦어도 1일:** 학교 명단 파일에는 생년월일 같은 칸이 있을 수 있습니다(NFR-06). 화면을 닫아 남은 미리보기도 저장소 수명 규칙이 지워, 정리 작업 코드 없이 실명 파일이 pii 밖에 기한 없이 남지 않습니다. 미리보기 실명이 업로드·반영 응답에만 있는 것도 GET 상세에서 다시 주려면 파일을 남기거나 pii를 읽어야 하기 때문입니다.
+- **활성 세션은 세션 저장소로 판단:** TTL만 믿으면 오래 쓰는 세션에서 키가 먼저 사라지고, 요청마다 TTL을 늘리면 모든 요청에 Redis 호출이 붙습니다. 로그인 때 한 번 확인하는 편이 단순하고 정확합니다. 거부할 때 지금 세션을 건드리지 않아, 거부된 시도가 같은 브라우저의 다른 계정을 로그아웃시키지 않습니다.
+- **실패 잠금은 로그인 ID 기준, 수치는 설정값:** 명세(같은 공인 IP)와 계정 존재 비노출 때문이고, 수치가 아직 정해지지 않아 API 계약에서 뺐습니다.
+- **로그인 폭주는 IP가 아니라 해시 동시 실행 수로 막음:** IP 제한은 한 교실(같은 공인 IP)을 함께 막을 수 있고, 계정 잠금은 ID를 바꾸는 요청을 막지 못합니다. `Semaphore` 하나라 Nginx 설정 없이 로컬에서도 같고, 한 반의 동시 로그인이 기다리는 시간은 1주에 측정합니다. 없는 ID의 `login:fail` 키는 잠금 시간 TTL로 사라집니다.
+- **실명 경로를 몇 곳으로 줄이고 응답당 감사 1행:** 자주 오는 응답은 `userId`만 담아 감사 로그가 넘치지 않게 하고, 실명이 나가는 곳을 표 하나로 확인할 수 있게 했습니다.
+- **실명 조회 GET의 감사 기록:** README '경로와 메서드'의 GET 규칙(열람 감사는 상태 변경이 아님)을 따릅니다(organization.md의 명단 GET도 같음).
+- **목록은 identity, 배정은 organization:** 계정·학적·실명이 identity에 있으므로 후보를 고르는 목록은 여기서, 넣고 빼는 일은 organization이 합니다. 두 목록은 조회 전용 키 `ACCOUNT_LOOKUP`(README)으로 검사해, 계정 유형으로 거르지 않고 학교 관리자를 도입할 때 배정 표만 바꿉니다.
+- **조치는 동사 경로 + 204:** README대로 PATCH를 쓰지 않고, 실명이 든 계정 정보를 돌려주지 않아 조치마다 실명 감사가 생기지 않습니다.
+- **교사 발급은 한 경로, 전부 아니면 전무:** 관리자 화면에서 한 명과 여러 명을 같은 코드로 처리하고, 일부만 만들어진 상태를 화면이 다루지 않게 합니다.
