@@ -1,0 +1,288 @@
+# 실시간 수업 API
+
+2026-11-02 작성 · 기준: [README](README.md)의 공통 규칙, [요구사항 명세서](../requirements.md), [4주 구현 계획](../plan.md) 3주차, db-artifacts의 `V1__init_schema.sql`, server `lesson` 패키지의 엔티티·DTO
+
+| 항목 | 내용 |
+| --- | --- |
+| 요구사항 | LIVE-01~04, AUTH-04·05 (함께 지키는 것: NFR-02·05, AUTH-06, SEC-08·11·13) |
+| server 패키지 | `lesson` (STOMP 연결·구독 검사는 `shared`의 STOMP 설정) |
+| 관련 테이블 | `lesson_session`, `lesson_state_log`, `material` / 다른 영역 서비스로 읽기: `section`, `section_member`, `subject`(organization), `assignment`(learning) / `session_participant`는 → [dashboard.md](dashboard.md) |
+| Redis 키 | `lesson:{lessonId}:state` (설계서의 `lesson:{sessionId}:state`와 같은 키) |
+| 주차 | 3주차(11/16~11/20) |
+
+차시 ID 이름은 README '데이터 형식'을 따릅니다.
+
+## 개요
+
+- 교사(또는 조교)가 분반에서 **차시**를 시작·종료합니다. 분반당 진행 중인 차시는 1개입니다.
+- 차시 동안 **수업 상태**(화면 모드, 조작 잠금, 자료·쪽, 원격으로 연 과제)는 Redis 해시 하나에 있고, 바뀔 때마다 버전이 하나씩 오르며 `lesson_state_log`에 이력이 남습니다.
+- 교사는 상태를 REST(`PUT .../state`)로만 바꾸고, server는 바뀐 상태 전체를 분반 수업 채널 `/topic/sections/{sectionId}/lesson`으로 방송합니다. 학생은 이 채널을 구독하고, 다시 연결하면 REST로 현재 상태를 받습니다.
+- **수업 자료**(PDF)는 과목 단위로 공유하고, 파일은 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달합니다.
+- 차시를 끝낼 때 분반 학생의 로그인 세션을 한 번에 해제할 수 있습니다(AUTH-04).
+
+**범위**(README 범위에 더하는 것, 판정은 organization 서비스)
+
+| 범위 | 뜻 |
+| --- | --- |
+| 자료 과목의 분반 운영 | 자료 과목(`material.subject_id`)의 분반 중 하나에서 분반 운영. `sectionIdsOf(호출자, [TEACHER, ASSISTANT])`의 분반 중 `sectionInfo(sectionId).subjectId`가 자료 과목인 것이 있음 |
+| 과목 책임 교사 | 자료 과목을 연 교사. 위에서 찾은 분반의 `sectionInfo(sectionId).subjectOwnerId`가 호출자 |
+| 그 자료를 수업에서 본 분반 학생 | `sectionIdsOf(호출자, [STUDENT])`의 분반 차시 `lesson_state_log`에 그 `materialId`가 있음 |
+
+분반 과목(자료 올리기·목록, 상태 변경의 `materialId` 검사)은 `sectionInfo(sectionId).subjectId`입니다.
+
+## 엔드포인트 요약
+
+| 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/api/sections/{sectionId}/lessons` | 차시 시작 | `LESSON_OPERATE @ 분반 운영` | LIVE-01 | 3주 |
+| GET | `/api/sections/{sectionId}/lessons/current` | 현재 차시와 수업 상태 | 분반 구성원 | LIVE-01·02 | 3주 |
+| PUT | `/api/lessons/{lessonId}/state` | 수업 상태 변경(모드·잠금·자료 쪽·과제 원격 열기) | `LESSON_OPERATE @ 분반 운영` | LIVE-02~04 | 3주 |
+| POST | `/api/lessons/{lessonId}/end` | 차시 종료, 학생 세션 일괄 해제(선택) | `LESSON_OPERATE @ 분반 운영`, 해제를 고르면 `ACCOUNT_STATUS_MANAGE @ 분반 교사`도 | LIVE-01, AUTH-04 | 3주 |
+| POST | `/api/sections/{sectionId}/materials` | 수업 자료(PDF) 올리기 | `LESSON_OPERATE @ 분반 운영` | LIVE-03, SEC-11 | 3주 |
+| GET | `/api/sections/{sectionId}/materials` | 분반 과목의 자료 목록 | `LESSON_OPERATE @ 분반 운영` | LIVE-03 | 3주 |
+| GET | `/api/materials/{materialId}/file` | PDF 파일 전달 | 자료 과목의 분반 운영, 그 자료를 수업에서 본 분반 학생 | LIVE-03 | 3주 |
+| DELETE | `/api/materials/{materialId}` | 수업 자료 삭제 | `LESSON_OPERATE @ 자료 과목의 분반 운영 중 올린 사람, 과목 책임 교사` | LIVE-03 | 3주 |
+
+- 볼 수 없는 분반·차시·자료는 404, 분반 학생이 교사 동작을 요청하면 403입니다(README의 '오류').
+
+## 엔드포인트 상세
+
+### 차시 시작 `POST /api/sections/{sectionId}/lessons`
+
+- **요청·응답:** `StartLessonRequest` → 201 `CurrentLessonResponse`(`lesson`, `state` 모두 채움).
+- **오류:** 409 `LESSON_ALREADY_RUNNING`.
+- **규칙**
+  - 한 트랜잭션에 `lesson_session` 행과 `lesson_state_log` 버전 1을 넣습니다. 초기 상태는 `CODING`, 잠금 해제, 자료·과제 없음입니다(제안값).
+  - 커밋한 뒤 Redis 상태 키를 채우고, `LESSON_STARTED`를 방송하고, `LessonStartedEvent`를 발행합니다.
+  - '분반당 진행 중 1개'는 부분 고유 인덱스 `lesson_session_one_active`가 보장합니다. 위반 예외를 409로 바꾸므로 동시에 두 번 보내도 1개만 만들어집니다(SEC-04 병렬 테스트).
+  - 409 본문에는 진행 중인 차시 ID가 없습니다(README 오류 형식). web은 현재 차시 조회로 ID를 얻어 '종료하고 새로 시작' 안내를 띄웁니다.
+
+### 현재 차시 `GET /api/sections/{sectionId}/lessons/current`
+
+- **응답:** 200 `CurrentLessonResponse`. 진행 중인 차시가 없으면 `{"lesson": null, "state": null}`입니다. 404는 '볼 수 없음'과 구분되지 않으므로 쓰지 않습니다.
+- 학생과 교사가 같은 응답을 받습니다. 이 영역의 응답에는 학생에게 숨길 값이 없습니다(실명·신호·편집 잠금 대상은 싣지 않음).
+- 상태는 Redis에서 읽고, 키가 없으면 아래 '상태 저장과 복구'대로 다시 채웁니다. 캐시를 채우는 것이라 GET이 상태를 바꾸는 것은 아닙니다.
+- **부르는 때:** 화면을 처음 열 때, STOMP 재연결 직후(구독을 먼저 하고 그다음 조회), 대표 탭이 바뀐 직후(AUTH-05), `LESSON_STATE_CONFLICT`를 받은 뒤.
+
+### 수업 상태 변경 `PUT /api/lessons/{lessonId}/state`
+
+- **요청·응답:** `ChangeLessonStateRequest`(상태 전체 + `baseVersion`) → 200 `LessonStateResponse`(새 버전).
+- **오류:** 409 `LESSON_STATE_CONFLICT`, `LESSON_ALREADY_ENDED`, `ASSIGNMENT_NOT_OPEN` / 429 `RATE_LIMITED`(빈도 제한 `lesson-state`: 사용자당 5회 / 1초, 제안값, SEC-13).
+- **입력 검사**(400 `VALIDATION_FAILED`, `fieldErrors[].field`에 필드 이름)
+  - `materialId`: 이 분반 과목의 자료.
+  - `materialPage`: `materialId`가 있을 때만 필수, 1 이상 `pageCount` 이하.
+  - `assignmentId`: 이 분반의 과제(learning `findSectionAssignment(sectionId, assignmentId)`). 공개 전이면 409 `ASSIGNMENT_NOT_OPEN`.
+- **처리 순서**
+  1. 차시를 읽어 범위를 검사하고, 끝난 차시면 409 `LESSON_ALREADY_ENDED`.
+  2. Redis Lua(`KEYS`·`ARGV`만 사용, SEC-03): 저장된 `version`이 `baseVersion`과 같으면 필드를 저장하고 `version`을 1 올려 돌려줍니다. 다르면 충돌, 키가 없으면 복구한 뒤 한 번만 다시 시도합니다.
+  3. `lesson_state_log`에 새 버전 행을 넣습니다(`changed_by` = 호출자).
+  4. 커밋한 뒤 `LESSON_STATE_CHANGED`를 방송합니다.
+- **교사·조교가 동시에 바꿀 때:** 같은 `baseVersion`으로 두 요청이 오면 하나만 성공하고 다른 쪽은 409 `LESSON_STATE_CONFLICT`입니다. web은 최신 상태(받은 메시지 또는 현재 차시 조회)에 자기가 누른 변경 하나만 다시 얹어 보냅니다. 오래된 화면으로 남의 변경을 덮어쓰는 일이 없습니다.
+- **같은 교사가 빠르게 넘길 때:** web은 이 요청을 한 번에 하나만 보내고, 응답을 기다리는 동안 누른 쪽 번호는 마지막 것만 보냅니다.
+- 학생에게는 이 API가 없습니다(403). '잠금 중 학생은 페이지 이동 불가'는 web이 아래 상태 뜻대로 막습니다. server는 학생이 보는 쪽을 알지 못합니다.
+
+**상태 필드의 뜻**(학생 화면에 적용하는 것은 web 몫)
+
+| `screenMode` | `controlLocked` | 학생 화면 |
+| --- | --- | --- |
+| `MATERIAL` | `true` | `materialId`의 `materialPage`를 그대로 보여 주고, 쪽 넘김과 다른 화면 이동을 막음(LIVE-03) |
+| `MATERIAL` | `false` | 자료를 `materialPage`부터 보여 주고 자유롭게 넘김 |
+| `CODING` | `true` | `assignmentId` 과제 풀이 화면에 고정. 과제가 없으면 지금 화면에 고정 |
+| `CODING` | `false` | `assignmentId`가 이전에 받은 값과 달라지면 그 과제로 한 번 이동(LIVE-04), 그 뒤 자유 |
+
+- `MATERIAL`인데 `materialId`가 `null`이면 '자료를 준비하고 있어요' 빈 화면입니다.
+- 이미 연 과제로 모두를 다시 데려오려면 잠금을 겁니다. 과제 화면은 → [learning.md](learning.md)의 학생 풀이 화면 묶음 응답으로 엽니다.
+
+### 차시 종료 `POST /api/lessons/{lessonId}/end`
+
+- **요청·응답:** `EndLessonRequest` → 200 `EndLessonResponse`.
+- **권한:** `LESSON_OPERATE @ 분반 운영`. `releaseStudentSessions = true`이면 `ACCOUNT_STATUS_MANAGE @ 분반 교사`도 필요하고, 조교가 `true`로 보내면 차시도 끝내지 않고 403입니다.
+- **오류:** 409 `LESSON_ALREADY_ENDED`.
+- **규칙**
+  1. `ended_at IS NULL`인 행만 `ended_at = now()`로 바꿉니다. 바뀐 행이 없으면 409이므로 두 번 눌러도 한 번만 끝납니다.
+  2. 커밋한 뒤 Redis 상태 키를 지우고, `LESSON_ENDED`를 방송하고, `LessonEndedEvent`를 발행합니다(편집 잠금·접속 집계 정리 → [workspace.md](workspace.md), [dashboard.md](dashboard.md)).
+  3. 해제를 골랐으면 방송한 다음에 분반 학생(organization `currentStudentIds(sectionId)`)의 세션을 identity `SessionRelease.release(userIds, actorId, sectionId, detail)`로 해제합니다. 교사·조교 세션은 그대로 둡니다. 방송이 먼저라 학생 화면은 '수업이 끝나 로그아웃됐어요'를 띄울 수 있습니다.
+  4. 해제는 학생마다 감사 로그 `SESSION_RELEASED`(`section_id`, `detail` `{"lessonId": 12}`)를 남깁니다(ADM-05와 같은 기록).
+  5. 해제 중 오류가 나도 종료는 되돌리지 않습니다. `releasedStudentCount`가 실제로 해제한 학생 수이고, 남은 학생은 계정 관리의 세션 해제(→ [identity.md](identity.md))로 처리합니다.
+
+### 자료 올리기 `POST /api/sections/{sectionId}/materials`
+
+- **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
+- **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`
+  - 크기 20MB 이하(제안값). Spring multipart 한도도 파일 20MB·요청 21MB로 두고, 한도를 넘는 예외도 같은 응답으로 바꿉니다.
+  - 첫 바이트가 `%PDF-`. 클라이언트가 보낸 Content-Type과 확장자는 믿지 않습니다.
+  - PDFBox로 열리고, 암호가 없고, 1~300쪽(제안값). 센 쪽수를 `page_count`에 넣습니다.
+- **요청 크기**(SEC-13): Nginx는 이 경로(`^/api/sections/[0-9]+/materials$`)에만 `client_max_body_size 21m`을 두고, 나머지 `/api`는 기본 1MB를 그대로 둡니다. 로그인 같은 JSON 엔드포인트가 큰 본문을 끝까지 읽지 않게 하기 위해서입니다. 21MB를 넘으면 Nginx가 413으로 끊으므로 web은 올리기 전에 20MB를 확인합니다.
+- **저장:** 저장소 키는 server가 `materials/{subjectId}/{UUID}.pdf`로 만들고 파일 이름을 쓰지 않습니다. 저장소에 먼저 올리고(트랜잭션 밖) 행을 저장하며, 행 저장이 실패하면 올린 객체를 지웁니다.
+
+### 자료 목록 `GET /api/sections/{sectionId}/materials`
+
+- **응답:** 200 `{ "items": MaterialResponse[] }`, 최근 올린 순. 분반 과목의 자료 전체(같은 과목의 다른 분반이 올린 것 포함)입니다.
+- 과목당 수십 개 수준이라 길이가 정해진 목록으로 둡니다(페이지 없음).
+- 학생 자료실 화면은 4주 범위에 없으므로 학생은 403입니다.
+
+### 파일 전달 `GET /api/materials/{materialId}/file`
+
+- **범위:** 자료 과목의 분반 운영은 모두, 학생은 '그 자료를 수업에서 본 분반 학생'일 때만(위 '범위'). 아직 보여 주지 않은 자료는 404입니다.
+- 상태 기록을 커밋한 뒤 방송하므로, 자료를 바꾼다는 메시지를 받은 학생은 바로 파일을 받을 수 있습니다.
+- **응답:** 200, 본문 없이 아래 헤더를 보내고 Nginx가 저장소에서 파일을 이어 보냅니다.
+
+| 헤더 | 값 |
+| --- | --- |
+| `X-Accel-Redirect` | `/_protected/materials/{storageKey}` (Nginx가 지우므로 브라우저에 가지 않음) |
+| `Content-Type` | `application/pdf` |
+| `Content-Disposition` | `inline; filename="material-{materialId}.pdf"` (사용자가 쓴 제목을 헤더에 넣지 않음) |
+| `Cache-Control` | `private, max-age=86400` (객체는 바뀌지 않음) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Cross-Origin-Resource-Policy` | `same-origin` |
+
+- 같은 출처로 전달하므로 COEP(`require-corp`)에서도 pdf.js가 받습니다. 저장소의 서명 URL과 저장소 키를 JSON 응답에 넣지 않습니다(`MaterialResponse`에 없음).
+- Nginx가 없는 로컬 개발에서는 설정값 하나로 server가 저장소에서 읽어 직접 보냅니다(제안).
+- web의 pdf.js는 PDF 안의 스크립트를 실행하지 않게 둡니다(`enableScripting: false`, `isEvalSupported: false`).
+
+### 자료 삭제 `DELETE /api/materials/{materialId}`
+
+- **응답:** 204. **오류:** 409 `MATERIAL_IN_USE`(`lesson_state_log`가 참조하는 자료. 수업 이력을 지키기 위해서).
+- 행 삭제를 커밋한 뒤 저장소 객체를 지웁니다. 객체 삭제가 실패하면 로그만 남깁니다.
+
+### STOMP 연결과 세션 (AUTH-04~06, SEC-08)
+
+공통 연결·SEND·구독 규칙(연결 검사, 사용자별 연결 수, 세션이 사라지거나 분반에서 빠지면 연결 닫기)은 README 'server가 강제하는 규칙'을 따르고, 여기에는 수업 채널과 탭·세션에 관한 것만 적습니다. 지금 `SecurityConfig`는 `/ws`를 `denyAll`로 막으므로 README의 연결 규칙을 더합니다. 대표 탭 선출(Web Locks)과 보조 탭 전달(BroadcastChannel)은 web 몫입니다.
+
+| 항목 | 규칙 |
+| --- | --- |
+| 수업 채널 구독 | `/topic/sections/{sectionId}/lesson`. SUBSCRIBE 때 분반 구성원인지 검사하고, 아니면 거부(ERROR 프레임). 학생도 구독하므로 교사 전용 정보는 이 대상에 싣지 않음 |
+| 한 사용자의 여러 연결 | 허용(개수 한도는 README). 대표 탭이 바뀌는 순간 두 연결이 겹치고, 교사는 창을 여러 개 씀 |
+| 탭 구분 | server는 탭을 구분하지 않음. 모든 탭이 같은 쿠키로 REST를 부를 수 있고, 보조 탭 편집 불가는 web과 collab 연결(→ [workspace.md](workspace.md))이 맡음 |
+| 비활동 만료 | HTTP 세션 60분(`server.servlet.session.timeout`, 제안값). REST 요청만 연장하고 STOMP 메시지는 연장하지 않음. 열어 둔 채 떠난 탭이 세션을 붙잡지 않게 하기 위해서. 만료·해제 뒤 재연결은 인증 실패 → web은 로그인 화면 |
+
+### 상태 저장과 복구 (LIVE-02, NFR-05)
+
+| 상황 | 동작 |
+| --- | --- |
+| 평소 | Redis 해시 `lesson:{lessonId}:state`가 현재 상태(필드: 상태 필드 5개, `version`, `changedBy`, `changedAt`), `lesson_state_log`가 이력. 버전은 Redis Lua가 올림 |
+| Redis 키가 없음(재시작·비움) | 진행 중인 차시면 `lesson_state_log` 마지막 행으로 다시 채움. 키가 없을 때만 쓰는 Lua라 서버 두 대가 동시에 채워도 한 번. 버전도 그 행의 값 |
+| 서버 재시작·순차 배포 | 서버 메모리에 상태가 없음. 끊긴 클라이언트가 다른 서버에 다시 연결해 구독하고 현재 차시를 조회 |
+| 이력 기록 실패 | Redis 버전은 이미 올라갔으므로 500을 돌려주고 방송하지 않음. 다음 변경이 다음 번호로 이어지고, 이력 번호에 빈 칸이 생길 수 있음 |
+| 차시 종료 | 상태 키 삭제. 종료를 잊은 차시를 위해 키 TTL 12시간(제안값, 바뀔 때마다 갱신). TTL로 지워져도 위 복구로 다시 채움 |
+| 받는 쪽 순서 | 같은 `lessonId`에서 이미 받은 것보다 낮은 `version`은 버림. 같으면 덮어씀(복구 뒤 같은 번호가 다시 올 수 있음) |
+
+### 다른 영역에 주는 lesson 서비스
+
+엔드포인트가 아니라 server 안에서 부르는 것입니다. 다른 영역은 `lesson_session`과 Redis 상태 키를 직접 읽지 않고 이것을 부릅니다.
+
+| 이름 | 돌려주는 것 | 쓰는 곳 |
+| --- | --- | --- |
+| `findActiveLessonId(sectionId)` | 진행 중인 차시 ID, 없으면 `null` | execution·learning·ai(`submission`·`code_run`·`activity_response`·`ai_conversation`의 `session_id`), dashboard(스냅샷·학생 상세의 진행 중 차시), workspace(잠금 대상 차시) |
+| `findActiveLessonIds(sectionIds)` | 분반 ID → 진행 중인 차시 ID(조회 한 번) | organization(`/api/me/sections`의 `activeLessonId`) |
+| `activeLessons()` | 진행 중인 차시 전체의 `lessonId`·`sectionId` | dashboard(10초·2초 작업) |
+| `latestLessonId(sectionId)` | 분반의 가장 최근 차시(진행 중이면 그 차시), 없으면 `null` | dashboard(학생 상세의 기본 차시) |
+| `lessonIdsOf(sectionId)` | 분반의 차시 ID 전체(끝난 차시 포함) | dashboard(신호 목록·미검토 신호 수·학생 상세 신호의 분반 범위) |
+| `lessonInfo(lessonId)` | `lesson`(`LessonSessionResponse`: `sectionId`, `endedAt`)과 진행 중일 때만 `state`(`LessonStateResponse`: `screenMode`, `changedAt` 등, Redis 키가 없으면 '상태 저장과 복구'대로 채움). 없는 차시면 `null` | workspace(차시 읽기), dashboard(`INACTIVE` 판정 DASH-06, 활동 보고·`?lessonId=`·신호 검토의 범위 검사) |
+| `LessonStartedEvent`·`LessonEndedEvent`(`lessonId`, `sectionId`) | — | dashboard(접속·집계 시작과 정리), workspace(편집 잠금 정리). `AFTER_COMMIT`으로 받고 두 번 받아도 결과가 같게 |
+
+### 수용 기준 확인
+
+| 요구사항 | 수용 기준 | 확인 방법 |
+| --- | --- | --- |
+| LIVE-01 | 진행 중인 분반의 두 번째 차시 시작 거부 | 차시 시작을 두 번(병렬 포함) → 201 하나, 나머지 409 `LESSON_ALREADY_RUNNING` |
+| LIVE-02 | 30명 접속 중 1초 안에 반영 | 봇 30명이 수업 채널 구독 → 상태 변경 응답 시각과 `LESSON_STATE_CHANGED` 수신 시각 차이 p95 1초 이내(NFR-02) |
+| LIVE-02 | 끊었다 다시 연결하면 최신 상태 | 연결을 끊은 동안 상태 변경 2회 → 재연결 후 현재 차시 조회의 `version`이 마지막 값 |
+| LIVE-03 | 교사의 페이지 이동이 학생 화면에 반영 | `materialPage` 변경 → 메시지의 `materialPage`, web E2E |
+| LIVE-03 | 잠금 중 학생은 페이지 이동 불가 | 학생의 상태 변경 403 + web E2E(`MATERIAL`·잠금에서 쪽 넘김 막힘) |
+| LIVE-04 | 학생 화면이 해당 과제로 이동 | `assignmentId` 변경 → 메시지 → web E2E |
+| AUTH-04 | 만료 시간이 지나면 재로그인 요구 | 테스트 설정에서 만료를 짧게 → 다음 요청 401 `UNAUTHENTICATED`, STOMP 연결 닫힘 |
+| AUTH-04 | 일괄 해제 후 다른 컴퓨터에서 로그인 가능 | `releaseStudentSessions: true`로 종료 → 다른 클라이언트에서 로그인 200, 이전 쿠키는 401 |
+| AUTH-05 | 탭 두 개에 모드 전환이 함께 반영 | server: 같은 사용자의 연결 두 개가 모두 메시지 수신 / web E2E(BroadcastChannel) |
+| AUTH-05 | 대표 탭을 닫으면 다른 탭이 이어받음 | server: 새 연결 허용 + 현재 차시 조회 / web E2E |
+| AUTH-05 | 보조 탭에서 편집 불가 | web·collab(→ workspace.md) |
+| AUTH-06 | 변경 전에는 다른 화면과 API에 접근 불가 | 임시 비밀번호 계정으로 `/ws` 연결 → 거부(수업 채널 구독·활동 보고 불가) |
+| SEC-08 | 다른 분반의 수업 조회 불가 | 다른 분반 학생의 현재 차시 조회·구독·파일 요청 → 404·구독 거부 |
+| SEC-08 | 학생이 수업 채널에 방송 불가 | 학생 연결로 `/topic/sections/{id}/lesson`에 `LESSON_ENDED` SEND → ERROR 프레임, 다른 구독자는 받지 않음. `/topic/sections/**` 구독 → 거부 |
+| SEC-11 | PDF 형식·크기 검사 | PDF가 아닌 파일, 20MB 초과, 암호 걸린 PDF → 400 |
+
+## 실시간 메시지
+
+| 방향 | 대상 | type | 필드 | 요구사항 |
+| --- | --- | --- | --- | --- |
+| server → 분반 구성원 | `/topic/sections/{sectionId}/lesson` | `LESSON_STARTED` | `lesson`(`LessonSessionResponse` 모양), `state`(`LessonStateResponse` 모양) | LIVE-01 |
+| server → 분반 구성원 | `/topic/sections/{sectionId}/lesson` | `LESSON_STATE_CHANGED` | `state`(`LessonStateResponse` 모양, 상태 전체) | LIVE-02~04 |
+| server → 분반 구성원 | `/topic/sections/{sectionId}/lesson` | `LESSON_ENDED` | `lessonId`, `endedAt`, `studentSessionsReleased`(boolean) | LIVE-01, AUTH-04 |
+
+- 상태 전체를 실어 보내므로 받은 학생이 다시 조회하지 않습니다(NFR-02).
+- 분반 단위 대상이라 학생은 차시 ID를 모르는 상태에서도 시작 알림을 받습니다. 다른 영역이 이 대상에 `type`을 더할 때도(예: organization.md `SECTION_SETTINGS_CHANGED`) 분반 구성원 모두가 볼 수 있는 내용만 싣습니다.
+
+## 새로 만들거나 바꿀 DTO
+
+**`ChangeLessonStateRequest`(바꿈)** 필드 추가
+
+| 필드 | 타입 | 검증 | 뜻 |
+| --- | --- | --- | --- |
+| `baseVersion` | `Int` | 필수, `@Positive` | 클라이언트가 알고 있던 현재 상태 버전. 다르면 409 `LESSON_STATE_CONFLICT` |
+
+- 나머지 필드는 그대로이고 상태 전체를 보냅니다(`null`이면 '없음'). 서비스 검사: `materialId`가 있으면 `materialPage` 필수.
+- 아직 배포 전인 API라 `baseVersion`을 처음부터 필수로 둡니다. 이후에 더하는 필드는 README 규칙대로 nullable(`null`이면 유지)입니다.
+
+**`LessonStateResponse`(바꿈)** 필드 이름 변경
+
+| 이전 | 새 이름 | 이유 |
+| --- | --- | --- |
+| `sessionId` | `lessonId` | 경로·메시지의 `lessonId`와 맞추고 로그인 세션과 구분. web이 아직 쓰지 않아 지금 바꿈 |
+
+**`CurrentLessonResponse`(새)**: 현재 차시 조회, 차시 시작 응답
+
+| 필드 | 타입 | 뜻 |
+| --- | --- | --- |
+| `lesson` | `LessonSessionResponse?` | 진행 중인 차시. 없으면 `null` |
+| `state` | `LessonStateResponse?` | 그 차시의 현재 상태. `lesson`이 `null`이면 `null` |
+
+**`EndLessonRequest`(새)**
+
+| 필드 | 타입 | 검증 | 뜻 |
+| --- | --- | --- | --- |
+| `releaseStudentSessions` | `Boolean` | 필수 | 분반 학생의 로그인 세션 일괄 해제(AUTH-04). 화면의 확인 대화상자에서 고름 |
+
+**`EndLessonResponse`(새)**
+
+| 필드 | 타입 | 뜻 |
+| --- | --- | --- |
+| `lesson` | `LessonSessionResponse` | 끝난 차시(`endedAt` 채움) |
+| `releasedStudentCount` | `Int` | 실제로 세션을 해제한 학생 수. 해제를 고르지 않았으면 0 |
+
+그대로 쓰는 DTO: `StartLessonRequest`, `LessonSessionResponse`, `CreateMaterialRequest`(multipart의 `title` 필드), `MaterialResponse`.
+
+## 오류 코드
+
+| 코드 | 상태 | 문구(해요체) | 언제 |
+| --- | --- | --- | --- |
+| `LESSON_ALREADY_RUNNING` | 409 | 이미 진행 중인 수업이 있어요. 그 수업을 먼저 끝내 주세요. | 진행 중인 차시가 있는 분반에서 차시 시작(`lesson_session_one_active`) |
+| `LESSON_ALREADY_ENDED` | 409 | 이미 끝난 수업이에요. | 끝난 차시를 종료하거나 상태를 바꿀 때 |
+| `LESSON_STATE_CONFLICT` | 409 | 수업 화면이 먼저 바뀌었어요. 바뀐 화면을 확인하고 다시 시도해 주세요. | `baseVersion`이 현재 버전과 다를 때(조교·다른 창이 먼저 바꿈) |
+| `ASSIGNMENT_NOT_OPEN` | 409 | 아직 공개되지 않은 과제예요. 공개일을 바꾼 뒤 열어 주세요. | 공개일 전인 과제를 원격으로 열 때 |
+| `MATERIAL_IN_USE` | 409 | 수업에서 보여 준 자료라 지울 수 없어요. | `lesson_state_log`가 참조하는 자료를 지울 때 |
+
+## 확장 지점
+
+| 기능 | 들어올 자리 | 지금 설계가 막지 않는 이유 |
+| --- | --- | --- |
+| ADM-11 학기 마감 | 마감한 분반의 차시 시작은 409 새 코드(예: `SECTION_ARCHIVED`). 마감할 때 진행 중인 차시는 종료 서비스 함수를 그대로 부름(해제 없음) | 종료가 서비스 함수 하나이고, 오류 코드 추가는 호환되는 변경 |
+| ADM-10 과목 복제 | 저장소 객체를 새 키로 복사(CopyObject)하고 새 과목의 `material` 행을 만듦 | 자료가 과목 단위이고 `storage_key`는 server가 만든 키라 복사본을 따로 둘 수 있음 |
+| OPS-04 시스템 상태 | STOMP 연결 수, 방송 지연 지표(Micrometer → Prometheus) | 연결·방송이 shared STOMP 설정 한 곳을 지남 |
+| 공지 | 분반 수업 채널의 새 `type` 또는 새 대상 | 받는 쪽이 모르는 `type`을 버림(README) |
+| 학교 관리자 | `LESSON_OPERATE` 배정 표에 열 추가 | 권한 키로 검사 |
+| 수업 상태 항목 추가(예: 타이머) | `ChangeLessonStateRequest`·`LessonStateResponse`·`lesson_state_log`에 nullable 필드(요청에서 `null`이면 유지) | README의 PUT 필드 추가 규칙, 메시지가 상태 전체라 `type`을 늘리지 않음 |
+| 지난 차시 목록·수업 다시 보기 | `GET /api/sections/{sectionId}/lessons`(계속 늘어나는 목록이므로 페이지), `lesson_state_log` 재생 | 차시와 상태 이력이 이미 DB에 남음 |
+| 학생 자료실·자료 형식 추가 | 자료 목록의 학생용 응답, `material.content_type` 허용 목록 | 같은 경로에서 범위별 응답(README), 전달 경로는 형식과 무관 |
+
+## 결정과 이유
+
+- **수업 채널을 분반 단위로:** 학생은 차시 ID를 모른 채 '수업 시작'을 받아야 하고, 학기 내내 한 대상만 구독하면 됩니다. 차시는 메시지의 `lessonId`로 구분합니다.
+- **교사 조작은 REST로만:** 응답 코드, CSRF, 입력 검사, 빈도 제한을 그대로 쓰고 테스트하기 쉽습니다. STOMP는 server → 클라이언트 알림만 맡습니다.
+- **상태 전체 PUT + `baseVersion`:** 기존 `ChangeLessonStateRequest`를 재사용합니다. 모드·잠금·쪽·과제를 따로 바꾸는 엔드포인트 여러 개는 PATCH를 쓰지 않는 규칙과 `null` 뜻이 부딪히고, 같은 필드의 순서 문제는 그대로 남아 얻는 것이 적습니다. 조교와 동시에 바꿔도 덮어쓰지 않고 409로 알립니다.
+- **버전은 Redis Lua, 이력·복구는 DB:** 계획대로 Redis에서 원자적으로 올리고, `lesson_state_log`는 이력과 Redis 유실 때 복구에 씁니다. 기록 실패로 생기는 빈 번호는 허용합니다.
+- **현재 차시가 없으면 200 + `null`:** 404는 '볼 수 없음'과 구분되지 않습니다.
+- **자료는 과목 소속, 경로는 분반 아래:** 권한을 분반 소속(분반 운영)으로 검사하므로 교사가 늘 쓰는 분반 맥락에서 부릅니다. 응답의 `subjectId`로 공유 범위가 드러납니다.
+- **파일은 X-Accel-Redirect:** COEP 때문에 다른 출처(저장소) 직접 다운로드를 쓰지 않고(명세서 기술 결정), 권한 검사는 server가 합니다.
+- **학생은 수업에서 보여 준 자료만:** 교사가 미리 올린 자료(정답 PDF 등)가 ID만으로 새지 않게 합니다.
+- **세션 연장은 REST만:** STOMP 활동 보고로 연장하면 컴퓨터실에 열어 둔 탭이 세션을 계속 붙잡아 AUTH-04가 깨집니다. 한 차시(45분)보다 만료(60분)가 깁니다.
+- **종료와 일괄 해제를 한 요청으로:** 교사 화면의 확인 대화상자 하나로 끝나고, 해제 대상(그 분반 학생)이 차시에서 바로 정해집니다.
