@@ -32,10 +32,10 @@
 | JUDGE-06 | 코드 편집기는 CodeMirror 6으로, 지원 언어 모두에… | 필수 | 2주차 | 대기 |  |  |
 | JUDGE-07 | 실행 | 필수 | 2주차 | 대기 |  |  |
 | JUDGE-08 | JavaScript·C·C++을 브라우저 | 선택 | 다음 단계 | 미룸 |  |  |
-| JUDGE-09 | 채점은 모든 언어를 서버 실행 엔진 | 필수 | 2주차 | 대기 |  |  |
-| JUDGE-10 | 4주 동안 Python·Kotlin·Java를 지원합니다 | 필수 | 1주차 | 진행 | judgement 9039290·d9d8df8·b3a48ae | S1: arm64 언어 패키지 Python 3.14.2·Java 25.0.5·Kotlin 2.4.21 빌드. 언어 목록 데이터(OPS-05)는 11/5 |
+| JUDGE-09 | 채점은 모든 언어를 서버 실행 엔진 | 필수 | 2주차 | 진행 | docs-by-llm 4236c81, judgement e77ad65 | 엔진 go-judge 결정(ADR-001). server 채점은 2주차 |
+| JUDGE-10 | 4주 동안 Python·Kotlin·Java를 지원합니다 | 필수 | 1주차 | 진행 | judgement 2aff951 | go-judge 엔진 이미지에 Python 3.14.2·Java 25.0.5·Kotlin 2.4.21(S1). 언어 목록 데이터(OPS-05)는 11/5 |
 | JUDGE-11 | 실행·채점 요청은 Redis 대기열로 처리하고, 학생에게 "… | 필수 | 2주차 | 대기 |  |  |
-| JUDGE-12 | 제한 시간을 넘긴 코드는 강제 종료합니다 | 필수 | 2주차 | 진행 | judgement 885d81c·feeaee7 | S1: 엔진의 시간·메모리·프로세스·출력 제한으로 무한 루프·포크 폭탄·무한 출력 종료 확인. 문제별 시간 배율은 2주차 |
+| JUDGE-12 | 제한 시간을 넘긴 코드는 강제 종료합니다 | 필수 | 2주차 | 진행 | judgement a0e610d·90d4d2d | S1(go-judge): 요청별 CPU 시간·메모리·프로세스·출력 제한으로 무한 루프·포크 폭탄·무한 출력 종료 확인. 문제별 시간 배율은 2주차 |
 | JUDGE-13 | 오류 메시지 옆에 한국어 이름과 해결 힌트를 보여 줍니다 | 필수 | 2주차 | 대기 |  |  |
 | JUDGE-14 | 채점 결과는 테스트케이스별 통과 여부를 보여 주고, 실제 출… | 필수 | 2주차 | 대기 |  |  |
 | JUDGE-15 | 같은 제출의 중복 클릭과 실행 엔진 결과의 중복 수신은 한 … | 필수 | 2주차 | 대기 |  |  |
@@ -92,7 +92,7 @@
 | SEC-02 | CSRF | 필수 | 1주차 | 진행 | server 5357266, web 24df757 | `CookieCsrfTokenRepository` + `X-XSRF-TOKEN` 헤더, 로그인·로그아웃 때 토큰 재발급, 토큰 없는 POST 403 테스트. WebSocket `Origin` 검사는 남음 |
 | SEC-03 | SQL 인젝션 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
 | SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
-| SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 진행 | judgement 1da616c·6ce95d3·5db6df8, server f0b195e | S1 통과(맥 Docker arm64 대역): 탈출 시도 5종 + 추가 2종 차단, `/dev` 권한 강화(`harden-dev.sh`). Redis 세션 값 JSON 저장(Java 직렬화 없음). OCI 실기 재확인 남음(`judgement/docs/spike-s1.md` 1절) |
+| SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 진행 | judgement 7d7809b·1bed35b, server f0b195e | S1 go-judge 통과(맥 Docker arm64): privileged 없이, 학생 코드 seccomp, 탈출 시도 5종 + 추가 3종 차단, API 토큰. Redis 세션 값 JSON 저장(Java 직렬화 없음). OCI 실기 재확인 남음(`judgement/docs/spike-s1-go-judge.md` 10~11절) |
 | SEC-06 | 타입 혼동 | 필수 | 2주차 | 진행 | server 797a3bf, web d8141be | 요청 DTO의 알 수 없는 필드 거부와 테스트, `===` 강제 린트. JSONB JSON Schema 검사는 기능별로 |
 | SEC-07 | 퍼징 | 필수 | 전 주차, 4주차 검증 | 진행 | server 8131f3b·8580ae1 | JSON이 아닌 `Accept` 요청도 500 대신 JSON 오류 응답. 퍼징은 4주차 |
 | SEC-08 | 접근 제어 | 필수 | 1주차 | 대기 |  |  |
@@ -126,6 +126,8 @@
 | 11/2 | infra | SeaweedFS(S3 호환, MinIO 대체) 추가, `.env.example` |
 | 11/2 | judgement | 실행 VM(OCI Ampere A1, arm64) 준비 문서 |
 | 11/2 | 전체 | 모든 저장소 CLAUDE.md에 주석 작성 원칙(짧은 명사형) 추가 |
+| 11/2 | judgement | go-judge 스파이크(S1과 같은 기준·탈출 코드), 두 엔진을 고르는 검사 스크립트(`ENGINE`), 기본 엔진 go-judge |
+| 11/2 | docs-by-llm·db-artifacts·server | 실행 엔진 go-judge 결정(ADR-001), `server_engine` 값 `GO_JUDGE`·`PISTON` |
 | 11/3 | server | 공통 오류 응답 `{code, message, fieldErrors?}`(`ErrorCode`·`GlobalExceptionHandler`), 해요체 검증 문구, 쿠키를 주고받는 테스트용 HTTP 클라이언트 |
 | 11/3 | web | react-router 경로 골격(`/s`, `/t`, `/admin`), API 요청 모듈(`ApiError`), 학생 앱 막대·교사·관리자 탐색 막대, Vitest·Testing Library, 디자인 시스템 확인 화면은 개발용 경로로 이동 |
 | 11/3 | judgement | 스파이크 S1: Piston arm64 이미지 빌드·엔진 실행·탈출 검사·지연 측정 스크립트와 결과 문서(`docs/spike-s1.md`). Kotlin p95 2.94초 |
