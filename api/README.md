@@ -8,7 +8,7 @@
 
 | 문서 | 영역 | 요구사항 | server 패키지 | 주차 |
 | --- | --- | --- | --- | --- |
-| [identity.md](identity.md) | 인증·계정 | AUTH-01~03·06·07, ADM-02·03·05 | `identity`, `audit` | 1 |
+| [identity.md](identity.md) | 인증·계정 | AUTH-01~03·06~08, ADM-02·03·05 | `identity`, `audit` | 1 |
 | [organization.md](organization.md) | 학교·과목·분반·수강 | ADM-01·06~09 | `organization` | 1 |
 | [problems.md](problems.md) | 문제·버전·테스트케이스·모범 답안·PRIMM 활동 구성·언어 목록 | JUDGE-01~05·10, PRIMM-01·05(출제), OPS-05 | `problem` | 1~2 |
 | [execution.md](execution.md) | 실행·제출·채점·대기 순번 | JUDGE-07·09·11~15 | `execution` | 2 |
@@ -72,7 +72,7 @@ web과 server를 함께 배포하더라도, 아래 경우에는 이전 코드와
 
 ### 이미 구현된 API(동결)
 
-web이 이미 쓰고 있으므로 경로·요청·응답을 바꾸지 않습니다. 새 규칙(예: 경로 이름)에 맞추려고 고치지도 않습니다. 오류 코드 추가는 호환되는 변경입니다(예: AUTH-02 동시 세션 거부, AUTH-07 로그인 잠금).
+web이 이미 쓰고 있으므로 경로·요청·응답을 바꾸지 않습니다. 새 규칙(예: 경로 이름)에 맞추려고 고치지도 않습니다. 오류 코드·응답 필드 추가는 호환되는 변경입니다(예: AUTH-07 로그인 잠금 코드, AUTH-02 동시 세션 경고의 `UserResponse.otherSessionCount`).
 
 | 메서드 | 경로 | 요청 → 응답 | 요구사항 |
 | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ web이 이미 쓰고 있으므로 경로·요청·응답을 바꾸지 않습니�
 | `TEACHER_ACCOUNT_MANAGE` | 교사 계정 발급·상태 관리 | — | 전체 | ADM-02·05 |
 | `ACCOUNT_LOOKUP` | 계정 후보 조회(교사 목록, 학생 검색) | 학교 | 전체 | ADM-02·05·08·09 |
 | `STUDENT_ACCOUNT_CREATE` | 학생 계정 일괄 생성 | 학교 | 전체 | ADM-03 |
-| `ACCOUNT_STATUS_MANAGE` | 학생 임시 비밀번호·세션 해제·잠금 | 자기가 만든 학생, 분반 교사인 분반의 학생 | 전체 | ADM-05 |
+| `ACCOUNT_STATUS_MANAGE` | 학생 임시 비밀번호·일회용 로그인 코드·세션 해제·잠금 | 자기가 만든 학생, 분반 교사인 분반의 학생 | 전체 | ADM-05, AUTH-08 |
 | `ACCOUNT_WITHDRAW` | 탈퇴 처리 | — | 전체 | ADM-05 |
 | `SUBJECT_OPEN` | 과목 개설 | 학교 | 전체 | ADM-06 |
 | `SECTION_OPEN` | 분반 개설 | 학교 | 전체 | ADM-07 |

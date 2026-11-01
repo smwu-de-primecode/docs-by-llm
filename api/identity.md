@@ -4,16 +4,16 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 요구사항 | AUTH-01~03·06·07, ADM-02·03·05 (함께 지키는 보안: SEC-02·09·11·13·14) |
+| 요구사항 | AUTH-01~03·06~08, ADM-02·03·05 (함께 지키는 보안: SEC-02·09·11·13·14) |
 | server 패키지 | `identity`(실명은 `identity.pii`에서만 읽음), `audit` |
 | 관련 테이블 | `app_user`, `pii.user_identity`, `pii.consent_record`(읽기), `academic_record`, `bulk_job`, `login_history`, `audit_log` |
-| Redis | `session:user:{userId}`(활성 세션), `login:fail:{loginId}`(연속 로그인 실패 수) |
+| Redis | `session:user:{userId}`(그 계정의 세션 ID 집합), `login:fail:{loginId}`(연속 로그인 실패 수), `login:code:{userId}`(일회용 로그인 코드) |
 | 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 **infra 설정 필요(결정 대기)**) |
 | 주차 | 1주 (차시 종료 때 세션 일괄 해제는 3주, → [lesson.md](lesson.md)) |
 
 ## 개요
 
-- 로그인은 세션 쿠키 방식이고 `/api/auth/**` 5개는 구현되어 동결입니다. 1주에 같은 경로에 활성 세션 1개(AUTH-02)와 로그인 실패 잠금(AUTH-07)을 더합니다. 기존 응답에 오류 코드만 추가되는 호환 변경입니다.
+- 로그인은 세션 쿠키 방식이고 `/api/auth/**` 5개는 구현되어 동결입니다. 1주에 같은 경로에 동시 세션 경고(AUTH-02)와 로그인 실패 잠금(AUTH-07)을 더하고, 교사가 발급하는 일회용 로그인 코드(AUTH-08)는 새 경로로 둡니다. 기존 응답에는 필드 하나와 오류 코드만 추가되는 호환 변경입니다.
 - 계정은 두 경로로 생깁니다. 플랫폼 관리자가 교사 계정을 발급하고(ADM-02), 교사가 CSV·엑셀로 학생 계정을 일괄 생성합니다(ADM-03: 업로드 → 미리보기 → 반영 → 안내문 인쇄). 임시 비밀번호는 응답으로 한 번만 주고 어디에도 평문으로 남기지 않습니다.
 - 만든 계정은 `/api/users/{userId}/...` 조치로 관리합니다(임시 비밀번호, 세션 해제, 잠금·해제, 탈퇴. ADM-05). 조치마다 `audit_log`에 남깁니다.
 - 실명을 누가 언제 받고 언제 감사 로그를 남기는지 이 문서가 정하고, 다른 영역(분반 명단, 게시판 작성자 표시·익명 확인)이 따릅니다.
@@ -37,11 +37,13 @@
 | POST | `/api/auth/logout` | 로그아웃 | 본인 | AUTH-01·02 | 구현됨 |
 | GET | `/api/auth/me` | 내 계정 | 본인 | AUTH-01·06 | 구현됨 |
 | POST | `/api/auth/password` | 비밀번호 변경 | 본인 | AUTH-06 | 구현됨 |
+| POST | `/api/auth/login-code` | 일회용 코드로 로그인 | 누구나(CSRF 토큰 필요) | AUTH-08 | 1주 |
 | POST | `/api/schools/{schoolId}/teachers` | 교사 계정 발급(1~50명) | `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-02 | 1주 |
 | GET | `/api/schools/{schoolId}/teachers` | 교사 목록(계정 관리, 조교 후보) | `ACCOUNT_LOOKUP` @ 학교(관리 정보는 `TEACHER_ACCOUNT_MANAGE` 호출자에게만) | ADM-02·05·08 | 1주 |
 | GET | `/api/schools/{schoolId}/students` | 학생 계정 검색(계정 관리, 수강 배정 후보) | `ACCOUNT_LOOKUP` @ 학교 | ADM-05·09 | 1주 |
 | POST | `/api/users/{userId}/reset-password` | 임시 비밀번호 발급 | `ACCOUNT_STATUS_MANAGE` @ 관리 학생, 교사 계정은 `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-05, AUTH-06 | 1주 |
-| POST | `/api/users/{userId}/release-session` | 활성 세션 해제 | 위와 같음 | ADM-05, AUTH-02 | 1주 |
+| POST | `/api/users/{userId}/login-code` | 일회용 로그인 코드 발급 | 위와 같음 | AUTH-08, ADM-05 | 1주 |
+| POST | `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제 | 위와 같음 | ADM-05, AUTH-02 | 1주 |
 | POST | `/api/users/{userId}/lock` | 계정 잠금 | 위와 같음 | ADM-05 | 1주 |
 | POST | `/api/users/{userId}/unlock` | 잠금 해제(로그인 실패 잠금 포함) | 위와 같음 | ADM-05, AUTH-07 | 1주 |
 | POST | `/api/users/{userId}/withdraw` | 탈퇴 처리 | `ACCOUNT_WITHDRAW` @ 전체 | ADM-05 | 1주 |
@@ -52,7 +54,7 @@
 | POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
 | POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 1주 |
 
-로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 더하는 일은 1주입니다(경로·요청·응답 그대로).
+로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 더하는 일은 1주입니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가).
 
 ## 엔드포인트 상세
 
@@ -62,7 +64,7 @@
 
 | 대상 계정 | 조치 | 권한 키 | 교사의 범위 | 플랫폼 관리자 |
 | --- | --- | --- | --- | --- |
-| 학생 | 임시 비밀번호, 세션 해제, 잠금·해제 | `ACCOUNT_STATUS_MANAGE` | 관리 학생(위 '범위') | 전체 |
+| 학생 | 임시 비밀번호, 일회용 로그인 코드, 세션 해제, 잠금·해제 | `ACCOUNT_STATUS_MANAGE` | 관리 학생(위 '범위') | 전체 |
 | 교사 | 위와 같은 조치 | `TEACHER_ACCOUNT_MANAGE` | 없음 | 전체 |
 | 학생·교사 | 탈퇴 | `ACCOUNT_WITHDRAW` | 없음 | 전체 |
 | 플랫폼 관리자, 본인 | 모든 조치 | — | 403(관리자 계정은 볼 수 없어 404) | 403 |
@@ -103,24 +105,22 @@
 - 별명(`nickname`)은 실명·계정 ID와 한 응답에 싣지 않습니다. 별명이 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다(→ community.md '작성자 표시'). 예외는 본인 계정인 `UserResponse`뿐이고, 서비스도 별명은 `Accounts.nicknames`로만 따로 줍니다.
 - `UserIdentityResponse.email`은 플랫폼 관리자에게만 채우고 그 밖에는 `null`입니다. 로그·오류 메시지에는 실명을 남기지 않습니다(SEC-14).
 
-#### 활성 세션 하나 (AUTH-02)
+#### 동시 세션 경고 (AUTH-02)
 
-- 키 `session:user:{userId}` = 그 계정의 활성 세션 ID. **세션이 살아 있는지는 TTL이 아니라 키가 가리키는 세션이 세션 저장소(Spring Session, Redis)에 있는지로 판단합니다.** TTL 24시간은 키 정리용입니다(제안값).
-- 로그인(비밀번호 확인이 끝난 뒤)
-  1. 키가 없으면 3으로.
-  2. 키가 있으면: 값이 이 브라우저의 현재 세션 ID면 같은 브라우저 재로그인이므로 3으로. 값의 세션이 저장소에 없으면(비활동 만료 등) 3으로. 그 밖에는 409 `SESSION_ALREADY_ACTIVE`와 `login_history` `REJECTED_CONCURRENT`이고, 이 브라우저의 지금 세션은 건드리지 않습니다.
-  3. 키를 비교 삭제합니다(값이 2에서 본 값과 같을 때만 지우는 짧은 Lua 스크립트). 지금처럼 기존 세션을 무효화하고 새 세션을 만든 뒤 `SET session:user:{userId} {새 세션 ID} NX EX 86400`. NX가 실패하면(그사이 다른 브라우저가 차지) 새 세션을 무효화하고 409 `SESSION_ALREADY_ACTIVE`.
-- 동시 로그인 경합에서도 `SET NX`는 하나만 성공하므로 세션은 1개입니다(SEC-04).
-- 같은 브라우저에서 다른 계정으로 로그인하면(AUTH-03) 이전 계정의 키는 남지만, 그 계정이 다음에 로그인할 때 2의 '저장소에 없음'으로 정리됩니다.
-- 로그아웃: 키 값이 내 세션 ID면 비교 삭제한 뒤 세션을 무효화합니다.
-- 해제: 키가 가리키는 세션을 세션 저장소에서 지우고 키를 비교 삭제합니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
-- 적용 대상은 모든 계정입니다(명세 '한 계정은').
+- 키 `session:user:{userId}` = 그 계정의 세션 ID 집합(Redis 집합). **세션이 살아 있는지는 세션 저장소(Spring Session, Redis)에 그 ID가 있는지로 판단하고**, 없는 ID는 읽을 때 집합에서 뺍니다. 키 TTL 24시간은 정리용이고 로그인할 때마다 새로 정합니다(제안값).
+- 로그인(비밀번호나 일회용 코드 확인이 끝난 뒤): 지금처럼 기존 세션을 무효화하고 새 세션을 만든 뒤 새 세션 ID를 집합에 더합니다(`SADD`). 집합에 살아 있는 다른 세션이 있어도 **거부하지 않고** 200이며, 응답 `UserResponse.otherSessionCount`가 그 수이고 `login_history.result`는 `SUCCESS_CONCURRENT`입니다.
+- `GET /api/auth/me`도 `otherSessionCount`를 채웁니다. 먼저 로그인해 있던 브라우저도 화면을 다시 불러올 때 경고를 봅니다(실시간 알림은 없음). web은 0보다 크면 '다른 곳에도 로그인되어 있어요. 내가 아니라면 선생님께 알려 주세요.'를 보입니다.
+- 거부가 없으므로 동시 로그인 경합 처리도 없습니다. 같은 브라우저에서 다른 계정으로 로그인하면(AUTH-03) 이전 계정의 세션 ID는 집합에 남지만, 저장소에 없어 다음에 읽을 때 빠집니다.
+- 로그아웃: 내 세션 ID를 집합에서 뺀 뒤(`SREM`) 세션을 무효화합니다.
+- 해제: 집합의 세션을 모두 세션 저장소에서 지우고 키를 지웁니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
+- 적용 대상은 모든 계정입니다.
+- **DB 변경 필요:** V1 `login_history.result`의 `REJECTED_CONCURRENT`(거부)를 `SUCCESS_CONCURRENT`(다른 세션이 있는 채로 로그인)로 바꾸고 테이블 주석도 고칩니다. server `LoginHistory`의 열거형도 함께 바꿉니다.
 
 #### 로그인 실패 잠금 (AUTH-07)
 
 - 키 `login:fail:{loginId}` = 연속 실패 수. 실패마다 `INCR`하고 TTL을 잠금 시간으로 다시 겁니다(마지막 실패부터). 값이 최대 실패 수 이상이면 잠김입니다.
 - IP가 아니라 로그인 ID 기준이라 같은 교실(같은 공인 IP)의 다른 학생은 영향이 없습니다. 없는 로그인 ID도 똑같이 세고 잠가, 잠금 응답으로 계정이 있는지 드러나지 않습니다.
-- 수치는 설정값이고 API 계약에 넣지 않습니다: `primecode.auth.login-lock.max-failures`(제안 5), `primecode.auth.login-lock.duration`(제안 15분, 웹 문구 '10분'과 결정 대기, plan.md 2절). web은 숫자를 고정해 쓰지 않고 `Retry-After`로 남은 시간을 보여 줍니다.
+- 수치는 5번·10분(AUTH-07)이고 설정값 `primecode.auth.login-lock.max-failures`·`primecode.auth.login-lock.duration`으로 둡니다. API 계약에는 넣지 않고, web은 `Retry-After`로 남은 시간을 보여 줍니다.
 - **해시 동시 실행 제한:** 비밀번호 해시 계산(비교·생성)은 서버마다 동시에 N개까지만 합니다(`Semaphore`, 제안: CPU 코어 수). 자리를 짧게(제안 2초) 기다려도 못 얻으면 실패 수를 세지 않고 429 `RATE_LIMITED`, `Retry-After: 1`입니다. 로그인 ID를 바꿔 가며 보내는 요청은 계정 잠금에 걸리지 않는데, Argon2id가 해시마다 19MiB를 쓰므로(`SecurityConfig`) 이 제한이 없으면 메모리·CPU가 바닥날 수 있습니다(SEC-09·13).
 - 로그인 순서(1 다음의 비밀번호 확인은 위 자리를 얻은 뒤 함)
 
@@ -129,11 +129,30 @@
 | 1 | 잠겨 있음. 비밀번호를 확인하지 않음 | 429 `LOGIN_TEMPORARILY_LOCKED`, `Retry-After` = 키 TTL(초) | `LOCKED` |
 | 2 | 없는 ID, 틀린 비밀번호, 탈퇴 계정. 실패 수 +1 | 401 `BAD_CREDENTIALS`(지금과 같음) | `BAD_CREDENTIALS` |
 | 3 | 관리자·교사가 잠근 계정(`status = LOCKED`) | 403 `ACCOUNT_LOCKED`(지금과 같음) | `LOCKED` |
-| 4 | 비밀번호가 맞음. 실패 수 삭제 → 활성 세션 규칙 | 409 `SESSION_ALREADY_ACTIVE` 또는 200 | `REJECTED_CONCURRENT` 또는 `SUCCESS` |
+| 4 | 비밀번호가 맞음. 실패 수 삭제 → 세션 등록(동시 세션 경고) | 200(`otherSessionCount`) | `SUCCESS` 또는 `SUCCESS_CONCURRENT` |
 
 - 비밀번호 변경의 현재 비밀번호 오류(400 `WRONG_CURRENT_PASSWORD`)도 같은 키에 더하고, 잠기면 비밀번호 변경도 429 `LOGIN_TEMPORARILY_LOCKED`입니다(제안). 세션을 가진 사람이 현재 비밀번호를 무한히 맞춰 보지 못하게 하기 위해서입니다.
-- 잠금은 시간이 지나거나 교사·관리자의 잠금 해제·임시 비밀번호 발급(키 삭제)으로 풀립니다.
+- 잠금은 시간이 지나거나 교사·관리자의 잠금 해제·임시 비밀번호 발급(키 삭제), 일회용 로그인 코드로 로그인(키 삭제)하면 풀립니다. 잠긴 동안에도 일회용 코드 로그인은 됩니다(아래).
 - `login_history`는 오류 응답으로 롤백되지 않게 별도 트랜잭션으로 씁니다. 없는 로그인 ID는 `user_id`가 없어 기록하지 않습니다. `client_type`은 지금 항상 `WEB`입니다.
+
+#### 일회용 로그인 코드 (AUTH-08)
+
+수업 중에 잠금(AUTH-07)이나 비밀번호 분실로 로그인하지 못하는 학생을 교사가 바로 들여보내는 경로입니다. 비밀번호를 바꾸지 않습니다.
+
+| 항목 | 규칙 |
+| --- | --- |
+| 발급 | `POST /api/users/{userId}/login-code`, 요청 본문 없음 → 201 `LoginCodeResponse`(`code`, `expiresAt`). 권한은 다른 계정 조치와 같고(학생은 `ACCOUNT_STATUS_MANAGE @ 관리 학생`), 탈퇴 계정은 409 `ACCOUNT_WITHDRAWN`. 코드는 이 응답에서만 줍니다 |
+| 코드 | `SecureRandom` 숫자 6자리(제안값). 학생이 교사 화면을 보고 바로 칠 수 있게 짧게 둡니다 |
+| 저장 | Redis 해시 `login:code:{userId}`: 코드의 SHA-256과 남은 시도 수, TTL 10분(제안값). 다시 발급하면 덮어써서 계정당 코드는 하나입니다 |
+| 로그인 | `POST /api/auth/login-code`, `LoginCodeRequest`(`loginId`, `code`) → 200 `UserResponse`. CSRF 토큰이 필요하고, 세션 처리는 비밀번호 로그인과 같습니다(기존 세션 무효화, 새 세션, CSRF 토큰 새로 발급, 동시 세션 경고) |
+| 성공하면 | 코드 키와 실패 잠금 키 `login:fail:{loginId}`를 지웁니다. `must_change_password`는 바꾸지 않습니다(임시 비밀번호 상태였으면 그대로 변경 강제, AUTH-06) |
+| 틀리면 | 남은 시도 수를 하나 줄이고, 5번 틀리면(제안값) 코드를 지웁니다. 교사가 다시 발급합니다. 비밀번호 실패 수에는 더하지 않습니다 |
+| 거부 응답 | 없는 로그인 ID, 탈퇴 계정, 코드 없음·만료·틀림은 모두 401 `LOGIN_CODE_INVALID`(계정·코드가 있는지 드러내지 않음). 관리자·교사가 잠근 계정(`status = LOCKED`)은 403 `ACCOUNT_LOCKED` |
+| 기록 | 발급은 `audit_log` `LOGIN_CODE_ISSUED`(아래 '감사 로그'). 로그인은 비밀번호 로그인과 같은 `login_history` 결과값(틀리면 `BAD_CREDENTIALS`) |
+| 빈도 제한 | `login-code` · 30회 · 1분 · 429 `RATE_LIMITED`(교사당 발급, 제안값). 로그인 쪽은 코드마다 시도 수로 막습니다 |
+
+- 비밀번호를 잊은 학생은 코드로 그 수업에 들어가고, 수업 뒤 교사가 임시 비밀번호(AUTH-06)를 발급합니다.
+- Argon2id 해시를 쓰지 않으므로 해시 동시 실행 제한(위)에 걸리지 않습니다.
 
 #### 임시 비밀번호, 로그인 ID, 별명
 
@@ -152,6 +171,7 @@
 | --- | --- | --- | --- |
 | 교사 계정 발급 | `ACCOUNT_CREATED` | 새 교사(계정마다 1행) | `{"schoolId":5}` |
 | 임시 비밀번호 발급 | `PASSWORD_RESET` | 대상 | `{}`, 안내문 다시 만들기는 `{"bulkJobId":3}` |
+| 일회용 로그인 코드 발급 | `LOGIN_CODE_ISSUED` | 대상 | `{}` |
 | 세션 해제 | `SESSION_RELEASED` | 대상 | `{}`, 차시 종료 일괄 해제는 `{"lessonId":12}`(→ lesson.md) |
 | 잠금 / 잠금 해제 | `ACCOUNT_LOCKED` / `ACCOUNT_UNLOCKED` | 대상 | 해제는 `{"loginLockCleared":true}` |
 | 탈퇴 | `ACCOUNT_WITHDRAWN` | 대상 | `{}` |
@@ -159,7 +179,7 @@
 | 실명 응답 | `IDENTITY_VIEWED` | 한 명이면 대상 | `{"purpose":"STUDENT_SEARCH","userIds":[101,102]}` |
 
 - 조치와 같은 트랜잭션에 씁니다. 성공한 요청마다 1행(교사 발급은 계정마다 1행)이고, 이미 같은 상태(잠긴 계정 잠금 등)여도 남깁니다.
-- **DB 변경 필요(결정 대기):** `ACCOUNT_CREATED`가 V1 `audit_log.action` CHECK에 없어 db-artifacts 마이그레이션이 있어야 씁니다. 학생 일괄 생성은 작업 하나에 `BULK_ACCOUNTS_CREATED` 1행입니다.
+- **DB 변경 필요:** `LOGIN_CODE_ISSUED`(AUTH-08)가 V1 `audit_log.action` CHECK에 없어 db-artifacts에 더해야 합니다. `ACCOUNT_CREATED`도 없어 같은 변경에 넣을지 **결정 대기**입니다(없으면 교사 발급은 `app_user.created_by`·`created_at`으로만 추적). 학생 일괄 생성은 작업 하나에 `BULK_ACCOUNTS_CREATED` 1행입니다.
 
 #### 다른 영역이 쓰는 identity 서비스
 
@@ -167,7 +187,7 @@
 
 | 서비스(내부) | 하는 일 | 쓰는 영역 |
 | --- | --- | --- |
-| `SessionRelease.release(userIds, actorId, sectionId, detail)` | 활성 세션 해제와 대상마다 `SESSION_RELEASED`. 실제로 지운 세션 수를 돌려줌 | lesson(AUTH-04) |
+| `SessionRelease.release(userIds, actorId, sectionId, detail)` | 대상 계정의 세션 모두 해제와 대상마다 `SESSION_RELEASED`. 실제로 지운 세션 수를 돌려줌 | lesson(AUTH-04) |
 | 이벤트 `SessionsReleased(userIds)` | `release`의 커밋 뒤(`AFTER_COMMIT`), 대상 전체 | workspace(collab `ACCESS_REVOKED`) |
 | `RealNames.find(viewerId, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
 | `RealNames.display(userIds)` | 감사 없는 실명. 실명 표의 게시판 두 행(실명 공개 글, `showAuthor = true` 선정 코드)에만 | community |
@@ -185,9 +205,9 @@
 | 엔드포인트 | 지금 동작 | 1주에 더함 |
 | --- | --- | --- |
 | GET `/api/auth/csrf` | `XSRF-TOKEN` 쿠키가 없을 때만 발급하고 204(HttpOnly 아님, SameSite=Lax, Secure는 설정값). 로그인 전 첫 화면에서 부름 | — |
-| POST `/api/auth/login` | `LoginRequest` → 200 `UserResponse`. `X-XSRF-TOKEN` 필요. Argon2id로 비교하고, 없는 ID도 가짜 해시와 비교해 응답 시간을 맞춤. 없는 ID·틀린 비밀번호·탈퇴 계정은 401 `BAD_CREDENTIALS`, 비밀번호가 맞은 잠긴 계정은 403 `ACCOUNT_LOCKED`. 성공하면 `last_login_at` 갱신, 기존 세션 무효화 후 새 세션(속성은 `userId`만, AUTH-03·SEC-09), CSRF 토큰 새로 발급 | 실패 잠금(429), 해시 동시 실행 제한(429 `RATE_LIMITED`), 활성 세션 거부(409), `login_history` 기록. `last_login_at`은 세션을 차지한 뒤에만 갱신 |
-| POST `/api/auth/logout` | 세션 무효화, CSRF 토큰 새로 발급, 204. 로그인하지 않았으면 401 | `session:user` 키 비교 삭제 |
-| GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | — |
+| POST `/api/auth/login` | `LoginRequest` → 200 `UserResponse`. `X-XSRF-TOKEN` 필요. Argon2id로 비교하고, 없는 ID도 가짜 해시와 비교해 응답 시간을 맞춤. 없는 ID·틀린 비밀번호·탈퇴 계정은 401 `BAD_CREDENTIALS`, 비밀번호가 맞은 잠긴 계정은 403 `ACCOUNT_LOCKED`. 성공하면 `last_login_at` 갱신, 기존 세션 무효화 후 새 세션(속성은 `userId`만, AUTH-03·SEC-09), CSRF 토큰 새로 발급 | 실패 잠금(429), 해시 동시 실행 제한(429 `RATE_LIMITED`), 동시 세션 경고(`otherSessionCount`, 거부 없음), `login_history` 기록 |
+| POST `/api/auth/logout` | 세션 무효화, CSRF 토큰 새로 발급, 204. 로그인하지 않았으면 401 | `session:user` 집합에서 내 세션 ID 제거 |
+| GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | `otherSessionCount` 채움 |
 | POST `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse`. 현재 비밀번호 오류 400 `WRONG_CURRENT_PASSWORD`, 같은 비밀번호 400 `SAME_AS_CURRENT_PASSWORD`. 성공하면 `must_change_password = false`, 세션 유지 | 현재 비밀번호 오류를 실패 수에 더함, 잠겼으면 429(제안), 해시 동시 실행 제한 |
 
 - 요청마다 세션의 `userId`로 DB에서 계정을 읽습니다. `status`가 `ACTIVE`가 아니면(잠금·탈퇴) 로그인하지 않은 것으로 보고 401 `UNAUTHENTICATED`입니다.
@@ -196,10 +216,11 @@
 
 | 수용 기준 | 이 API로 확인하는 방법 |
 | --- | --- |
-| AUTH-02 다른 브라우저의 두 번째 로그인 거부와 `REJECTED_CONCURRENT` 기록 | 쿠키가 다른 두 클라이언트로 로그인 → 두 번째가 409 `SESSION_ALREADY_ACTIVE`, `login_history`에 `REJECTED_CONCURRENT` 1행 |
-| AUTH-02 동시 로그인 경합에서도 세션 1개 | 클라이언트 N개가 병렬 로그인 → 200은 1개, 키 값이 그 세션 ID |
-| AUTH-02 해제 후 로그인 가능 | `POST /api/users/{id}/release-session` 뒤 두 번째 클라이언트 로그인 200, 첫 클라이언트는 401 |
-| AUTH-07 연속 실패 후 잠금, 같은 IP의 다른 학생은 영향 없음 | 같은 `loginId`로 최대 실패 수만큼 틀린 뒤 맞는 비밀번호도 429, 같은 클라이언트의 다른 `loginId`는 200 |
+| AUTH-02 두 번째 로그인이 성공하고 경고를 받음, 동시 세션 기록 | 쿠키가 다른 두 클라이언트로 로그인 → 둘 다 200, 두 번째 응답과 첫 클라이언트의 `/me`가 `otherSessionCount = 1`, `login_history`에 `SUCCESS_CONCURRENT` 1행 |
+| AUTH-02 해제 후 해제된 브라우저는 재로그인 요구 | `POST /api/users/{id}/release-session` 뒤 두 클라이언트 모두 401 |
+| AUTH-07 5번 연속 실패 후 10분 잠금, 같은 IP의 다른 학생은 영향 없음 | 같은 `loginId`로 5번 틀린 뒤 맞는 비밀번호도 429(`Retry-After` ≤ 600), 같은 클라이언트의 다른 `loginId`는 200 |
+| AUTH-08 잠긴 계정이 코드로 로그인 | 위 잠금 뒤 교사가 코드 발급 → `login-code` 200, 이어서 비밀번호 로그인도 200(잠금 풀림) |
+| AUTH-08 쓴 코드·만료 코드·여러 번 틀린 코드 거부, 발급 기록 | 같은 코드 두 번째 401, TTL이 지난 코드 401, 5번 틀린 뒤 맞는 코드도 401 `LOGIN_CODE_INVALID`. 발급마다 `audit_log` `LOGIN_CODE_ISSUED` 1행 |
 | AUTH-01·03·06 | 구현됨(`AuthApiTest`) |
 
 ### 교사 계정 (ADM-02)
@@ -246,7 +267,8 @@
 | 경로 | 바꾸는 것 | 응답 | 이 경로의 오류 |
 | --- | --- | --- | --- |
 | POST `/api/users/{userId}/reset-password` | 새 임시 비밀번호, `must_change_password = true`, 활성 세션 해제, 실패 잠금 삭제 | 200 `TemporaryPasswordResponse` | 409 `ACCOUNT_WITHDRAWN` |
-| POST `/api/users/{userId}/release-session` | 활성 세션 해제. 세션이 없어도 성공(재시도 안전) | 204 | — |
+| POST `/api/users/{userId}/login-code` | 일회용 로그인 코드(→ 위 'AUTH-08') | 201 `LoginCodeResponse` | 409 `ACCOUNT_WITHDRAWN` |
+| POST `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제. 세션이 없어도 성공(재시도 안전) | 204 | — |
 | POST `/api/users/{userId}/lock` | `status = LOCKED`, 활성 세션 해제. 이미 잠겼어도 204 | 204 | 409 `ACCOUNT_WITHDRAWN` |
 | POST `/api/users/{userId}/unlock` | `LOCKED` → `ACTIVE`, 실패 잠금 삭제. 실패 잠금만 걸린 `ACTIVE` 계정도 이것으로 풂 | 204 | 409 `ACCOUNT_WITHDRAWN` |
 | POST `/api/users/{userId}/withdraw` | `status = WITHDRAWN`, 활성 세션 해제. 되돌리는 API는 없음 | 204 | 409 `ACCOUNT_WITHDRAWN`, 409 `TEACHER_STILL_ASSIGNED` |
@@ -257,7 +279,7 @@
 
 | 수용 기준 | 이 API로 확인하는 방법 |
 | --- | --- |
-| ADM-05 조치마다 `audit_log` 기록 | 다섯 조치를 한 번씩 → `audit_log`에 해당 `action` 행이 각각 1개(`actor_id`, `target_user_id`) |
+| ADM-05 조치마다 `audit_log` 기록 | 여섯 조치를 한 번씩 → `audit_log`에 해당 `action` 행이 각각 1개(`actor_id`, `target_user_id`) |
 | ADM-05 권한 범위 밖 학생에 대한 요청은 거부 | 다른 교사가 만들고 다른 분반에 있는 같은 학교 학생 → 403, 다른 학교 학생 → 404, 조교 → 403, 교사의 탈퇴 요청 → 403, 학생 호출자 → 404. 상태와 감사 로그는 바뀌지 않음 |
 
 ### 학생 계정 일괄 생성 (ADM-03)
@@ -345,7 +367,27 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-`UserResponse`·`LoginRequest`·`ChangePasswordRequest`는 동결입니다. 아래 기존 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
+`LoginRequest`·`ChangePasswordRequest`는 동결이고, `UserResponse`에는 필드 하나만 더합니다(README '호환되는 변경'). 아래 다른 기존 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
+
+**`UserResponse`** (필드 추가)
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `otherSessionCount` | Int | 이 계정의 다른 활성 세션 수(AUTH-02). 로그인·`/me`·비밀번호 변경 응답에서 채움. 0이면 경고 없음 |
+
+**`LoginCodeRequest`** (새)
+
+| 필드 | 타입 | 검증 |
+| --- | --- | --- |
+| `loginId` | String | `@NotBlank`, 30자 이하 |
+| `code` | String | `^[0-9]{6}$` |
+
+**`LoginCodeResponse`** (새) · 교사 화면에 크게 보여 줄 값
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `code` | String | 이 응답에서만 |
+| `expiresAt` | Instant | 만료 시각(발급 + 10분, 제안값) |
 
 **`CreateTeacherRequest`** (바꿈)
 
@@ -446,10 +488,10 @@
 
 | 코드 | 상태 | 문구(해요체) | 언제 |
 | --- | --- | --- | --- |
-| `SESSION_ALREADY_ACTIVE` | 409 | 다른 곳에서 이미 로그인되어 있어요. 그곳에서 로그아웃하거나 선생님께 로그인 해제를 부탁해 주세요. | 로그인. 다른 브라우저에 활성 세션이 있음(AUTH-02) |
-| `LOGIN_TEMPORARILY_LOCKED` | 429 | 비밀번호를 여러 번 틀려서 잠시 로그인할 수 없어요. 잠시 뒤 다시 시도하거나 선생님께 잠금 해제를 부탁해 주세요. | 로그인, 비밀번호 변경. 연속 실패 잠금 중(AUTH-07), `Retry-After` 헤더 |
+| `LOGIN_TEMPORARILY_LOCKED` | 429 | 비밀번호를 여러 번 틀려서 잠시 로그인할 수 없어요. 선생님께 로그인 코드를 받으면 바로 들어갈 수 있어요. | 로그인, 비밀번호 변경. 연속 실패 잠금 중(AUTH-07), `Retry-After` 헤더 |
+| `LOGIN_CODE_INVALID` | 401 | 로그인 코드가 맞지 않거나 시간이 지났어요. 선생님께 새 코드를 받아 주세요. | 일회용 코드 로그인. 없는 ID, 탈퇴 계정, 코드 없음·만료·틀림, 5번 틀려 지운 코드(AUTH-08) |
 | `LOGIN_ID_TAKEN` | 409 | 이미 쓰고 있는 아이디예요. | 교사 계정 발급 |
-| `ACCOUNT_WITHDRAWN` | 409 | 탈퇴한 계정이에요. | 탈퇴 계정에 임시 비밀번호·잠금·해제·탈퇴 |
+| `ACCOUNT_WITHDRAWN` | 409 | 탈퇴한 계정이에요. | 탈퇴 계정에 임시 비밀번호·로그인 코드·잠금·해제·탈퇴 |
 | `TEACHER_STILL_ASSIGNED` | 409 | 담당하는 분반이 있는 교사예요. 먼저 담당 교사를 바꿔 주세요. | 교사 탈퇴 |
 | `BULK_JOB_STATUS_CONFLICT` | 409 | 지금 작업 상태에서는 할 수 없어요. 새로 고친 뒤 다시 확인해 주세요. | 반영·취소(`PREVIEW` 아님), 안내문 다시 만들기(`COMPLETED` 아님) |
 | `BULK_JOB_EXPIRED` | 409 | 미리보기 기간이 지났어요. 파일을 다시 올려 주세요. | 반영. 정리본이 수명 규칙(제안 1일, **infra 설정 필요(결정 대기)**)으로 지워짐 |
@@ -464,7 +506,7 @@
 | 외부 연동(SSO, 나이스 명단) | `/api/auth/` 아래 새 로그인 경로, 학적 채우기는 일괄 작업 유형 추가 | 활성 세션·실패 잠금·감사가 로그인 방식과 무관한 서비스라 그대로 재사용 |
 | 태블릿 앱 | `login_history.client_type = TABLET_APP`을 요청 헤더(예: `X-Client-Type`)로 판별 | 동결된 `LoginRequest`를 바꾸지 않음 |
 | ADM-11 학기 마감 | 마감 분반을 `targetSectionId`로 고르면 409 `SECTION_ARCHIVED`(organization.md 코드) | 분반 확인을 organization `SectionAccess`에 맡기고, 오류 코드 추가는 호환 |
-| OPS-04 시스템 상태 | 활성 세션 수 | `session:user:*` 키로 셀 수 있음 |
+| OPS-04 시스템 상태 | 활성 세션 수 | `session:user:*` 집합으로 셀 수 있음 |
 | 보기 설정 계정 저장(design-system.md 가정) | `GET`·`PUT /api/me/preferences`, `app_user`에 JSON 컬럼 하나 | 4주는 web이 `localStorage`에 기기별로 둡니다(제안, 키에 `userId`를 넣어 같은 컴퓨터의 다른 학생과 섞지 않음). 경로·컬럼 추가라 호환 |
 
 ## 결정과 이유
@@ -472,8 +514,9 @@
 - **반영은 동기 200:** 초기 비밀번호를 저장하지 않고 한 번만 주려면 반영과 응답이 같은 요청이어야 합니다. 300행 상한이면 몇 초 안에 끝나 비동기 작업·상태 조회·재시작 복구가 필요 없습니다.
 - **비밀번호를 잃어버리면 다시 발급:** Redis 임시 보관도 평문 보관이라 쓰지 않고, 아직 로그인하지 않은 계정만 새로 발급합니다.
 - **업로드는 네 칸만, 반영·취소 뒤 삭제, 늦어도 1일:** 학교 명단 파일에는 생년월일 같은 칸이 있을 수 있습니다(NFR-06). 화면을 닫아 남은 미리보기도 저장소 수명 규칙이 지워, 정리 작업 코드 없이 실명 파일이 pii 밖에 기한 없이 남지 않습니다. 미리보기 실명이 업로드·반영 응답에만 있는 것도 GET 상세에서 다시 주려면 파일을 남기거나 pii를 읽어야 하기 때문입니다.
-- **활성 세션은 세션 저장소로 판단:** TTL만 믿으면 오래 쓰는 세션에서 키가 먼저 사라지고, 요청마다 TTL을 늘리면 모든 요청에 Redis 호출이 붙습니다. 로그인 때 한 번 확인하는 편이 단순하고 정확합니다. 거부할 때 지금 세션을 건드리지 않아, 거부된 시도가 같은 브라우저의 다른 계정을 로그아웃시키지 않습니다.
-- **실패 잠금은 로그인 ID 기준, 수치는 설정값:** 명세(같은 공인 IP)와 계정 존재 비노출 때문이고, 수치가 아직 정해지지 않아 API 계약에서 뺐습니다.
+- **동시 세션은 거부하지 않고 경고(사용자 결정, 11/2):** 로그인을 막으면 수업 중 컴퓨터를 옮긴 학생이 교사의 해제를 기다려야 합니다. 살아 있는지는 세션 저장소로 판단하고(TTL만 믿으면 오래 쓰는 세션에서 키가 먼저 사라짐), `/me`에도 실어 먼저 로그인한 브라우저도 다음 화면에서 경고를 봅니다.
+- **실패 잠금은 로그인 ID 기준, 수치는 설정값:** 명세(같은 공인 IP)와 계정 존재 비노출 때문입니다. 5번·10분(사용자 결정, 11/2)은 설정값으로 두고 API 계약에 넣지 않아, 바꿔도 web을 고치지 않습니다.
+- **일회용 코드는 비밀번호와 따로(사용자 결정, 11/2):** 잠긴 학생이 그 수업에 바로 들어가게 하는 것이 목적이라 비밀번호 변경 화면을 거치지 않습니다. 코드가 6자리로 짧은 대신 10분·한 번·5번 오입력으로 묶고, 새 경로로 두어 동결된 `LoginRequest`를 바꾸지 않습니다.
 - **로그인 폭주는 IP가 아니라 해시 동시 실행 수로 막음:** IP 제한은 한 교실(같은 공인 IP)을 함께 막을 수 있고, 계정 잠금은 ID를 바꾸는 요청을 막지 못합니다. `Semaphore` 하나라 Nginx 설정 없이 로컬에서도 같고, 한 반의 동시 로그인이 기다리는 시간은 1주에 측정합니다. 없는 ID의 `login:fail` 키는 잠금 시간 TTL로 사라집니다.
 - **실명 경로를 몇 곳으로 줄이고 응답당 감사 1행:** 자주 오는 응답은 `userId`만 담아 감사 로그가 넘치지 않게 하고, 실명이 나가는 곳을 표 하나로 확인할 수 있게 했습니다.
 - **실명 조회 GET의 감사 기록:** README '경로와 메서드'의 GET 규칙(열람 감사는 상태 변경이 아님)을 따릅니다(organization.md의 명단 GET도 같음).
