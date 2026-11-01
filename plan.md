@@ -4,6 +4,8 @@
 
 11/1 개정: 구성 요소별 저장소 분리, JDK 23, 학생 로그인 ID 규칙(입학년도 4자리 + 무작위 숫자 5자리), 로컬 PostgreSQL은 Postgres.app 사용, 저장소 재구성 완료(`Logo(Human)`은 그대로 둠), 실행 VM은 OCI Ampere A1(arm64), 개발용 S3 저장소는 SeaweedFS(MinIO 이미지 배포 중단).
 
+11/2 개정: 서버 실행 엔진은 go-judge(ADR-001, S1에서 Piston과 비교).
+
 기준 자료: 요구사항 명세서(10/31), 시스템 설계서(10/30), `V1__init_schema.sql`·`schema_check.mjs`, 디자인 시스템·기능별 화면 Artifact, 디자인 결정 문서(`디자인-시스템-및-기능별-화면.md`), 공유 대화 3건(수업 설계 방향, 기술 스택·요구사항, 디자인 시스템), 개체 모델링 초안, 광운대 KLAS 이용 안내.
 
 마감일을 따로 받지 않아 11/29(일)을 마지막 날로 잡았습니다. 마감이 다르면 주차를 통째로 옮기면 됩니다. 기말 보고서 작성 시간은 이 계획에 넣지 않았습니다.
@@ -17,7 +19,7 @@
 **전략 세 가지**
 
 1. **필수만 4주에 넣습니다.** 명세서의 5주 일정 중 5주차(권장 항목과 검증)를 없애고, 권장 항목은 3주차 게이트를 통과했을 때만 4주차에 합니다. 필수 기능 57개 + 보안 14개를 하루 평균 3개 남짓 끝내야 하는 일정입니다.
-2. **위험한 세 가지를 1주차에 먼저 검증합니다.** 서버 실행 샌드박스(Piston), 서버가 강제하는 편집 잠금(Hocuspocus), 브라우저 디버거(Pyodide 추적)는 막히면 일정 전체가 밀리므로 화·수에 스파이크로 확인하고 ADR로 결정합니다.
+2. **위험한 세 가지를 1주차에 먼저 검증합니다.** 서버 실행 샌드박스(go-judge), 서버가 강제하는 편집 잠금(Hocuspocus), 브라우저 디버거(Pyodide 추적)는 막히면 일정 전체가 밀리므로 화·수에 스파이크로 확인하고 ADR로 결정합니다.
 3. **Claude Code 세션 2~3개를 모듈 단위로 병렬로 돌립니다.** 한 세션이 한 요구사항 묶음을 API·화면·테스트까지 끝까지 맡고, 사람(관제 세션)은 계획·리뷰·통합·시연 점검만 합니다.
 
 | 주차 | 기간 | 목표 | 요구사항 | 완료 기준(게이트) |
@@ -40,7 +42,7 @@
 | 저장소 구조 | `APIServer/PrimeCodeServer`(커밋 없는 git), 빈 `Front`·`OnlineJudging` | **구성 요소마다 저장소를 따로 둠**(docs-by-llm·db-artifacts·server·web·judgement·collab·infra, 4.1). DB 형상은 db-artifacts 저장소가 맡고 server는 검증만 |
 | JDK | `build.gradle.kts`는 toolchain 17, 이 Mac에는 JDK 23 | **JDK 23으로 정함.** 가상 스레드를 켜되, JDK 23은 `synchronized` 안에서 I/O를 하면 캐리어 스레드에 고정되므로 잠금이 필요하면 `ReentrantLock`을 씁니다 |
 | DDL | 명세서의 '데이터 모델 변경 사항' 11건이 `V1`에 아직 없음(`ai_conversation`, `bulk_job`, `assignment_branch_rule` 등, 채점 래퍼도 아직 `{{CALLS}}` 방식) | 1일차에 V1을 한 번에 고치고 `schema_check.mjs`에 검사를 추가합니다. 4주 안에 만들지 않을 기능의 테이블도 지금 넣어 두면 이후 마이그레이션이 생기지 않습니다 |
-| 개발 환경 | Docker Desktop(CLI가 PATH에 없음), Postgres.app 18(5432에서 실행 중), Apple Silicon(arm64) | 개발 DB는 Postgres.app을 쓰고, Redis·SeaweedFS(S3 호환)만 Docker Compose로 띄웁니다. 실행 엔진은 처음부터 별도 VM(OCI Ampere A1, arm64)에 둡니다(SEC-05의 'VM 분리'도 함께 충족). Piston 공식 이미지·언어 패키지가 amd64 전용이라 VM에서 직접 빌드합니다(`judgement/vm/README.md`) |
+| 개발 환경 | Docker Desktop(CLI가 PATH에 없음), Postgres.app 18(5432에서 실행 중), Apple Silicon(arm64) | 개발 DB는 Postgres.app을 쓰고, Redis·SeaweedFS(S3 호환)만 Docker Compose로 띄웁니다. 실행 엔진은 처음부터 별도 VM(OCI Ampere A1, arm64)에 둡니다(SEC-05의 'VM 분리'도 함께 충족). 엔진은 go-judge 공식 arm64 이미지를 바탕으로 VM에서 빌드합니다(`judgement/vm/README.md`) |
 | 문서 형식 | 명세서·설계서가 .docx라 Claude Code가 표를 제대로 읽기 어려움 | Claude Docs에서 Markdown으로 내보내 docs-by-llm 저장소에 두고, 이후 기준은 저장소의 Markdown으로 합니다 |
 | 디자인 가정 | 학생 ID 규칙(→ 입학년도 4자리 + 무작위 숫자 5자리로 확정), 마감 뒤 풀이, 공개 후 수정 시 기존 버전 유지, 검수 자동 점검, 보기 설정 계정 저장 | 학생 ID 규칙은 확정했습니다. 나머지는 해당 주차 전에 정합니다 |
 | brand purple | `#c600ef`(로고 고리)로 해석함 | 확인만 하면 됩니다 |
@@ -53,7 +55,7 @@
 명세서의 '확인이 필요한 사항'에 권장안을 붙였습니다. 이대로 가면 표시만 하면 됩니다.
 
 - [ ] **지원 언어:** Python·Kotlin·Java 유지. Java는 Kotlin과 같은 JVM 래퍼를 쓰므로 추가 비용이 작습니다. 일정이 밀리면 Java를 먼저 뺍니다.
-- [ ] **실행 엔진:** 1주차 스파이크 결과로 Piston과 Judge0 중 결정합니다. 실행 VM은 OCI Ampere A1(arm64) 1대를 준비합니다(`judgement/vm/README.md`). Judge0는 arm64 이미지가 없어, S1이 실패하면 amd64 VM 추가를 포함해 대안을 다시 정합니다. 11/3 S1은 맥 Docker(arm64) 대역에서 통과했습니다(`judgement/docs/spike-s1.md`). OCI 실기 재확인 뒤 ADR-001(11/5)에서 확정합니다.
+- [x] **실행 엔진:** go-judge로 정했습니다(11/2, [ADR-001](adr/001-execution-engine.md)). S1에서 Piston과 같은 기준으로 비교했고 둘 다 맥 Docker(arm64)에서 통과했습니다. Piston 구성은 되돌릴 대안으로 남기고, Judge0는 arm64·cgroup v2를 지원하지 않아 제외합니다. 실행 VM은 OCI Ampere A1(arm64) 1대이고(`judgement/vm/README.md`), OCI 실기 재확인이 남았습니다.
 - [ ] **AI 피드백:** 4주차 첫 번째 추가 항목으로 둡니다. 하게 되면 Claude API를 쓰고, 기본 모델은 비용이 낮은 Claude Haiku 5.5, 힌트 품질이 부족할 때만 Sonnet 5.5로 올립니다. 월 비용 상한은 그때 정합니다.
 - [ ] **뱃지의 속도 경쟁 요소:** 넣지 않습니다. 보고서의 문제의식(디지털 리터러시 격차)과 반대 방향이고, '제출을 위한 제출'을 부추깁니다.
 - [ ] **시연 데이터:** 가상 데이터만 씁니다. 동의 관리가 범위 밖이기 때문입니다.
@@ -102,7 +104,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 ├── db-artifacts/                ← DB 형상: migrations/V1__init_schema.sql, schema_check.mjs, migrate.sh(Flyway Docker)
 ├── server/                      ← Spring Boot 4, Kotlin, JDK 23. 스키마는 검증만(ddl-auto=validate)
 ├── web/                         ← React + TS + Vite. 디자인 시스템(tokens.css, bundle.css, 컴포넌트, 글꼴)은 이 저장소에 들어감
-├── judgement/                   ← 서버 실행·채점 엔진(Piston/Judge0), 실행 VM 구성, 탈출 시도 테스트
+├── judgement/                   ← 서버 실행·채점 엔진(go-judge, 되돌릴 대안 Piston), 실행 VM 구성, 탈출 시도 테스트
 ├── collab/                      ← Hocuspocus 동시 편집 서버
 ├── infra/                       ← 로컬 Docker Compose(Redis·SeaweedFS), 이후 Nginx·모니터링·부하 테스트(k6, 가상 학생 봇)
 └── Logo(Human)/                ← 로고 원본, 고치거나 옮기지 않음(웹 로고 SVG만 web에 복사)
@@ -220,7 +222,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 | 11/2 월 | 2절 결정, 저장소 재구성·git·GitHub, CLAUDE.md, 문서 Markdown화 | DDL 변경 11건 V1 반영 + schema_check 검사 추가, Gradle 정비(JDK 23, JPA·WebSocket·Validation·Actuator·springdoc. Flyway는 db-artifacts가 맡음), 4주 범위 테이블의 엔티티·응답·요청 DTO | Vite 앱 생성, 디자인 시스템 이식 시작(tokens.css·bundle.css는 그대로 쓰고 컴포넌트는 `index.d.ts` 시그니처대로 TSX로), 글꼴 같은 출처 제공 | docker-compose(Redis·SeaweedFS, PostgreSQL은 Postgres.app), 실행 VM(arm64) 준비 문서 |
 | 11/3 화 | 스파이크 결과 수시 확인 | AUTH-01·03·06: 세션 쿠키(HttpOnly·Secure·SameSite=Lax), CSRF(CookieCsrfTokenRepository), 세션 ID 재발급(SEC-09), 비밀번호 해시 | 앱 골격: 학생 앱 막대(learn·board), 교사·관리자 탐색 막대, 경로(/s, /t, /admin), 로그인·임시 비밀번호 변경 화면 | **S1 실행 엔진:** Piston 설치, Python·Kotlin·Java 실행, 탈출 시도(네트워크·파일 쓰기·포크 폭탄·무한 출력·무한 루프), Kotlin 지연 측정 |
 | 11/4 수 | 중간 점검: 로그인 동작 | AUTH-02·07: Redis `SET NX`로 활성 세션 1개, 동시 로그인 경합 테스트, 계정 기준 잠금, login_history | 공통 컴포넌트 나머지, 오류·빈 상태·불러오는 중, OpenAPI → orval 클라이언트 생성 연결 | **S2 동시 편집:** Hocuspocus + y-codemirror.next, API 발급 단기 토큰, 잠금 중 학생 변경을 서버에서 거부, 커서(awareness) / **S3 디버거:** Pyodide Worker + `sys.settrace`, 단계 상한, Worker 종료로 시간 초과 처리 |
-| 11/5 목 | ADR-001(실행 엔진)·002(동시 편집)·003(디버거) 작성 | ADM-01·02·05: 학교 등록, 교사 계정 발급, 임시 비밀번호·세션 해제·잠금, audit_log, 권한 키 | 관리자 화면(학교·교사 계정), 교사 명단 화면 | OPS-05·JUDGE-10: 언어 목록 설정·마이그레이션, 추상 타입 type_map |
+| 11/5 목 | ADR-002(동시 편집)·003(디버거) 작성(ADR-001 실행 엔진은 11/2 작성) | ADM-01·02·05: 학교 등록, 교사 계정 발급, 임시 비밀번호·세션 해제·잠금, audit_log, 권한 키 | 관리자 화면(학교·교사 계정), 교사 명단 화면 | OPS-05·JUDGE-10: 언어 목록 설정·마이그레이션, 추상 타입 type_map |
 | 11/6 금 | 병합, CI(4.5) 구성 | ADM-06·07·08·09: 과목·분반 개설, 분반 설정, 조교 지정, 수강 배정·이동 | 과목·분반 개설, 분반 설정, 수강 배정 화면 | JUDGE-01·02·05: 문제 작성(마크다운 지문·입력 방식·시그니처·템플릿·제한), 공개 예제·숨김 테스트케이스, 소유 범위·복제 |
 | 11/7 토 | 병합, 권한 테스트 점검 | ADM-03: CSV·엑셀 미리보기, 행별 오류, bulk_job 멱등, 안내문 인쇄, jqwik | CSV 일괄 생성 화면, 안내문 인쇄 레이아웃 | JUDGE-04: 공개 후 수정 = 새 버전 |
 | 11/8 일 | **게이트**, `/security-review`, 2주차 배치 | 미완료 마무리 | 미완료 마무리 | 미완료 마무리 |
@@ -231,7 +233,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 | 스파이크 | 통과 기준 | 실패 시 |
 | --- | --- | --- |
-| S1 실행 엔진 | 탈출 시도 5종이 모두 제한 안에서 끝나고, Kotlin 제출이 10초 안에 결과 | arm64 빌드가 막히면 amd64 VM을 따로 두고 Piston 공식 이미지 또는 Judge0(Ubuntu 22.04 + cgroup v1 부팅 옵션)를 씀. Kotlin이 너무 느리면 time_factor를 올리고 JVM 처리 용량을 따로 잡음 |
+| S1 실행 엔진 | 탈출 시도 5종이 모두 제한 안에서 끝나고, Kotlin 제출이 10초 안에 결과 | OCI에서 go-judge가 시작되지 않거나 탈출 검사를 통과하지 못하면 S1을 통과한 Piston(arm64 직접 빌드)으로 되돌림. Kotlin이 너무 느리면 time_factor를 올리고 JVM 처리 용량을 따로 잡음 |
 | S2 동시 편집 | 조작한 클라이언트가 보낸 변경이 잠금 중에는 반영되지 않음, 커서가 1초 안에 보임 | 잠금이 걸리면 학생 연결을 끊고 읽기 전용으로 다시 붙이는 방식 |
 | S3 디버거 | 반복문 코드에서 단계별 변수 값이 실제 실행과 일치, 무한 루프가 상한에서 멈춤 | 조사 단계를 공개 시점에 서버에서 만든 추적 기록 재생으로 바꿈(execution_trace 사용) |
 
@@ -239,7 +241,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 | 날짜 | 관제 | 세션 A (채점 파이프라인) | 세션 B (학생 학습 화면) | 세션 C (교사 출제·과제) |
 | --- | --- | --- | --- | --- |
-| 11/9 월 | 배치 확인 | 실행 엔진 어댑터(Piston/Judge0 인터페이스), 채점 래퍼 생성기(입력은 표준 입력 JSON, SEC-05) | JUDGE-06: CodeMirror 6 편집기, 문법 강조, 터치 키보드 보조 줄 | 문제 출제 화면(ProblemEditor) |
+| 11/9 월 | 배치 확인 | go-judge 실행 엔진 어댑터(요청별 제한값, 컴파일 결과 캐시·삭제, 결과 상태 변환. ADR-001), 채점 래퍼 생성기(입력은 표준 입력 JSON, SEC-05) | JUDGE-06: CodeMirror 6 편집기, 문법 강조, 터치 키보드 보조 줄 | 문제 출제 화면(ProblemEditor) |
 | 11/10 화 | | JUDGE-11·15: Redis 대기열(실행 우선), 디스패처, 학생당 대기 1건, 멱등 키, 순번 STOMP 전송 | JUDGE-07: Pyodide Worker 실행, 표준 입력, 결과 영역 / JUDGE-13: 한국어 오류 사전(Python 9종, Kotlin·Java 컴파일 오류) | JUDGE-03: 모범 답안 검증 후 공개, 검증 실패 화면 |
 | 11/11 수 | **중간 점검:** Python 제출이 끝까지 채점되는가 | JUDGE-09·12·14: 서버 채점, 시간·메모리·프로세스·출력 제한, 케이스별 결과(숨김 출력 비노출) | PRIMM-02·03: 예측 퀴즈(여러 답안 필드), 예측과 실행 결과 나란히, 예측 전 실행 잠금 | PRIMM-01·05: 활동 순서 구성, 조사 지점(줄·회차·설명·질문) 편집 |
 | 11/12 목 | iPad Safari 확인(시뮬레이터) | Kotlin·Java 래퍼와 채점, SEC-13 크기·빈도 제한 | PRIMM-04: 디버거(중단점, 다음 줄, 계속, 이전 단계, 변수 보기) | PRIMM-08: 분반별 과제 배정(순서·공개일·마감일) |
@@ -296,7 +298,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 | 위험 | 먼저 보이는 신호 | 대응 |
 | --- | --- | --- |
-| 실행 엔진이 arm64 VM에서 빌드되지 않거나 격리가 약함 | S1에서 Piston 이미지·언어 패키지 빌드 실패, 탈출 시도 통과 | Java·Kotlin 패키지를 aarch64 JDK로 바꿔 빌드. 안 되거나 격리가 약하면 amd64 VM을 따로 두고 공식 이미지(Piston·Judge0) 사용 |
+| 실행 엔진이 OCI arm64 VM에서 시작되지 않거나 격리가 약함 | OCI에서 go-judge 시작 실패(AppArmor·사용자 네임스페이스 제한), 탈출 시도 통과 | 엔진 컨테이너 보안 설정 조정(`judgement/vm/README.md` 3절). 해결되지 않으면 S1을 통과한 Piston(arm64 직접 빌드)으로 되돌림 |
 | JVM 언어가 느려 대기열이 밀림 | Kotlin 1건 5초 이상 | time_factor, JVM 전용 처리 용량, 실행 빈도 제한. NFR-03은 Python 기준이므로 시연은 Python 중심 |
 | Spring Boot 4와 라이브러리 호환(springdoc, Spring Session의 동시 세션 제어) | 1일차 의존성 추가 시 오류 | springdoc 문제 시 OpenAPI를 손으로 유지, 동시 세션은 Redis `SET NX`로 직접 |
 | 서버 강제 편집 잠금이 복잡함 | S2에서 잠금 중 변경이 새어 들어옴 | 잠금 시 학생 연결을 읽기 전용으로 다시 붙이는 방식 |
