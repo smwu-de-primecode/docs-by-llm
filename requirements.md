@@ -1,6 +1,6 @@
 # PrimeCode 요구사항 명세서
 
-Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙, 실행 VM arm64, 개발용 S3 저장소 SeaweedFS)
+Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙, 실행 VM arm64, 개발용 S3 저장소 SeaweedFS) · 11월 2일 개정(서버 실행 엔진 go-judge)
 
 PrimeCode 4주 구현의 기준이 되는 요구사항입니다. 교사와 학생 기능을 중심으로 구현하고, 플랫폼 관리자는 일부 기능만 구현하며, 학교·교육청 관리자는 권한 구조에만 반영합니다. 이 문서와 [PrimeCode 시스템 설계서](design.md)가 다르면 이 문서를 따릅니다.
 
@@ -116,7 +116,7 @@ PrimeCode 4주 구현의 기준이 되는 요구사항입니다. 교사와 학�
 | JUDGE-06 | 코드 편집기는 CodeMirror 6으로, 지원 언어 모두에 문법 강조를 제공하고 태블릿 터치 입력을 지원합니다. | 필수 | iPad Safari에서 입력·선택·붙여넣기 가능 |
 | JUDGE-07 | 실행: Python은 브라우저(Pyodide, Web Worker)에서, 그 밖의 언어는 서버 실행 대기열에서 실행합니다. 표준 입력을 넣을 수 있습니다. | 필수 | Python 실행은 서버 요청 없이 결과 표시, Kotlin 실행은 서버 결과 표시 |
 | JUDGE-08 | JavaScript·C·C++을 브라우저(Runno)에서 실행합니다. 서버 실행으로도 동작하므로 최적화 항목입니다. | 선택 | 세 언어가 서버 요청 없이 실행 |
-| JUDGE-09 | 채점은 모든 언어를 서버 실행 엔진(Piston, 대안 Judge0)에서 하고, 학생 기기의 실행 결과는 채점에 쓰지 않습니다. | 필수 | 브라우저에서 조작한 결과로는 통과 처리되지 않음 |
+| JUDGE-09 | 채점은 모든 언어를 서버 실행 엔진(go-judge)에서 하고, 학생 기기의 실행 결과는 채점에 쓰지 않습니다. | 필수 | 브라우저에서 조작한 결과로는 통과 처리되지 않음 |
 | JUDGE-10 | 4주 동안 Python·Kotlin·Java를 지원합니다. 언어 추가는 언어 목록 데이터와 채점 래퍼 템플릿을 추가하는 것만으로 가능해야 합니다. | 필수 | 코드를 고치지 않고 새 언어를 추가하는 과정 시연 |
 | JUDGE-11 | 실행·채점 요청은 Redis 대기열로 처리하고, 학생에게 "앞에 N명"을 실시간으로 보여 줍니다. 실행 대기열을 먼저 처리하고, 학생당 대기 중인 제출은 1건으로 제한하며, 실행 빈도도 제한합니다. | 필수 | 30건 동시 제출 시 순번이 줄어드는 방향으로만 갱신, 학생당 대기 제출 2건 이상 불가 |
 | JUDGE-12 | 제한 시간을 넘긴 코드는 강제 종료합니다. 제한 시간은 문제 기준값에 언어별 배율을 곱하고, 메모리·프로세스 수·출력 크기도 제한합니다. | 필수 | 무한 루프·무한 출력·프로세스 대량 생성 코드가 제한 안에서 종료되고 다른 학생의 채점에 영향 없음 |
@@ -265,7 +265,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 인증 | Spring Security 세션, Spring Session(Redis), CSRF 토큰 | 서버에서 세션을 끊을 수 있어 동시 세션 제한·일괄 해제 가능 |
 | 실시간 메시지 | STOMP(Spring WebSocket), Redis Pub/Sub | 여러 서버 인스턴스 사이 메시지 전달 |
 | 동시 편집 | Hocuspocus(Node.js)와 Yjs. API가 발급한 단기 토큰으로 인증하고, 저장은 API를 거침 | JVM용 Yjs 서버는 검증 사례가 적음 |
-| 서버 실행·채점 | Piston(기본), Judge0(대안), 별도 VM(OCI Ampere A1, arm64). 대기열은 API 서버가 Redis로 관리 | Judge0 기본 이미지의 컴파일러는 2020년 무렵 버전. Piston의 격리 수준은 도입 전에 검증. Piston·Judge0 공식 이미지와 Piston 언어 패키지는 amd64 전용이라 Piston을 VM에서 직접 빌드하고, Judge0는 arm64에서 쓰기 어려움. 최종 선택은 스파이크 S1 뒤 ADR-001 |
+| 서버 실행·채점 | go-judge, 별도 VM(OCI Ampere A1, arm64). 대기열은 API 서버가 Redis로 관리 | 스파이크 S1에서 Piston과 같은 기준으로 비교해 결정([ADR-001](adr/001-execution-engine.md)). privileged 없이 돌고 학생 코드에 seccomp가 걸리며 공식 arm64 이미지가 있음. Piston(arm64 직접 빌드)은 S1을 통과한 되돌릴 대안. Judge0는 arm64·cgroup v2를 지원하지 않아 제외 |
 | 데이터 | PostgreSQL 16 이상(Flyway), Redis | 반정형 데이터는 JSONB |
 | 파일 | S3 호환 스토리지(개발 시 SeaweedFS). PDF는 API가 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달 | COEP를 켜면 다른 출처의 리소스가 막힘. MinIO는 2026년 커뮤니티 저장소 보관과 이미지 배포 중단으로 제외 |
 | 배포 | Nginx 하나의 도메인에서 `/`, `/api/`, `/ws/`, `/collab/`로 나눔. Docker Compose, 서비스 VM과 실행 VM 분리 | 같은 출처로 두어 쿠키·CORS·COEP 문제를 없앰 |
@@ -324,7 +324,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 - [ ] 4주 동안 지원할 언어 확정(현재 Python·Kotlin·Java로 가정, JUDGE-10)
 - [ ] AI 피드백 제공사·모델과 월 비용 상한(AI-01)
 - [ ] 뱃지에 '빨리 푼 횟수' 같은 속도 경쟁 요소를 둘지 여부(BOARD-09, OPS-06의 허용 지표). 입문 단계에서는 학생 간 격차를 키울 수 있음
-- [ ] Piston의 격리 수준을 검증한 뒤 서버 실행 엔진 최종 선택(JUDGE-09, SEC-05)
+- [x] 서버 실행 엔진 최종 선택: go-judge(스파이크 S1에서 Piston과 비교, ADR-001)(JUDGE-09, SEC-05)
 - [ ] 시연 방식: 가상 데이터만 쓸지, 실제 수업에서 시범 운영할지. 실제 운영하려면 동의 관리가 먼저 필요
 - [ ] 학교 단위 업무(학년도 전환, 담당 교사 교체)를 플랫폼 관리자가 대행하는 방식 확인(ADM-04, ADM-08)
 - [ ] 비기능 수치(NFR-01\~03)와 세션 비활동 만료 시간 확정(AUTH-04)
@@ -346,7 +346,8 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 ### 참고 자료
 
 - [PrimeCode 시스템 설계서](design.md): 구성도, ERD, 코드 실행 엔진, DDL 설계 결정
-- [Piston README](https://github.com/coryvirok/piston): 서버 실행 엔진
+- [go-judge](https://github.com/criyle/go-judge): 서버 실행 엔진
+- [Piston](https://github.com/engineer-man/piston): S1에서 비교한 엔진(되돌릴 대안)
 - [judge0-compilers](https://github.com/amikryukov/judge0-compilers): Judge0 기본 컴파일러 버전
 - [Monaco Editor 소개](https://www.dirigible.io/help/development/ide/editor-monaco): 모바일 브라우저 미지원
 - [학습지원 소프트웨어 기준 기사(MTN)](https://news.mtn.co.kr/news-detail/2026010916422045256): 학교 도입 시 필수기준

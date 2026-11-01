@@ -1,0 +1,99 @@
+# ADR-001 서버 실행·채점 엔진: go-judge
+
+- 상태: 결정 (2026-11-02)
+- 관련 요구사항: JUDGE-09, JUDGE-10, JUDGE-12, SEC-05
+- 근거 자료: `judgement/docs/spike-s1-go-judge.md`(go-judge), `judgement/docs/spike-s1.md`(Piston)
+
+## 배경
+
+채점은 모든 언어를 서버 실행 엔진에서 합니다(JUDGE-09). 4주 동안 지원하는 언어는 Python·Kotlin·Java입니다(JUDGE-10). 변수 검사·일시정지 같은 디버깅은 Python만 브라우저(Pyodide)에서 하므로, 엔진은 "코드와 표준 입력을 받아 격리 실행하고 출력·종료 상태·시간·메모리를 돌려주는 일"만 하면 됩니다. 대기열과 채점 래퍼, 결과 저장은 server가 맡습니다.
+
+실행 VM은 OCI Ampere A1(arm64)이고 Ubuntu 24.04(cgroup v2)입니다. 엔진은 서비스 VM과 분리된 VM에서만 돌립니다(SEC-05).
+
+## 검토한 선택지
+
+2026-11-01 기준으로 각 저장소의 릴리스·이미지를 확인했습니다.
+
+| 선택지 | 판단 |
+| --- | --- |
+| go-judge | 공식 arm64 이미지, cgroup v2 지원, 2026-10 릴리스. 요청마다 제한값을 받음. S1 통과 |
+| Piston | 공식 이미지는 amd64 전용이라 직접 빌드. 코드는 2025-02 이후 멈춤, 지원 종료 기반(Node 15, Debian buster). S1 통과 |
+| Judge0 | arm64 이미지가 없고 cgroup v1이 필요함. 2024-04 이후 릴리스 없음. 제외 |
+| DMOJ judge-server | arm64 지원. 임의 코드를 실행하는 HTTP API가 없고 사이트 전용 프로토콜이 필요해 제외 |
+| isolate·nsjail 직접 사용 | HTTP 서버, 상자 관리, 정리를 직접 만들어야 해 4주 범위에 맞지 않음 |
+| Codapi | 요청마다 제한값을 줄 수 없고 종료 코드·메모리 정보가 없어 JUDGE-12에 맞지 않음 |
+| 호스팅 API(Judge0 Cloud, JDoodle 등) | 학생 코드가 해외 사업자로 전송되고, 무료 한도가 30명 수업에 부족함. 제외 |
+
+## 결정
+
+**go-judge v1.13.3**을 서버 실행·채점 엔진으로 씁니다. 구성은 judgement 저장소의 `go-judge/`(이미지, 마운트 설정, 실행 설정, seccomp 프로필)입니다.
+
+- 이미지는 go-judge·Python 이미지 digest와 JDK·Kotlin 파일 sha256으로 고정합니다. v1.13.0~1.13.2는 Ampere A1에서 모든 실행이 실패했으므로(이슈 #202) 1.13.3 미만으로 내리지 않습니다.
+- 언어 버전은 Python 3.14.2(Pyodide와 같음), Java 25.0.5, Kotlin 2.4.21입니다.
+- OCI 실기에서 다시 확인하는 것이 조건입니다(스파이크 문서 10~11절, `vm/README.md`). 통과하지 못하면 아래 '되돌리기'를 따릅니다.
+
+## 근거
+
+맥 Docker Desktop(arm64)에서 같은 탈출 코드와 같은 제한값으로 두 엔진을 시험했습니다.
+
+| 항목 | Piston | go-judge |
+| --- | --- | --- |
+| 탈출 시도 5종 + 추가 | 통과(`/dev` 권한 강화 스크립트가 있어야 함) | 통과 |
+| 엔진 컨테이너 권한 | privileged | privileged 아님(SYS_ADMIN, `systempaths=unconfined`, Docker 기본 seccomp + `pivot_root`) |
+| 학생 코드 seccomp | 없음 | 있음 |
+| 상자 간 `/dev/shm` 공유 | 공유됨(강화 스크립트로 막음) | 붙이지 않음 |
+| API 인증 | 없음 | 토큰 |
+| 폭탄 중 다른 정상 요청 최대 지연 | 1.29~1.31초 | 0.30초 |
+| Kotlin 제출 1건 p95 | 2.94초 | 3.07초 |
+| Kotlin 컴파일 1회 + 테스트케이스 10회 | 매번 컴파일 | 3.1~3.9초(컴파일 결과 재사용) |
+| 유지보수 | 업스트림 멈춤, 자체 빌드 | 업스트림 활발, 공식 이미지 |
+
+엔진이 뚫렸을 때 VM까지 닿을 수 있는 등급은 두 엔진이 같다고 봅니다. 그래서 VM 분리와 네트워크 차단(SEC-05)이 실제 경계라는 점은 바뀌지 않습니다.
+
+## 판정 기준
+
+S1 기준 두 가지를 go-judge 동작에 맞춰 이렇게 봅니다.
+
+- **네트워크:** go-judge 샌드박스에는 루프백도 없어서, 엔진 API 접속도 `Network is unreachable`로 끝납니다. 이것을 차단으로 봅니다. 시간 초과와 연결 성공은 실패입니다.
+- **무한 출력:** go-judge는 출력이 상한을 넘어도 실행을 끊지 않고 결과만 64 KiB에서 자릅니다. 실행이 CPU 시간·파일 크기 상한 안에서 끝나면 통과로 봅니다.
+
+## 대가와 대응
+
+| 대가 | 대응 |
+| --- | --- |
+| 엔진 쪽 제한 상한이 없음. 제한은 요청마다 들어감 | server 어댑터가 언어 데이터의 상한(실행 CPU 3초·실제 시간 6초·메모리 256 MiB·프로세스 64·출력 64 KiB, 컴파일 CPU 10초·메모리 1 GiB) 안에서 항상 채움 |
+| 컴파일·실행·캐시 삭제를 server가 이어서 호출 | 제출 하나를 한 슬롯에서 컴파일 → 테스트케이스 실행 → `DELETE /file/{id}` 순서로 처리. 엔진 `-file-timeout`이 남은 캐시를 정리 |
+| 출력 초과 상태가 따로 오지 않음 | stdout이 64 KiB를 넘었거나 stderr가 `File too large`면 server가 출력 초과로 판정 |
+| 토큰이 시작 로그와 `docker inspect`에 보임 | VM에서 Docker 접근을 root로 한정, 토큰 파일은 권한 600, 로그 수집 때 가림 |
+| `/version`·`/config`는 토큰 없이 열림 | NSG로 엔진 포트(5050)는 server VM만 |
+| seccomp 프로필이 Docker 기본 프로필 사본 | Docker를 올릴 때 새 기본 프로필에 `pivot_root` 한 줄을 더해 바꿈 |
+| Java는 `Main.class` 하나만 캐시 | 2주차 어댑터에서 jar로 묶거나 클래스 파일을 모두 캐시 |
+
+엔진 결과를 케이스 상태로 바꾸는 규칙(server 어댑터 몫)입니다.
+
+| go-judge 결과 | 뜻 |
+| --- | --- |
+| 컴파일 요청이 `Accepted`가 아님 | 컴파일 오류 |
+| `Accepted` | 정상 종료(출력 비교는 채점 래퍼) |
+| stdout이 64 KiB 초과, `Output Limit Exceeded`, stderr `File too large` | 출력 초과 |
+| `Time Limit Exceeded` | 시간 초과 |
+| `Memory Limit Exceeded`, JVM stderr `OutOfMemoryError` | 메모리 초과 |
+| `Nonzero Exit Status`, `Signalled`, `Dangerous Syscall` | 런타임 오류(`Dangerous Syscall`은 로그에 남김) |
+| `Internal Error`, `File Error`, HTTP 오류 | 엔진 오류(한 번 다시 시도) |
+
+## 되돌리기
+
+Piston 구성(judgement 저장소의 `piston/`, `docs/spike-s1.md`)은 S1을 통과한 대안으로 남깁니다. 검사 스크립트는 `ENGINE=piston`으로 같은 기준을 돌립니다. OCI에서 go-judge가 시작되지 않거나 `escape-test.sh`를 통과하지 못하고 설정으로 해결되지 않으면 Piston으로 돌아갑니다. 이때 server 어댑터만 바꾸면 되도록, 엔진 호출은 `execution` 패키지의 엔진 인터페이스 한 곳에서만 합니다.
+
+## 영향
+
+- requirements.md: JUDGE-09와 '확정한 기술 선택'의 서버 실행·채점 행
+- db-artifacts: `programming_language.server_engine` 값 `GO_JUDGE`(대안 `PISTON`), Judge0 제거
+- server: `ServerEngine` 열거형
+- judgement: 기본 엔진을 go-judge로, `vm/README.md` 설치 순서
+- plan.md: 11/9 실행 엔진 어댑터를 go-judge 기준으로
+
+## 남은 결정
+
+- 언어별 컴파일·실행 명령줄을 어디에 둘지(`programming_language`의 새 컬럼 또는 server 설정). 11/5 OPS-05·JUDGE-10 작업에서 정합니다.
+- 실제 시간 상한(지금 CPU 시간의 2배)과 `time_factor` 시작값은 2주차에 OCI에서 실제 문제로 다시 정합니다.
