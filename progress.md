@@ -128,6 +128,7 @@
 | 11/2 | 전체 | 모든 저장소 CLAUDE.md에 주석 작성 원칙(짧은 명사형) 추가 |
 | 11/2 | judgement | go-judge 스파이크(S1과 같은 기준·탈출 코드), 두 엔진을 고르는 검사 스크립트(`ENGINE`), 기본 엔진 go-judge |
 | 11/2 | docs-by-llm·db-artifacts·server | 실행 엔진 go-judge 결정(ADR-001), `server_engine` 값 `GO_JUDGE`·`PISTON` |
+| 11/2 | docs-by-llm | 기능 영역별 API 설계 10개(`api/`), 공통 규칙·하위 호환 원칙(`api/README.md`), 결정 대기 목록(`api/open-questions.md`) |
 | 11/3 | server | 공통 오류 응답 `{code, message, fieldErrors?}`(`ErrorCode`·`GlobalExceptionHandler`), 해요체 검증 문구, 쿠키를 주고받는 테스트용 HTTP 클라이언트 |
 | 11/3 | web | react-router 경로 골격(`/s`, `/t`, `/admin`), API 요청 모듈(`ApiError`), 학생 앱 막대·교사·관리자 탐색 막대, Vitest·Testing Library, 디자인 시스템 확인 화면은 개발용 경로로 이동 |
 | 11/3 | judgement | 스파이크 S1: Piston arm64 이미지 빌드·엔진 실행·탈출 검사·지연 측정 스크립트와 결과 문서(`docs/spike-s1.md`). Kotlin p95 2.94초 |
