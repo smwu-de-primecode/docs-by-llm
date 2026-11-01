@@ -1,0 +1,21 @@
+# primecode-docs
+
+PrimeCode의 기준 문서 저장소.
+
+응답은 한국어로 한다.
+
+## 문서
+
+- `requirements.md`: 요구사항 명세서. 다른 문서와 다르면 이 문서를 따른다.
+- `design.md`: 시스템 설계서(구성도, ERD, 실행 엔진, DDL 설계 결정). 데이터 모델은 primecode-db의 V1이 기준이다.
+- `plan.md`: 4주 구현 계획(2026-11-02 ~ 11-29), 세션 운영, 다음 단계로 미루는 항목.
+- `progress.md`: 요구사항 ID별 진행 표.
+- `design-system.md`: 디자인 시스템과 기능별 화면 Artifact 링크, 디자인 결정.
+- `archive/`: 원본 .docx(Claude Docs에서 내보낸 것). 고치지 않는다.
+
+## 규칙
+
+- 요구사항이 바뀌면 `requirements.md`를 먼저 고치고, 영향을 받는 `plan.md`·`progress.md`를 함께 고친다.
+- 요구사항 ID는 바꾸거나 다시 쓰지 않는다. 새 요구사항은 영역 접두어 뒤 번호를 이어 붙인다.
+- 문서는 합니다체로 쓴다.
+- 커밋 이름은 `Add:`·`Mod:`·`Remove:` + 명사형(예: `Mod: 4주 일정 반영`).
