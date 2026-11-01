@@ -104,7 +104,7 @@ Redis 키는 다음과 같이 설계합니다.
 | `lesson:{sessionId}:state` | 해시 | 화면 모드, 조작 잠금, 자료·페이지, 배정 과제, `version`. Lua 스크립트로 버전과 함께 원자적으로 변경 |
 | `lesson:{sessionId}:edit-lock` | 집합 | 교사가 편집을 잠근 학생 ID. 동시 편집 서버가 확인 |
 | `lesson:{sessionId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각. 무활동 학생 조회 |
-| `exec:queue:run, exec:queue:grade` | 정렬 집합 | 실행·제출 ID → 접수 시각. 실행 대기열을 먼저 처리하고, 학생당 실행 빈도는 run:rate:{userId}로 제한. 대기 순번 = `ZRANK` |
+| `exec:queue:run, exec:queue:grade` | 정렬 집합 | 실행·제출 ID → 접수 시각. 실행 대기열을 먼저 처리하고, 학생당 실행·제출 빈도는 `rate:run:{userId}`·`rate:submit:{userId}`로 제한([API 공통 규칙](api/README.md) '빈도 제한'). 대기 순번 = `ZRANK` |
 | `submit:rate:{userId}` | 정렬 집합 | 최근 제출 시각. 3분 창으로 잦은 제출 판정 |
 | `lesson:{sessionId}:events:{userId}` | 해시 | 현재 집계 구간의 키 입력·실행·붙여넣기 수. 10초마다 `activity_event_summary`에 기록 |
 
