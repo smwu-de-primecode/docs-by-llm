@@ -98,6 +98,7 @@
 PrimeCode/                      ← 작업 폴더 (git 아님)
 ├── CLAUDE.md                   ← 여러 저장소에 걸친 작업 안내 (git에 없음)
 ├── docs-by-llm/                 ← 명세서(기준)·설계서·이 계획·진행 표·디자인 결정, 원본 .docx는 archive/
+│   ├── api/                    ← 기능 영역별 API 설계와 하위 호환 규칙 (11/2)
 │   ├── adr/                    ← 기술 결정 기록 (1주차)
 │   ├── contracts/              ← STOMP 메시지 JSON Schema (2주차~)
 │   └── design/screens/         ← 기능별 화면 Artifact의 *.dc.html 39개 (구현 참고용)
@@ -115,7 +116,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 | 경계 | 정하는 쪽 | 쓰는 쪽 | 방식 |
 | --- | --- | --- | --- |
 | DB 스키마 | db-artifacts | server | db-artifacts가 Flyway로 적용, server는 JPA `validate`. 스키마가 바뀌는 기능은 db-artifacts를 먼저 커밋 |
-| REST API | server | web | springdoc가 만든 OpenAPI 명세에서 TypeScript 클라이언트 생성 |
+| REST API | server | web | `docs-by-llm/api/`의 영역 설계대로 구현하고, springdoc가 만든 OpenAPI 명세에서 TypeScript 클라이언트 생성. 바꿀 때는 `api/README.md`의 하위 호환 규칙(추가만, server 먼저 배포) |
 | 실시간 메시지 | docs-by-llm/contracts | server, web, collab | STOMP 메시지를 JSON Schema로 정의 |
 | 동시 편집 | server | collab | collab이 `/internal/collab/**`로 인증·저장·잠금 확인 |
 | 실행·채점 | server | judgement | server가 대기열·채점 래퍼를 맡고 judgement 엔진에 HTTP로 실행만 맡김 |
@@ -165,7 +166,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 - **관제 세션 하나:** 작업 폴더(`PrimeCode/`)에서 엽니다. 계획, `progress.md`, 저장소 사이의 약속(OpenAPI, `docs-by-llm/contracts/`), 각 저장소의 병합을 맡습니다. 작업 세션은 여기서 시작하고, 끝나면 보고를 받습니다.
 - **작업 세션은 저장소 하나에서:** 세션을 저장소 폴더(예: `PrimeCode/server`)에서 열어야 worktree로 격리할 수 있습니다. 같은 저장소에서 세션 두 개를 동시에 돌릴 때는 반드시 worktree로 나눕니다.
-- **server와 web에 걸친 기능:** server 세션이 먼저 API와 테스트를 끝내 OpenAPI 명세를 내고, web 세션이 그 명세로 생성한 TypeScript 클라이언트로 화면을 만듭니다. 둘을 동시에 돌려야 하면 관제 세션에서 요청·응답 형식을 먼저 정해 둡니다. STOMP 메시지 형식은 `docs-by-llm/contracts/`에 JSON Schema로 둡니다.
+- **server와 web에 걸친 기능:** server 세션이 먼저 API와 테스트를 끝내 OpenAPI 명세를 내고, web 세션이 그 명세로 생성한 TypeScript 클라이언트로 화면을 만듭니다. 요청·응답 형식은 `api/`의 영역 설계에 있으므로, 둘을 동시에 돌려도 그 문서를 기준으로 맞춥니다. STOMP 메시지 형식은 `docs-by-llm/contracts/`에 JSON Schema로 둡니다.
 - **동시에 3개까지:** 사람이 리뷰할 수 있는 양을 넘기면 품질이 무너집니다. 저장소 안의 공통 파일(server의 SecurityConfig, web의 라우터·탐색 막대)을 두 세션이 같이 고치지 않게 합니다.
 - **하루 한 번 이상 병합:** 저장소마다 오래 떨어진 브랜치는 통합 비용이 큽니다.
 

@@ -11,6 +11,7 @@ PrimeCode의 기준 문서 저장소.
 - `plan.md`: 4주 구현 계획(2026-11-02 ~ 11-29), 세션 운영, 다음 단계로 미루는 항목.
 - `progress.md`: 요구사항 ID별 진행 표.
 - `design-system.md`: 디자인 시스템과 기능별 화면 Artifact 링크, 디자인 결정.
+- `api/`: 기능 영역별 API 설계(REST·STOMP·collab 내부 API)와 하위 호환 규칙(`api/README.md`). 구현한 뒤에는 server의 OpenAPI 명세와 `contracts/`의 JSON Schema가 기준이고, 달라지면 함께 고친다.
 - `archive/`: 원본 .docx(Claude Docs에서 내보낸 것). 고치지 않는다.
 
 ## 규칙
