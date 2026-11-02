@@ -8,7 +8,7 @@
 | server 패키지 | `identity`(실명은 `identity.pii`에서만 읽음), `audit` |
 | 관련 테이블 | `app_user`, `pii.user_identity`, `pii.consent_record`(읽기), `academic_record`, `bulk_job`, `login_history`, `audit_log` |
 | Redis | `session:user:{userId}`(그 계정의 세션 ID 집합), `login:fail:{loginId}`(연속 로그인 실패 수), `login:code:{userId}`(일회용 로그인 코드) |
-| 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 **infra 설정 필요(결정 대기)**) |
+| 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(버킷 `primecode-bulk-jobs`, 키 `학교 ID/UUID.csv`. 반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 **infra 설정 필요(결정 대기)**) |
 | 주차 | 1주 (차시 종료 때 세션 일괄 해제는 3주, → [lesson.md](lesson.md)) |
 
 ## 개요
@@ -100,7 +100,7 @@
 | 선정 코드를 볼 수 있는 같은 학교 계정 | `showAuthor = true` 선정 코드 작성자(분반 교사가 고름). 다른 학교 조회자는 별명 | 선정 코드 목록·상세(→ [community.md](community.md), BOARD-05) | 감사 없음(공개 결정은 `curation.selected_by`에 남음) |
 
 - 학생은 마지막 두 행의 학생 작성자 말고는 다른 사람의 실명을 받지 않습니다. 학생에게 가는 응답에는 교사 실명을 넣지 않습니다(화면 표시는 '선생님').
-- 감사하지 않는 경우: 요청자가 방금 보낸 이름을 그대로 돌려줄 때(교사 발급 응답, 일괄 생성의 업로드·반영 응답. pii를 읽지 않음), 서버 안에서 비교만 하고 내보내지 않을 때(일괄 생성의 이름 대조), 작성자나 분반 교사가 공개를 고른 게시판 이름(위 표 마지막 두 행. 공개 결정이 게시물·선정 행에 남고, 조회마다 남기면 감사 로그가 넘침).
+- 감사하지 않는 경우: 요청자가 방금 보낸 이름을 그대로 돌려줄 때(교사 발급 응답, 일괄 생성의 업로드·반영 응답. pii를 읽지 않음), 서버 안에서 비교만 하고 내보내지 않을 때(일괄 생성의 이름 대조, `RealNames.matchingNames`), 작성자나 분반 교사가 공개를 고른 게시판 이름(위 표 마지막 두 행. 공개 결정이 게시물·선정 행에 남고, 조회마다 남기면 감사 로그가 넘침).
 - 대시보드, 제출 목록, AI 대화 열람처럼 자주 오는 응답은 실명 대신 `userId`(필요하면 `loginId`)만 담고, web이 분반 명단에서 받은 이름을 붙여 보여 줍니다. 실명을 넣는 경로를 늘리려면 이 표에 `purpose`와 함께 추가합니다.
 - 별명(`nickname`)은 실명·계정 ID와 한 응답에 싣지 않습니다. 별명이 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다(→ community.md '작성자 표시'). 예외는 본인 계정인 `UserResponse`뿐이고, 서비스도 별명은 `Accounts.nicknames`로만 따로 줍니다.
 - `UserIdentityResponse.email`은 플랫폼 관리자에게만 채우고 그 밖에는 `null`입니다. 로그·오류 메시지에는 실명을 남기지 않습니다(SEC-14).
@@ -298,12 +298,15 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 요청 → 응답 | `multipart/form-data` → 201 `BulkJobDetailResponse`. 칸은 `file`(CSV·엑셀)과 `CreateBulkJobRequest`의 `schoolYear`·`targetSectionId`·`idempotencyKey`(폼 칸) |
-| 오류 | 파일 문제는 400 `VALIDATION_FAILED`(`fieldErrors[0].field = "file"`, 메시지에 사유), 파일 크기 초과도 같은 응답 |
-| 빈도 제한 | `bulk-upload` · 10회 · 1분 · 429 `RATE_LIMITED`(제안, README '빈도 제한') |
-| 멱등 | 같은 `idempotencyKey`(요청자 기준 고유 제약)면 파일을 다시 읽지 않고 처음 작업을 200 `BulkJobDetailResponse`(아래 GET 상세와 같은 내용)로 돌려줍니다. 동시에 같은 키가 오면 고유 제약 위반을 잡아 먼저 만든 작업을 돌려주고 방금 저장한 파일은 지웁니다. |
+| 요청 → 응답 | `multipart/form-data` → 201 `BulkJobDetailResponse`. 칸은 `file`(CSV·엑셀)과 `schoolYear`·`targetSectionId`·`idempotencyKey`(폼 칸)이고, 구현은 네 칸을 `CreateBulkJobRequest` 하나로 받습니다(아래 DTO, 구현에서 정함(11/7)) |
+| 오류 | 파일 문제는 400 `VALIDATION_FAILED`(`fieldErrors[0].field = "file"`, 메시지에 사유), 파일 크기 초과와 `file` 칸이 없을 때도 같은 응답 |
+| 폼 칸 오류(구현에서 정함(11/7)) | 폼 칸의 형식·범위 오류와 빠진 칸은 400 `VALIDATION_FAILED`(`field` = 칸 이름)이고, 타입 변환 실패 메시지는 내부 예외 문구 대신 공통 문구입니다. 빠진 칸은 Kotlin 생성자가 null을 거부한 메시지 끝의 매개변수 이름으로 `fieldErrors`를 만듭니다(메시지 형식이 바뀌면 `fieldErrors`만 빈 목록이 되고 오류 응답은 같음). 네 칸 밖의 칸이나 NUL 문자가 든 칸, 깨진 multipart 본문은 400 `INVALID_REQUEST`입니다(SEC-06·07. UUID 변환이 NUL을 지우고 받아들이므로 컨트롤러가 먼저 거부) |
+| 빈도 제한 | `bulk-upload` · 10회 · 1분 · 429 `RATE_LIMITED`(제안값, README '빈도 제한'). 요청자당이고, 같은 키로 다시 보낸 요청과 권한·분반 검사에서 거부된 요청(404·403·400)은 세지 않습니다. 검사 순서는 권한·학교(404·403) → 멱등 조회 → 분반 → 빈도 제한 → 파일 읽기입니다(구현에서 정함(11/7)) |
+| 멱등 | 같은 `idempotencyKey`(요청자 기준 고유 제약)면 파일을 다시 읽지 않고 처음 작업을 200 `BulkJobDetailResponse`(아래 GET 상세와 같은 내용)로 돌려줍니다. 동시에 같은 키가 오면 고유 제약 위반을 잡아 먼저 만든 작업을 돌려주고 방금 저장한 파일은 지웁니다. 이때 Hibernate가 고유 제약 위반을 WARN 로그로 남깁니다(ERROR 아님). |
 | 분반 | 호출자가 `targetSectionId`에 `ROSTER_MANAGE`(그 분반의 담당 교사, 관리자)를 가져야 합니다. 볼 수 없는 분반은 404, 보지만 담당 교사가 아니면 403(organization `SectionAccess.require`). organization `sectionInfo(targetSectionId)`의 `schoolId`가 경로의 학교가 아니거나 `schoolYear`가 요청의 `schoolYear`와 다르면 400 `VALIDATION_FAILED`(`targetSectionId`) |
-| 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(제안 1일)으로 반영·취소하지 않아도 지워집니다. **infra 설정 필요(결정 대기):** SeaweedFS 버킷 수명 규칙이 아직 infra에 없고, 생기기 전에는 `BULK_JOB_EXPIRED`가 나지 않습니다. `row_results`에는 행 번호·결과·사유만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
+| 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(제안 1일)으로 반영·취소하지 않아도 지워집니다. **infra 설정 필요(결정 대기):** SeaweedFS 버킷 수명 규칙이 아직 infra에 없고, 생기기 전에는 `BULK_JOB_EXPIRED`가 나지 않습니다. `row_results`에는 행 번호·결과·사유(`SKIPPED`·`CREATED`는 계정 ID)만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
+| 저장 위치(구현에서 정함(11/7)) | 일괄 생성 전용 버킷 `primecode-bulk-jobs`(설정 `primecode.storage.bulk-job-bucket`, 환경 변수 `S3_BULK_JOB_BUCKET`로 바꿈), 키 `학교 ID/UUID.csv`. 버킷이 없으면 처음 저장할 때 서버가 만들고, 지우기에 실패하면 경고 로그만 남깁니다 |
+| 파일 이름(구현에서 정함(11/7)) | `file_name`은 원래 이름에서 경로 부분을 떼고, 100자를 넘으면 확장자를 남기고 자릅니다. 제어 문자(NUL 포함)가 든 이름은 `file` 칸 오류입니다 |
 | 응답의 실명 | `rows`에 파일에서 읽은 학년·반·번호·이름이 들어갑니다. 요청자가 올린 값이라 감사하지 않습니다. |
 
 파일 검사(SEC-11, 수치는 제안값)
@@ -312,9 +315,10 @@
 | --- | --- |
 | 형식 | 확장자 `.csv`·`.xlsx`만. xlsx는 ZIP 시그니처(`PK\x03\x04`), csv는 NUL 바이트가 없는 텍스트. 브라우저가 보낸 Content-Type은 믿지 않음. `.xls`·`.xlsm` 거부 |
 | 크기 | 파일 512KB(multipart 본문이 Nginx 기본 요청 한도 1MB 안에 들게, → lesson.md '요청 크기'), 데이터 300행. 빈 파일·데이터 행 0개도 거부 |
-| CSV 인코딩 | UTF-8(BOM 허용), UTF-8로 읽히지 않으면 CP949(한국어 엑셀의 CSV 기본 저장) |
-| 엑셀 | 첫 시트만. 수식은 실행하지 않고 저장된 결과 값을 읽음. Apache POI의 압축 해제 비율 검사(zip bomb) 유지 |
+| CSV 인코딩 | UTF-8(BOM 허용), UTF-8로 읽히지 않으면 CP949(한국어 엑셀의 CSV 기본 저장). Java의 `CP949` 이름은 IBM 949로 연결되므로 마이크로소프트 949인 `x-windows-949`로 읽음(구현에서 정함(11/7)) |
+| 엑셀 | 첫 시트만. 수식은 실행하지 않고 저장된 결과 값을 읽음. Apache POI의 압축 해제 비율 검사(zip bomb)는 기본값 그대로 두고, 압축 항목 하나의 풀린 크기 상한을 10MB로 둠(`ZipSecureFile`, JVM 전역 값, 구현에서 정함(11/7)) |
 | 머리글 | 첫 행. `학년`·`반`·`번호`·`이름` 칸을 이름으로 찾고(순서 무관) 나머지 칸은 읽지 않음 |
+| 행과 칸 값(구현에서 정함(11/7)) | 행 번호는 CSV가 레코드 번호(머리글 = 1, 빈 줄도 셈), 엑셀이 시트 행 번호. 네 칸이 모두 빈 행은 건너뛰고 300행에도 세지 않음. 칸 값은 앞뒤 공백을 지우고 NFC로 맞춤(macOS에서 저장한 분리형 한글) |
 
 행 검사
 
@@ -323,6 +327,14 @@
 | `ERROR` | 학년이 학교급(organization `schoolInfo(schoolId).schoolLevel`) 범위 밖(중학교 1~3), 반·번호가 1~99 정수가 아님, 이름이 비었거나 30자 초과·한글·영문·공백 밖의 문자·첫 글자가 `=`·`+`·`-`·`@`, 같은 파일 앞 행과 학년·반·번호가 같음, 같은 학교·학년도·학년·반·번호의 학적이 있는데 이름이 다름(제안) | 반이 비어 있어요 |
 | `SKIPPED` | 같은 학교·학년도·학년·반·번호의 학적이 있고 이름도 같음(같은 파일을 다시 올린 경우) | 이미 있는 학생이에요 |
 | `READY` | 그 밖. 반영하면 만들어짐 | — |
+
+구현에서 정함(11/7)
+
+- 학년 범위는 organization `SchoolInfo.grades`로 받습니다. 초등·기타 1~6, 중·고 1~3이고, identity가 organization의 학교급 열거형을 직접 쓰지 않게 하기 위해서입니다.
+- 학년·반·번호는 숫자만 받습니다(앞의 0 허용, `1.0`은 `ERROR`).
+- 이름에 쓸 수 있는 글자는 한글 음절(가~힣)·영문·공백(U+0020)입니다.
+- 한 행에 오류가 여럿이면 앞 칸(학년 → 반 → 번호 → 이름)의 사유 하나만 줍니다.
+- 같은 학년·반·번호의 학적이 여럿이면 이름이 같은 것이 하나라도 있을 때 `SKIPPED`입니다. 탈퇴 계정의 학적도 기존 학생으로 봅니다.
 
 **GET `/api/schools/{schoolId}/bulk-jobs` · 작업 기록**
 
@@ -405,7 +417,16 @@
 | `loginId` 검증을 `^[a-z][a-z0-9._-]{3,29}$`로 | 학생 ID(숫자 9자리)와 겹치지 않게 |
 | `realName` 첫 글자 `=`·`+`·`-`·`@`·공백·탭 금지, 줄바꿈 금지(`^[^=+@\s-].*$`, 구현에서 정함(11/5)) | SEC-11 |
 
-**`CreateBulkJobRequest`** (필드 그대로): multipart 폼 칸으로 받고, KDoc의 '학교 - 요청 교사의 학교'를 '학교 - 경로'로 고칩니다(관리자 대행).
+**`CreateBulkJobRequest`** (필드 추가): multipart 폼 칸으로 받고, KDoc의 '학교 - 요청 교사의 학교'를 '학교 - 경로'로 고칩니다(관리자 대행).
+
+| 필드 | 타입 | 검증 |
+| --- | --- | --- |
+| `file` | 파일(바이너리) | 필수. 위 '파일 검사' |
+| `schoolYear` | Short | 필수, 2000~2100 |
+| `targetSectionId` | Long? | 선택, 양수 |
+| `idempotencyKey` | UUID | 필수 |
+
+구현에서 `file`(`MultipartFile`) 칸을 더했습니다(구현에서 정함(11/7)). 파일과 나머지 칸을 `@RequestPart`·`@ModelAttribute`로 나눠 받으면 springdoc이 폼 칸을 객체 안에 넣거나 필수 표시를 빼서, web의 orval이 `FormData`로 보낼 수 없었기 때문입니다. 주고받는 multipart 칸의 이름과 형식은 설계와 같습니다.
 
 **`BulkJobResponse`** (바꿈): `rowResults`를 빼고 아래 수를 더합니다. 행은 `BulkJobDetailResponse.rows`로 타입을 갖춰 주고, 목록 응답을 가볍게 합니다.
 
@@ -479,7 +500,7 @@
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `row` | Int | 파일 행 번호(머리글 = 1) |
+| `row` | Int | 파일 행 번호(머리글 = 1). CSV는 레코드 번호(빈 줄도 셈), 엑셀은 시트 행 번호(구현에서 정함(11/7)) |
 | `result` | `BulkRowResult` | |
 | `message` | String? | `ERROR`·`SKIPPED` 사유 |
 | `userId`, `loginId` | Long?, String? | `CREATED`·`SKIPPED` 행 |
