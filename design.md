@@ -1,6 +1,6 @@
 # PrimeCode 시스템 설계서
 
-Oct 30, 2026 · @Shin Yuna · 11월 2일 개정(서버 실행 엔진 go-judge ADR-001, 동시 편집 잠금 ADR-002, 조사 단계 디버거 ADR-003)
+Oct 30, 2026 · @Shin Yuna · 11월 2일 개정(서버 실행 엔진 go-judge와 언어별 실행 명령 ADR-001, 동시 편집 잠금 ADR-002, 조사 단계 디버거 ADR-003)
 
 > 11월 1일 기준: [요구사항 명세서](requirements.md)와 다르면 명세서를 따릅니다. 데이터 모델은 명세서의 '데이터 모델 변경 사항'을 반영한 db-artifacts 저장소의 `migrations/V1__init_schema.sql`이 기준이며, 이 문서의 ERD와 테이블 명세(테이블 39개, 검사 41건 기준)에는 그 변경이 아직 반영되어 있지 않습니다. 반영 후 DDL은 테이블 46개, 검사 93건입니다.
 
@@ -56,7 +56,7 @@ PrimeCode는 중학교 정보 수업에서 PRIMM(예측·실행·조사·수정�
 
 서버 실행과 채점에는 go-judge를 씁니다([ADR-001](adr/001-execution-engine.md)). 스파이크 S1에서 Piston과 같은 기준(탈출 시도 5종, Kotlin 제출 10초)으로 비교해 정했습니다.
 
-- **go-judge:** MIT 라이선스이고 공식 arm64 이미지가 있습니다. 엔진이 언어 목록을 정하지 않으며, 엔진 이미지에 넣은 런타임을 API 서버가 명령줄로 실행합니다. 요청마다 CPU 시간·메모리·프로세스 수·출력 크기를 지정하고, 컴파일 결과를 캐시해 테스트케이스마다 다시 컴파일하지 않습니다. 학생 코드에는 seccomp가 걸리고, 엔진 컨테이너는 privileged가 아닙니다([go-judge](https://github.com/criyle/go-judge)).
+- **go-judge:** MIT 라이선스이고 공식 arm64 이미지가 있습니다. 엔진이 언어 목록을 정하지 않으며, 엔진 이미지에 넣은 런타임을 API 서버가 명령줄로 실행합니다. 언어별 명령줄은 `programming_language`의 `compile_command`·`run_command`(인자 배열)에 둡니다. 요청마다 CPU 시간·메모리·프로세스 수·출력 크기를 지정하고, 컴파일 결과를 캐시해 테스트케이스마다 다시 컴파일하지 않습니다. 학생 코드에는 seccomp가 걸리고, 엔진 컨테이너는 privileged가 아닙니다([go-judge](https://github.com/criyle/go-judge)).
 - **엔진을 바꿀 수 있는 구조:** 대기열과 결과 매칭은 API 서버가 직접 하므로, 엔진은 코드를 받아 격리 실행하고 결과만 돌려줍니다. 언어마다 `programming_language.server_engine`으로 엔진을 고르므로, S1을 통과한 Piston으로 되돌리거나 일부 언어만 남겨 둘 수 있습니다.
 - **제외한 엔진:** Judge0는 arm64 이미지가 없고 cgroup v1이 필요하며, 기본 컴파일러 이미지가 Kotlin 1.3.70, OpenJDK 13 등 2020년 무렵 버전입니다([judge0-compilers](https://github.com/amikryukov/judge0-compilers)). Piston은 공식 이미지가 amd64 전용이고 업스트림 유지보수가 멈춰, arm64로 직접 빌드한 S1 구성을 되돌릴 대안으로만 남깁니다([Piston](https://github.com/engineer-man/piston)).
 
@@ -210,6 +210,10 @@ erDiagram
         text server_engine "GO_JUDGE PISTON"
         text server_runtime
         text server_version
+        text source_file "학생 코드 파일 이름"
+        text_array compile_command "컴파일 명령, 없으면 null"
+        text compile_output "컴파일 결과 파일"
+        text_array run_command "실행 명령"
         text browser_engine "PYODIDE QUICKJS RUNNO_CLANG ..."
         text browser_version
         boolean live_trace "학생 코드 실시간 추적"
@@ -564,7 +568,7 @@ erDiagram
 | 조직·사용자 | `subject` | 과목(학교 > 과목 > 분반) | 1 |
 | 조직·사용자 | `section` | 분반과 분반 설정(붙여넣기 차단, 감지 임계값) | 1 |
 | 조직·사용자 | `section_member` | 분반 구성원과 역할(담당 교사·조교·학생) | 1 |
-| 문제·PRIMM | `programming_language` | 지원 언어 목록. 서버 실행 엔진·런타임, 브라우저 실행 엔진, 양쪽 버전, 제한 시간 배율, 채점 래퍼 | 1 |
+| 문제·PRIMM | `programming_language` | 지원 언어 목록. 서버 실행 엔진·런타임, 컴파일·실행 명령, 브라우저 실행 엔진, 양쪽 버전, 제한 시간 배율, 채점 래퍼. 행은 반복 마이그레이션 `R__programming_languages.sql`이 관리 | 1 |
 | 문제·PRIMM | `problem` | 문제와 소유 범위(템플릿·학교·교사), 복제 원본 | 1 |
 | 문제·PRIMM | `problem_version` | 지문, 함수 시그니처, 언어별 템플릿 코드, 허용 언어, 제한 시간·메모리 | 1 |
 | 문제·PRIMM | `problem_activity` | PRIMM 단계별 활동(예측 퀴즈, 조사 지점, 수정·제작 과제) | 1 |
@@ -608,7 +612,8 @@ DDL(`V1__init_schema.sql`)은 PostgreSQL 18.6(PGlite)에서 전체 실행과 제
 | 멱등 키와 낙관적 락 | 중복 클릭은 `(user_id, idempotency_key)` 고유 제약, 채점 결과 갱신 충돌은 `lock_version`(JPA `@Version`)으로 처리 |
 | `executor_ref` 고유 제약 | 실행 엔진의 결과가 두 번 도착해도 한 번만 반영 |
 | 문제 버전 분리 | 공개 후 수정은 새 버전으로 만들어 과거 제출의 채점 기준을 보존 |
-| 언어 목록 테이블과 외래 키 | 언어 코드 오타를 DB가 거부하고, 실행 엔진·런타임, 브라우저·서버 버전, 제한 시간 배율, 채점 래퍼를 한곳에서 관리. 런타임 값은 엔진과 배포마다 달라 시드 대신 엔진의 런타임 목록 API로 채움 |
+| 언어 목록 테이블과 외래 키 | 언어 코드 오타를 DB가 거부하고, 실행 엔진·런타임, 컴파일·실행 명령, 브라우저·서버 버전, 제한 시간 배율, 채점 래퍼를 한곳에서 관리 |
+| 언어 행은 반복 마이그레이션 | Python·Java·Kotlin 행을 Flyway 반복 마이그레이션 `R__programming_languages.sql`로 채움. 명령의 경로와 버전은 go-judge 엔진 이미지에 맞추고, 파일을 고치면 다시 적용되어 있는 행을 갱신. 언어 추가·버전 변경·비활성화는 이 파일만 고치고 행은 지우지 않고 `is_enabled = false`로 뺌(OPS-05, ADR-001) |
 | 줄 단위 추적은 브라우저 실행에서만 | `code_run`의 CHECK로 서버 실행에 TRACE 모드를 막아, 서버에 대화형 디버깅 세션을 두지 않음 |
 | 긴 제약에는 이름을 직접 지정 | PostgreSQL은 63자를 넘는 식별자를 잘라 냄. 검증 중 자동 생성된 고유 제약 이름이 실제로 잘려, 제약 이름으로 오류를 구분하는 코드가 어긋날 수 있었음 |
 | JSONB 반정형 컬럼 | PRIMM 활동 내용, 예측 응답, 추적 기록, 언어별 타입 대응, 확인된 AI 규칙, 분반 설정. 별도 NoSQL 없이 처리 |
@@ -623,6 +628,8 @@ DDL(`V1__init_schema.sql`)은 PostgreSQL 18.6(PGlite)에서 전체 실행과 제
 | 서버 전용 언어에 실시간 추적 지정 | 거부 |
 | 제한 시간 배율이 1.0\~5.0 밖 | 거부 |
 | 같은 엔진·런타임·버전 중복 등록 | 거부(`programming_language_runtime_key`). 다른 엔진(PISTON)으로 등록하는 것은 허용, Judge0는 거부(`programming_language_server_engine_check`) |
+| 컴파일 명령은 있는데 컴파일 결과 파일 이름이 없는 언어 | 거부(`programming_language_compile_pair`) |
+| 빈 DB에 언어 목록 반복 마이그레이션을 두 번 적용 | 통과. 활성 언어는 Java·Kotlin·Python |
 | 목록에 없는 언어로 제출 | 거부(외래 키). Kotlin 제출은 허용 |
 | 같은 분반에 두 번째 담당 교사 | 거부(`section_member_one_teacher`), 조교 추가는 허용 |
 | 학교 없는 교사 계정 | 거부(`app_user_school_required`) |
