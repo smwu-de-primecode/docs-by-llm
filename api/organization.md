@@ -70,14 +70,14 @@
 | 서비스(내부) | 하는 일 | 쓰는 영역 |
 | --- | --- | --- |
 | `SectionAccess.require(user, sectionId, 범위)` | 위 판정, 404·403 규칙 포함 | 모든 영역 |
-| `schoolInfo(schoolId)` | 학교 `name`·`schoolLevel`, 없으면 `null` | identity(ADM-02 학교 존재 확인, ADM-03 학년 범위) |
+| `schoolInfo(schoolId)` | 학교 `name`·`schoolLevel`과 학교급의 학년 범위 `grades`(초등·기타 1~6, 중·고 1~3, 구현에서 정함(11/7)), 없으면 `null` | identity(ADM-02 학교 존재 확인, ADM-03 학년 범위) |
 | `sectionInfo(sectionId)` | `schoolId`·`subjectId`·`subjectOwnerId`(`subject.created_by`)·`schoolYear`·`teacherUserId`(현재 담당 교사)·`archivedAt` | lesson(자료 과목, 과목 책임 교사), community(원 분반 학교·담당 교사), identity(일괄 생성 분반의 학교·학년도, 교사 탈퇴의 마감 여부) |
 | `sectionIdsOf(userId, roles)` | 그 사용자가 현재 구성원이고 역할이 `roles`인 분반 ID(마감 분반 포함) | workspace(문서의 분반 운영, 잠금을 볼 분반), community(`TEACHER` 공개 범위), identity(교사 탈퇴 409, `manageable`), lesson(자료 과목의 분반 운영, 그 자료를 수업에서 본 분반 학생) |
 | `sectionIdsOfSchool(schoolId)` | 학교의 분반 ID | community(`SCHOOL` 공개 범위) |
 | `wasStudent(sectionId, userId)` | 그 분반에 학생으로 속했던 적이 있는지(`left_at` 무관) | learning(활동 응답 조회), monitoring(학생 상세) |
 | `currentStudentIds(sectionId)` | 현재 수강 학생 ID | lesson(AUTH-04 일괄 해제), monitoring, identity(`manageable`) |
 | `settings(sectionId)` | 기본값을 채운 분반 설정 | monitoring(신호 임계값) |
-| `enrollStudents(sectionId, userIds, actorId)` | 학생 수강 배정과 사용자별 결과(`ADDED`·`ALREADY_MEMBER`·`IN_OTHER_SECTION`). 넣은 학생마다 `MEMBER_ADDED`(`detail {role}`, `bulkJobId` 없음) | identity(ADM-03 반영) |
+| `enrollStudents(sectionId, userIds, actorId)` | 학생 수강 배정과 사용자별 결과(`ADDED`·`ALREADY_MEMBER`·`IN_OTHER_SECTION`). 넣은 학생마다 `MEMBER_ADDED`(`detail {role}`, `bulkJobId` 없음). 부르는 쪽 트랜잭션 안에서만 돌고, 과목 행을 잠그되 권한·대상 계정은 검사하지 않습니다. identity가 그 뒤 분반 권한을 다시 판정합니다(구현에서 정함(11/7)) | identity(ADM-03 반영) |
 | `isTeacherOfStudent(teacherId, studentId)` | 교사가 담당 교사인 분반에 그 학생이 현재 있는지 | identity(ADM-05 범위) |
 | `SectionMembershipChanged(sectionId, userId, role, change)` | 커밋 뒤 이벤트, `change` = `ADDED`·`REMOVED` | monitoring, workspace, shared STOMP 설정(README '분반에서 빠짐') |
 
