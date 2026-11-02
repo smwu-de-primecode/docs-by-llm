@@ -23,20 +23,20 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/schools` | 학교 등록 | `SCHOOL_MANAGE` @ 전체 | ADM-01 | 1주 |
-| GET | `/api/schools` | 학교 목록(이름 검색) | `SCHOOL_MANAGE` @ 전체 | ADM-01 | 1주 |
-| POST | `/api/schools/{schoolId}/subjects` | 과목 개설 | `SUBJECT_OPEN` @ 학교 | ADM-06 | 1주 |
-| GET | `/api/schools/{schoolId}/subjects` | 학교·학년도의 과목과 그 분반 | `SUBJECT_OPEN` @ 학교 | ADM-06·07·08 | 1주 |
-| POST | `/api/subjects/{subjectId}/sections` | 분반 개설 | `SECTION_OPEN` @ 학교 | ADM-07 | 1주 |
-| GET | `/api/me/sections` | 내 분반과 내 역할 | 본인 | ADM-07·09 | 1주 |
-| GET | `/api/sections/{sectionId}` | 분반 하나 | 분반 구성원 | ADM-07 | 1주 |
-| PUT | `/api/sections/{sectionId}/settings` | 분반 설정 저장 | `ROSTER_MANAGE` @ 분반 교사 | ADM-07, DASH-03~06 | 1주 |
-| GET | `/api/sections/{sectionId}/members` | 분반 명단(나간 구성원 포함 선택) | 분반 운영 | ADM-08·09 | 1주 |
-| POST | `/api/sections/{sectionId}/members` | 조교 지정, 학생 개별 추가 | `ROSTER_MANAGE` @ 분반 교사 | ADM-08·09 | 1주 |
-| DELETE | `/api/sections/{sectionId}/members/{userId}` | 조교 해제, 수강 탈퇴 | `ROSTER_MANAGE` @ 분반 교사 | ADM-08·09 | 1주 |
-| POST | `/api/sections/{sectionId}/enroll-class` | 학년·반 일괄 배정 | `ROSTER_MANAGE` @ 분반 교사 | ADM-09 | 1주 |
-| POST | `/api/sections/{sectionId}/members/{userId}/move` | 분반 이동 | `ROSTER_MANAGE` @ 분반 교사(두 분반 모두) | ADM-09 | 1주 |
-| POST | `/api/sections/{sectionId}/replace-teacher` | 담당 교사 교체 | `SECTION_TEACHER_REPLACE` @ 전체 | ADM-08 | 1주 |
+| POST | `/api/schools` | 학교 등록 | `SCHOOL_MANAGE` @ 전체 | ADM-01 | 구현됨 |
+| GET | `/api/schools` | 학교 목록(이름 검색) | `SCHOOL_MANAGE` @ 전체 | ADM-01 | 구현됨 |
+| POST | `/api/schools/{schoolId}/subjects` | 과목 개설 | `SUBJECT_OPEN` @ 학교 | ADM-06 | 구현됨 |
+| GET | `/api/schools/{schoolId}/subjects` | 학교·학년도의 과목과 그 분반 | `SUBJECT_OPEN` @ 학교 | ADM-06·07·08 | 구현됨 |
+| POST | `/api/subjects/{subjectId}/sections` | 분반 개설 | `SECTION_OPEN` @ 학교 | ADM-07 | 구현됨 |
+| GET | `/api/me/sections` | 내 분반과 내 역할 | 본인 | ADM-07·09 | 구현됨 |
+| GET | `/api/sections/{sectionId}` | 분반 하나 | 분반 구성원 | ADM-07 | 구현됨 |
+| PUT | `/api/sections/{sectionId}/settings` | 분반 설정 저장 | `ROSTER_MANAGE` @ 분반 교사 | ADM-07, DASH-03~06 | 구현됨 |
+| GET | `/api/sections/{sectionId}/members` | 분반 명단(나간 구성원 포함 선택) | 분반 운영 | ADM-08·09 | 구현됨 |
+| POST | `/api/sections/{sectionId}/members` | 조교 지정, 학생 개별 추가 | `ROSTER_MANAGE` @ 분반 교사 | ADM-08·09 | 구현됨 |
+| DELETE | `/api/sections/{sectionId}/members/{userId}` | 조교 해제, 수강 탈퇴 | `ROSTER_MANAGE` @ 분반 교사 | ADM-08·09 | 구현됨 |
+| POST | `/api/sections/{sectionId}/enroll-class` | 학년·반 일괄 배정 | `ROSTER_MANAGE` @ 분반 교사 | ADM-09 | 구현됨 |
+| POST | `/api/sections/{sectionId}/members/{userId}/move` | 분반 이동 | `ROSTER_MANAGE` @ 분반 교사(두 분반 모두) | ADM-09 | 구현됨 |
+| POST | `/api/sections/{sectionId}/replace-teacher` | 담당 교사 교체 | `SECTION_TEACHER_REPLACE` @ 전체 | ADM-08 | 구현됨 |
 
 ## 엔드포인트 상세
 
