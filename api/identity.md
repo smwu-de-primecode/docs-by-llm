@@ -13,7 +13,7 @@
 
 ## 개요
 
-- 로그인은 세션 쿠키 방식이고 `/api/auth/**` 5개는 구현되어 동결입니다. 1주에 같은 경로에 동시 세션 경고(AUTH-02)와 로그인 실패 잠금(AUTH-07)을 더하고, 교사가 발급하는 일회용 로그인 코드(AUTH-08)는 새 경로로 둡니다. 기존 응답에는 필드 하나와 오류 코드만 추가되는 호환 변경입니다.
+- 로그인은 세션 쿠키 방식이고 `/api/auth/**`는 구현되어 동결입니다(README '이미 구현된 API'). 11/4에 기존 경로에 동시 세션 경고(AUTH-02)와 로그인 실패 잠금(AUTH-07)을 더하고, 교사가 발급하는 일회용 로그인 코드(AUTH-08)는 새 경로 `login-code`로 두었습니다. 기존 응답에는 필드 하나와 오류 코드만 추가한 호환 변경입니다.
 - 계정은 두 경로로 생깁니다. 플랫폼 관리자가 교사 계정을 발급하고(ADM-02), 교사가 CSV·엑셀로 학생 계정을 일괄 생성합니다(ADM-03: 업로드 → 미리보기 → 반영 → 안내문 인쇄). 임시 비밀번호는 응답으로 한 번만 주고 어디에도 평문으로 남기지 않습니다.
 - 만든 계정은 `/api/users/{userId}/...` 조치로 관리합니다(임시 비밀번호, 세션 해제, 잠금·해제, 탈퇴. ADM-05). 조치마다 `audit_log`에 남깁니다.
 - 실명을 누가 언제 받고 언제 감사 로그를 남기는지 이 문서가 정하고, 다른 영역(분반 명단, 게시판 작성자 표시·익명 확인)이 따릅니다.
@@ -37,16 +37,16 @@
 | POST | `/api/auth/logout` | 로그아웃 | 본인 | AUTH-01·02 | 구현됨 |
 | GET | `/api/auth/me` | 내 계정 | 본인 | AUTH-01·06 | 구현됨 |
 | POST | `/api/auth/password` | 비밀번호 변경 | 본인 | AUTH-06 | 구현됨 |
-| POST | `/api/auth/login-code` | 일회용 코드로 로그인 | 누구나(CSRF 토큰 필요) | AUTH-08 | 1주 |
-| POST | `/api/schools/{schoolId}/teachers` | 교사 계정 발급(1~50명) | `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-02 | 1주 |
-| GET | `/api/schools/{schoolId}/teachers` | 교사 목록(계정 관리, 조교 후보) | `ACCOUNT_LOOKUP` @ 학교(관리 정보는 `TEACHER_ACCOUNT_MANAGE` 호출자에게만) | ADM-02·05·08 | 1주 |
-| GET | `/api/schools/{schoolId}/students` | 학생 계정 검색(계정 관리, 수강 배정 후보) | `ACCOUNT_LOOKUP` @ 학교 | ADM-05·09 | 1주 |
-| POST | `/api/users/{userId}/reset-password` | 임시 비밀번호 발급 | `ACCOUNT_STATUS_MANAGE` @ 관리 학생, 교사 계정은 `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-05, AUTH-06 | 1주 |
-| POST | `/api/users/{userId}/login-code` | 일회용 로그인 코드 발급 | 위와 같음 | AUTH-08, ADM-05 | 1주 |
-| POST | `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제 | 위와 같음 | ADM-05, AUTH-02 | 1주 |
-| POST | `/api/users/{userId}/lock` | 계정 잠금 | 위와 같음 | ADM-05 | 1주 |
-| POST | `/api/users/{userId}/unlock` | 잠금 해제(로그인 실패 잠금 포함) | 위와 같음 | ADM-05, AUTH-07 | 1주 |
-| POST | `/api/users/{userId}/withdraw` | 탈퇴 처리 | `ACCOUNT_WITHDRAW` @ 전체 | ADM-05 | 1주 |
+| POST | `/api/auth/login-code` | 일회용 코드로 로그인 | 누구나(CSRF 토큰 필요) | AUTH-08 | 구현됨 |
+| POST | `/api/schools/{schoolId}/teachers` | 교사 계정 발급(1~50명) | `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-02 | 구현됨 |
+| GET | `/api/schools/{schoolId}/teachers` | 교사 목록(계정 관리, 조교 후보) | `ACCOUNT_LOOKUP` @ 학교(관리 정보는 `TEACHER_ACCOUNT_MANAGE` 호출자에게만) | ADM-02·05·08 | 구현됨 |
+| GET | `/api/schools/{schoolId}/students` | 학생 계정 검색(계정 관리, 수강 배정 후보) | `ACCOUNT_LOOKUP` @ 학교 | ADM-05·09 | 구현됨 |
+| POST | `/api/users/{userId}/reset-password` | 임시 비밀번호 발급 | `ACCOUNT_STATUS_MANAGE` @ 관리 학생, 교사 계정은 `TEACHER_ACCOUNT_MANAGE` @ 전체 | ADM-05, AUTH-06 | 구현됨 |
+| POST | `/api/users/{userId}/login-code` | 일회용 로그인 코드 발급 | 위와 같음 | AUTH-08, ADM-05 | 구현됨 |
+| POST | `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제 | 위와 같음 | ADM-05, AUTH-02 | 구현됨 |
+| POST | `/api/users/{userId}/lock` | 계정 잠금 | 위와 같음 | ADM-05 | 구현됨 |
+| POST | `/api/users/{userId}/unlock` | 잠금 해제(로그인 실패 잠금 포함) | 위와 같음 | ADM-05, AUTH-07 | 구현됨 |
+| POST | `/api/users/{userId}/withdraw` | 탈퇴 처리 | `ACCOUNT_WITHDRAW` @ 전체 | ADM-05 | 구현됨 |
 | POST | `/api/schools/{schoolId}/bulk-jobs` | 학생 명단 업로드와 미리보기 | `STUDENT_ACCOUNT_CREATE` @ 학교 | ADM-03, SEC-11 | 1주 |
 | GET | `/api/schools/{schoolId}/bulk-jobs` | 일괄 작업 기록 | `STUDENT_ACCOUNT_CREATE` @ 학교(교사는 본인 작업만) | ADM-03 | 1주 |
 | GET | `/api/bulk-jobs/{jobId}` | 작업 상세 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
@@ -54,7 +54,7 @@
 | POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
 | POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 1주 |
 
-로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 더하는 일은 1주입니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가).
+로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 11/4에 더했습니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가). 일괄 생성(ADM-03)은 11/7입니다.
 
 ## 엔드포인트 상세
 
@@ -114,7 +114,7 @@
 - 로그아웃: 내 세션 ID를 집합에서 뺀 뒤(`SREM`) 세션을 무효화합니다.
 - 해제: 집합의 세션을 모두 세션 저장소에서 지우고 키를 지웁니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
 - 적용 대상은 모든 계정입니다.
-- **DB 변경 필요:** V1 `login_history.result`의 `REJECTED_CONCURRENT`(거부)를 `SUCCESS_CONCURRENT`(다른 세션이 있는 채로 로그인)로 바꾸고 테이블 주석도 고칩니다. server `LoginHistory`의 열거형도 함께 바꿉니다.
+- **DB 변경 반영됨:** V1 `login_history.result`의 `REJECTED_CONCURRENT`(거부)를 `SUCCESS_CONCURRENT`(다른 세션이 있는 채로 로그인)로 바꾸고 테이블 주석도 고쳤습니다(db-artifacts ad8243f). server `LoginHistory`의 열거형도 함께 바꿨습니다.
 
 #### 로그인 실패 잠금 (AUTH-07)
 
@@ -180,7 +180,7 @@
 | 실명 응답 | `IDENTITY_VIEWED` | 한 명이면 대상 | `{"purpose":"STUDENT_SEARCH","userIds":[101,102]}` |
 
 - 조치와 같은 트랜잭션에 씁니다. 성공한 요청마다 1행(교사 발급은 계정마다 1행)이고, 이미 같은 상태(잠긴 계정 잠금 등)여도 남깁니다.
-- **DB 변경 필요:** `LOGIN_CODE_ISSUED`(AUTH-08)가 V1 `audit_log.action` CHECK에 없어 db-artifacts에 더해야 합니다. `ACCOUNT_CREATED`도 없어 같은 변경에 넣을지 **결정 대기**입니다(없으면 교사 발급은 `app_user.created_by`·`created_at`으로만 추적). 학생 일괄 생성은 작업 하나에 `BULK_ACCOUNTS_CREATED` 1행입니다.
+- **DB 변경 반영됨:** `LOGIN_CODE_ISSUED`(AUTH-08)와 `ACCOUNT_CREATED`(ADM-02)를 V1 `audit_log.action` CHECK에 더했습니다(11/2 사용자 결정, db-artifacts 2587f90). 학생 일괄 생성은 작업 하나에 `BULK_ACCOUNTS_CREATED` 1행입니다.
 
 #### 다른 영역이 쓰는 identity 서비스
 
@@ -232,7 +232,7 @@
 | --- | --- |
 | 요청 → 응답 | `CreateTeachersRequest` → 201 `ListResponse<CredentialResponse>`(요청 순서) |
 | 오류 | 409 `LOGIN_ID_TAKEN`(`fieldErrors[].field` 예 `teachers[2].loginId`). 요청 안에서 로그인 ID가 겹치면 400 `VALIDATION_FAILED`. 학교가 없으면 404 |
-| 규칙 | 한 명이든 여러 명이든 이 경로 하나(1~50명)이고, 전부 만들거나 하나도 만들지 않습니다. `app_user`(`TEACHER`, 경로의 학교, `must_change_password = true`, `created_by` = 관리자, 별명)와 `pii.user_identity`(실명·이메일)를 만들고, 계정마다 감사 `ACCOUNT_CREATED`(**DB 변경 필요(결정 대기)**, 아래 '감사 로그')를 남깁니다. 학교는 organization `schoolInfo(schoolId)`로 확인하고 `null`이면 404입니다. |
+| 규칙 | 한 명이든 여러 명이든 이 경로 하나(1~50명)이고, 전부 만들거나 하나도 만들지 않습니다. `app_user`(`TEACHER`, 경로의 학교, `must_change_password = true`, `created_by` = 관리자, 별명)와 `pii.user_identity`(실명·이메일)를 만들고, 계정마다 감사 `ACCOUNT_CREATED`(아래 '감사 로그')를 남깁니다. 학교는 organization `schoolInfo(schoolId)`로 확인하고 `null`이면 404입니다. |
 | 수용 기준 | ADM-02 '발급받은 교사가 첫 로그인 때 비밀번호 변경': 응답의 임시 비밀번호로 로그인하면 `mustChangePassword = true`이고, 다른 API가 403 `PASSWORD_CHANGE_REQUIRED`, 비밀번호 변경 뒤 200. |
 
 **GET `/api/schools/{schoolId}/teachers` · 교사 목록**
