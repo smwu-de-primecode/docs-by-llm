@@ -187,13 +187,13 @@
 
 #### 다른 영역이 쓰는 identity 서비스
 
-`Accounts`의 이름·시그니처는 11/6 구현에서 정했고, 나머지 이름은 제안입니다.
+`SessionRelease`·`SessionsReleased`·`RealNames`·`Accounts`(`nicknames` 제외)는 구현된 코드의 이름·시그니처입니다(`Accounts`는 11/6 분반 구현에서 정함). `Consents.has`·`Accounts.nicknames`는 아직 구현하지 않은 제안입니다.
 
 | 서비스(내부) | 하는 일 | 쓰는 영역 |
 | --- | --- | --- |
 | `SessionRelease.release(userIds, actorId, sectionId, detail)` | 대상 계정의 세션 모두 해제와 대상마다 `SESSION_RELEASED`. 실제로 지운 세션 수를 돌려줌 | lesson(AUTH-04) |
 | 이벤트 `SessionsReleased(userIds)` | `release`의 커밋 뒤(`AFTER_COMMIT`), 대상 전체 | workspace(collab `ACCESS_REVOKED`) |
-| `RealNames.find(viewerId, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
+| `RealNames.find(viewer, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
 | `RealNames.display(userIds)` | 감사 없는 실명. 실명 표의 게시판 두 행(실명 공개 글, `showAuthor = true` 선정 코드)에만 | community |
 | `Consents.has(userId, type)` | 취소되지 않은 동의가 있는지(`pii.consent_record`) | community(`PUBLIC` 선정의 `PUBLIC_CODE_SHARING`) |
 | `Accounts.summaries(userIds, schoolId, schoolYear)` | `loginId`·`accountType`·`schoolId`·`status`·`mustChangePassword`·`lastLoginAt`와 그 학교·학년도 학적(별명 없음). 전학한 학생은 한 학년도에 학적이 둘일 수 있어 학교로도 거름 | organization(명단), community(작성자 표시의 계정 유형) |
