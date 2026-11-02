@@ -7,18 +7,18 @@
 | ID | 내용 | 우선순위 | 주차 | 상태 | 브랜치·커밋 | 비고 |
 | --- | --- | --- | --- | --- | --- | --- |
 | AUTH-01 | 로그인 ID와 비밀번호로 로그인하고, 세션은 HttpOnly… | 필수 | 1주차 | 리뷰 | server 57c87c5, web 3204c15 | 세션 쿠키 HttpOnly·Secure·SameSite=Lax 테스트. 웹은 계정 정보를 React 상태에만 두고 브라우저 저장소 미사용 |
-| AUTH-02 | 한 계정에 활성 세션이 둘 이상 생기면 경고합니다 | 필수 | 1주차 | 진행 | server a072573·e14027f, web 46cbad6 | 세션 ID 집합과 `otherSessionCount`, `login_history` `SUCCESS_CONCURRENT`, 학생·교사 화면 경고 띠. 세션 해제 후 재로그인은 11/5(ADM-05) |
+| AUTH-02 | 한 계정에 활성 세션이 둘 이상 생기면 경고합니다 | 필수 | 1주차 | 리뷰 | server a072573·e14027f·569898a·22b5cc7·45bf6be·0d27151, web 46cbad6 | 세션 ID 집합과 `otherSessionCount`, `login_history` `SUCCESS_CONCURRENT`, 학생·교사 화면 경고 띠. 세션 해제(`release-session`) 뒤 두 브라우저 모두 401·재로그인 테스트, 세션 ID 집합 만료를 인증된 요청마다 갱신(오래 이어 쓴 세션도 해제), 로그아웃·해제와 겹친 요청의 ERROR·500 제거 |
 | AUTH-03 | 같은 브라우저에서 다른 계정으로 로그인하면 기존 계정은 로그… | 필수 | 1주차 | 리뷰 | server 57c87c5·75e4b45 | 로그인 때 기존 세션 무효화 후 새 세션. 같은 브라우저 다른 계정 로그인 뒤 이전 세션 401 테스트 |
 | AUTH-04 | 비활동 세션은 자동으로 만료되고, 교사는 차시를 끝낼 때 분… | 필수 | 3주차 | 진행 | server 25323f6 | 비활동 만료 60분(2절 확정 전 제안값). 차시 종료 때 일괄 해제는 3주차 |
 | AUTH-05 | 수업에 참여하는 동안에는 같은 브라우저에서 탭을 여러 개 열… | 필수 | 3주차 | 대기 |  |  |
-| AUTH-06 | 교사가 발급한 임시 비밀번호로 로그인하면 비밀번호 변경을 강… | 필수 | 1주차 | 리뷰 | server 5357266, web fcfe16c | 변경 전 csrf·me·password·logout 외 `/api/**`는 403 `PASSWORD_CHANGE_REQUIRED`, 웹은 `/password` 외 경로 차단 |
-| AUTH-07 | 로그인에 5번 연속 실패하면 계정을 10분 동안 잠급니다 | 필수 | 1주차 | 리뷰 | server 96051be·190e960, web 245150a | 로그인 ID 기준 Redis 실패 수, 429 `LOGIN_TEMPORARILY_LOCKED` + `Retry-After`, 같은 클라이언트의 다른 ID는 영향 없음 테스트. 비밀번호 변경 오류도 셈, 변경 성공 시 삭제(11/2 결정). 화면은 풀리는 시각 표시 |
-| AUTH-08 | 교사가 발급한 일회용 로그인 코드로 로그인합니다 | 필수 | 1주차 | 진행 | server 09e472e·8f23d27, web c102d09 | `POST /api/auth/login-code`(6자리, SHA-256 저장, 10분, 5번 틀리면 무효, 1회 사용), 잠금 중 로그인과 잠금 해제, 코드 입력 화면 `/login/code`. 교사 발급 API·감사 로그는 11/5 |
-| ADM-01 | 플랫폼 관리자가 학교를 등록합니다 | 필수 | 1주차 | 대기 |  |  |
-| ADM-02 | 플랫폼 관리자가 교사 계정을 개별 또는 일괄로 발급합니다 | 필수 | 1주차 | 대기 |  |  |
+| AUTH-06 | 교사가 발급한 임시 비밀번호로 로그인하면 비밀번호 변경을 강… | 필수 | 1주차 | 리뷰 | server 5357266·c80dca3, web fcfe16c·09fa1fd | 변경 전 csrf·me·password·logout 외 `/api/**`는 403 `PASSWORD_CHANGE_REQUIRED`, 웹은 `/password` 외 경로 차단. 교사·관리자의 임시 비밀번호 재발급 `reset-password`(11/5), 교사·관리자 계정의 재발급 안내는 플랫폼 관리자로 |
+| AUTH-07 | 로그인에 5번 연속 실패하면 계정을 10분 동안 잠급니다 | 필수 | 1주차 | 리뷰 | server 96051be·190e960·e80d485, web 245150a·4e8ae71 | 로그인 ID 기준 Redis 실패 수, 429 `LOGIN_TEMPORARILY_LOCKED` + `Retry-After`, 같은 클라이언트의 다른 ID는 영향 없음 테스트. 비밀번호 변경 오류도 셈, 변경 성공 시 삭제(11/2 결정). 화면은 풀리는 시각 표시. 비교 전에 Lua 하나로 잠금 확인과 실패 수 예약(11/4 감사: 동시 요청 우회 제거). `unlock`은 실패 잠금만 걸린 계정도 풀고, 명단·관리자 화면에 잠금 풀기 늘 표시 |
+| AUTH-08 | 교사가 발급한 일회용 로그인 코드로 로그인합니다 | 필수 | 1주차 | 리뷰 | server 09e472e·8f23d27·c80dca3·91320ff, web c102d09·87f6aac | `POST /api/auth/login-code`(6자리, SHA-256 저장, 10분, 5번 틀리면 무효, 1회 사용), 잠금 중 로그인과 잠금 해제, 코드 입력 화면 `/login/code`. 교사·관리자 발급 `POST /api/users/{userId}/login-code`(발급하는 사람당 1분 30번, 감사 `LOGIN_CODE_ISSUED`), 코드 확인·시도 차감·삭제를 Lua 하나로(11/4 감사: 동시 요청 우회 제거), 명단·관리자 화면에서 코드 크게 보기 |
+| ADM-01 | 플랫폼 관리자가 학교를 등록합니다 | 필수 | 1주차 | 리뷰 | server c0c27cc·2a8f060·e76ed43, web fe17d47·9e7d620 | `POST·GET /api/schools`(SCHOOL_MANAGE@전체, 학교 코드 중복 409, 이름 찾기·쪽 넘김), 관리자 화면 `/admin` 학교 목록·등록, 등록한 학교에 교사 발급까지 통합 확인. 나이스 학교 검색(선택)은 하지 않음 |
+| ADM-02 | 플랫폼 관리자가 교사 계정을 개별 또는 일괄로 발급합니다 | 필수 | 1주차 | 리뷰 | server c0c947b·7f8e65d, web 27c18f2·2dadc08·180aafc | 한 번에 1~50명 발급(전부 또는 전무, 임시 비밀번호는 응답에 한 번·`no-store`, 계정마다 `ACCOUNT_CREATED` 감사), 첫 로그인 변경 강제 테스트, 학교의 교사 목록. 안내문 내려받기는 SEC-11 이스케이프가 필요해 결과 창 표시로 대신 |
 | ADM-03 | 계정 일괄 생성 | 필수 | 1주차 | 대기 |  |  |
 | ADM-04 | 학년도 전환 | 권장 | 다음 단계 | 미룸 |  |  |
-| ADM-05 | 계정 상태 관리 | 필수 | 1주차 | 대기 |  |  |
+| ADM-05 | 계정 상태 관리 | 필수 | 1주차 | 리뷰 | server c80dca3·d008249·727e976·45f5595·136b3ef, web 87f6aac·ab038a5·9da46a5·6d00c61 | 계정 조치 6개 `POST /api/users/{userId}/reset-password·login-code·release-session·lock·unlock·withdraw`(탈퇴는 플랫폼 관리자만, 대상 행 잠금, 조치마다 감사 1행), 범위 밖 계정 404·403 테스트(12가지 × 6조치), 학생 계정 검색과 교사 학생 명단 화면. 명단은 11/6 분반 명단 API로 바꿈 |
 | ADM-06 | 과목 개설 | 필수 | 1주차 | 대기 |  |  |
 | ADM-07 | 분반 개설 | 필수 | 1주차 | 대기 |  |  |
 | ADM-08 | 교사 배정 | 필수 | 1주차 | 대기 |  |  |
@@ -34,7 +34,7 @@
 | JUDGE-07 | 실행 | 필수 | 2주차 | 진행 | web c902391 | Pyodide 314.0.7 같은 출처 `/pyodide/` 제공(S3). 실행 화면은 2주차 |
 | JUDGE-08 | JavaScript·C·C++을 브라우저 | 선택 | 다음 단계 | 미룸 |  |  |
 | JUDGE-09 | 채점은 모든 언어를 서버 실행 엔진 | 필수 | 2주차 | 진행 | docs-by-llm 4236c81, judgement e77ad65 | 엔진 go-judge 결정(ADR-001). server 채점은 2주차 |
-| JUDGE-10 | 4주 동안 Python·Kotlin·Java를 지원합니다 | 필수 | 1주차 | 진행 | judgement 2aff951 | go-judge 엔진 이미지에 Python 3.14.2·Java 25.0.5·Kotlin 2.4.21(S1). 언어 목록 데이터(OPS-05)는 11/5 |
+| JUDGE-10 | 4주 동안 Python·Kotlin·Java를 지원합니다 | 필수 | 1주차 | 진행 | judgement 2aff951, db-artifacts 49908d1·e78853a, server be15760·2eaf249 | go-judge 엔진 이미지에 Python 3.14.2·Java 25.0.5·Kotlin 2.4.21(S1). 언어별 소스 파일·컴파일·실행 명령은 언어 행에(11/2 결정), `GET /api/languages`(`supportedTypes`), 코드 변경 없이 새 언어 행 추가 테스트. 채점 래퍼(`harness_template`)는 11/9 |
 | JUDGE-11 | 실행·채점 요청은 Redis 대기열로 처리하고, 학생에게 "… | 필수 | 2주차 | 대기 |  |  |
 | JUDGE-12 | 제한 시간을 넘긴 코드는 강제 종료합니다 | 필수 | 2주차 | 진행 | judgement a0e610d·90d4d2d | S1(go-judge): 요청별 CPU 시간·메모리·프로세스·출력 제한으로 무한 루프·포크 폭탄·무한 출력 종료 확인. 문제별 시간 배율은 2주차 |
 | JUDGE-13 | 오류 메시지 옆에 한국어 이름과 해결 힌트를 보여 줍니다 | 필수 | 2주차 | 대기 |  |  |
@@ -43,8 +43,8 @@
 | PRIMM-01 | 문제 버전 아래에 예측·실행·조사·수정·제작 활동을 순서대로… | 필수 | 2주차 | 대기 |  |  |
 | PRIMM-02 | 예측 | 필수 | 2주차 | 대기 |  |  |
 | PRIMM-03 | 실행 | 필수 | 2주차 | 대기 |  |  |
-| PRIMM-04 | 조사 | 필수 | 2주차 | 진행 | web 6f76ee4·247bb61 | 스파이크 S3 통과: Pyodide Worker + `sys.monitoring` 추적, CPython과 19개 예제 일치, 단계 1만·시간 5초 상한(`web/docs/spike-s3.md`). 디버거 화면은 11/12 |
-| PRIMM-05 | 조사 지점 | 필수 | 2주차 | 진행 | web 27f5fbe | S3에서 조사 지점(줄·회차) 찾기 확인. 편집·질문 화면은 2주차 |
+| PRIMM-04 | 조사 | 필수 | 2주차 | 진행 | web 6f76ee4·247bb61, docs-by-llm a274bc4 | 스파이크 S3 통과: Pyodide Worker + `sys.monitoring` 추적, CPython과 19개 예제 일치, 단계 1만·시간 5초 상한(`web/docs/spike-s3.md`). 디버거 화면은 11/12 결정 기록 ADR-003. |
+| PRIMM-05 | 조사 지점 | 필수 | 2주차 | 진행 | web 27f5fbe, docs-by-llm a274bc4 | S3에서 조사 지점(줄·회차) 찾기 확인. 편집·질문 화면은 2주차 결정 기록 ADR-003. |
 | PRIMM-06 | Kotlin·Java·C·C++의 조사 단계는 서버에서 미리… | 제외 | 다음 단계 | 미룸 |  |  |
 | PRIMM-07 | 수정·제작 | 필수 | 2주차 | 대기 |  |  |
 | PRIMM-08 | 과제 배정과 진도 | 필수 | 2주차 | 대기 |  |  |
@@ -54,8 +54,8 @@
 | LIVE-02 | 교사가 화면 모드 | 필수 | 3주차 | 대기 |  |  |
 | LIVE-03 | 교사가 PDF 수업 자료를 올리고, 잠금 모드에서는 교사가 … | 필수 | 3주차 | 대기 |  |  |
 | LIVE-04 | 교사가 특정 과제를 학생 화면에 원격으로 엽니다 | 필수 | 3주차 | 대기 |  |  |
-| LIVE-05 | 교사가 학생 코드를 열어 편집을 잠근 뒤 고치면, 변경이 학… | 필수 | 3주차 | 진행 | collab 45f2ab7·5b50126 | 스파이크 S2 통과: Hocuspocus 4.7.1, 잠금 중 조작한 클라이언트 변경 5경로 거부, 연결을 끊지 않고 `readOnly` 전환(`collab/docs/spike-s2.md`). 실제 server 연동은 3주차 |
-| LIVE-06 | 교사와 학생의 커서 위치를 양방향으로 동기화합니다 | 필수 | 3주차 | 진행 | collab 43c92d6 | S2: 커서 p95 2.3ms, 30쌍 부하 p95 31.9ms |
+| LIVE-05 | 교사가 학생 코드를 열어 편집을 잠근 뒤 고치면, 변경이 학… | 필수 | 3주차 | 진행 | collab 45f2ab7·5b50126, docs-by-llm 1a39c9d | 스파이크 S2 통과: Hocuspocus 4.7.1, 잠금 중 조작한 클라이언트 변경 5경로 거부, 연결을 끊지 않고 `readOnly` 전환(`collab/docs/spike-s2.md`). 실제 server 연동은 3주차 결정 기록 ADR-002. |
+| LIVE-06 | 교사와 학생의 커서 위치를 양방향으로 동기화합니다 | 필수 | 3주차 | 진행 | collab 43c92d6, docs-by-llm 1a39c9d | S2: 커서 p95 2.3ms, 30쌍 부하 p95 31.9ms 결정 기록 ADR-002. |
 | LIVE-07 | 실행 취소를 사용자별로 나눠, 학생이 교사의 수정을 되돌리지… | 권장 | 3주차 | 대기 |  |  |
 | LIVE-08 | 제출 코드 중 교사가 입력한 비율을 기록합니다 | 권장 | 다음 단계 | 미룸 |  |  |
 | DASH-01 | 분반 학생별로 접속 여부, 현재 PRIMM 단계, 마지막 반… | 필수 | 3주차 | 대기 |  |  |
@@ -87,32 +87,32 @@
 | OPS-02 | 품질 점검 | 권장 | 다음 단계 | 미룸 |  |  |
 | OPS-03 | 언어 런타임을 바꾸기 전에 공개된 문제의 모범 답안을 새 런… | 선택 | 다음 단계 | 미룸 |  |  |
 | OPS-04 | 시스템 상태 | 권장 | 다음 단계 | 미룸 |  |  |
-| OPS-05 | 지원 언어 목록은 관리 화면 없이 설정과 마이그레이션으로 관… | 필수 | 1주차 | 대기 |  |  |
+| OPS-05 | 지원 언어 목록은 관리 화면 없이 설정과 마이그레이션으로 관… | 필수 | 1주차 | 리뷰 | db-artifacts e78853a·ba4f267, server 75f7873·2eaf249·d60f621 | 언어 목록은 Flyway 반복 마이그레이션 `R__programming_languages.sql`(11/2 결정), 빼기는 행 삭제 대신 `is_enabled = false`. `GET /api/languages`는 캐시 없이 읽어 행 추가·비활성화가 다음 요청부터 반영(테스트) |
 | OPS-06 | 뱃지 관리 | 권장 | 다음 단계 | 미룸 |  |  |
 | SEC-01 | XSS | 필수 | 1주차 | 진행 | web d7898e6 | `dangerouslySetInnerHTML` 금지 린트. DOMPurify 렌더러·CSP는 남음 |
 | SEC-02 | CSRF | 필수 | 1주차 | 진행 | server 5357266, web 24df757 | `CookieCsrfTokenRepository` + `X-XSRF-TOKEN` 헤더, 로그인·로그아웃 때 토큰 재발급, 토큰 없는 POST 403 테스트. WebSocket `Origin` 검사는 남음 |
-| SEC-03 | SQL 인젝션 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
-| SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 진행 | server 62d25b2·8f23d27 | 로그인 동시성 통합 테스트: 같은 코드로 동시에 로그인하면 한 번만 성공, 같은 로그인 ID로 동시에 보낸 틀린 요청의 실패 수가 Redis·`login_history`와 일치. 동시 요청은 잠금 전에 5번을 넘게 비밀번호를 확인할 수 있고 테스트가 이를 허용함(401 5개 이상). 4주차 검증은 남음 |
+| SEC-03 | SQL 인젝션 | 필수 | 전 주차, 4주차 검증 | 진행 | server b0cba25·2a8f060·e0dcfa0 | 검색어 LIKE 이스케이프(`%`·`_`·`\`)와 JPQL 바인딩, 학교·학생 검색 이스케이프 테스트. Redis Lua는 `KEYS`·`ARGV`로만 값을 받음. 정적 분석·퍼징은 4주차 |
+| SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 진행 | server 62d25b2·8f23d27·e80d485·67262b6·91320ff·7e96596 | 로그인 실패 수 예약과 일회용 코드 확인·차감을 Lua 하나로(동시 틀린 로그인 20개 → 401 5개·429 15개 정확 검사), 같은 코드 동시 로그인은 한 번만 성공, 계정 조치 대상 행 잠금(동시 탈퇴 10개 → 1개만 처리), 학교 코드·교사 아이디 동시 등록은 1건만. 4주차 검증은 남음 |
 | SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 진행 | judgement 7d7809b·1bed35b, server f0b195e | S1 go-judge 통과(맥 Docker arm64): privileged 없이, 학생 코드 seccomp, 탈출 시도 5종 + 추가 3종 차단, API 토큰. Redis 세션 값 JSON 저장(Java 직렬화 없음). OCI 실기 재확인 남음(`judgement/docs/spike-s1-go-judge.md` 10~11절) |
-| SEC-06 | 타입 혼동 | 필수 | 2주차 | 진행 | server 797a3bf, web d8141be | 요청 DTO의 알 수 없는 필드 거부와 테스트, `===` 강제 린트. JSONB JSON Schema 검사는 기능별로 |
+| SEC-06 | 타입 혼동 | 필수 | 2주차 | 진행 | server 797a3bf·4cb6a02, web d8141be | 요청 DTO의 알 수 없는 필드 거부와 테스트, `===` 강제 린트, 목록 `page` 상한(0~100000)으로 큰 값의 500을 400으로. JSONB JSON Schema 검사는 기능별로 |
 | SEC-07 | 퍼징 | 필수 | 전 주차, 4주차 검증 | 진행 | server 8131f3b·8580ae1 | JSON이 아닌 `Accept` 요청도 500 대신 JSON 오류 응답. 퍼징은 4주차 |
-| SEC-08 | 접근 제어 | 필수 | 1주차 | 대기 |  |  |
+| SEC-08 | 접근 제어 | 필수 | 1주차 | 진행 | server d12fefd·45f5595·a86f8f3 | 권한 키 18개와 계정 유형별 배정 표(`Permissions`), 다른 학교 404·같은 학교 권한 없음 403, 계정 조치 범위 테스트. 분반 소속 검사와 학생 간 조회 거부는 기능마다 |
 | SEC-09 | 인증·세션 | 필수 | 1주차 | 진행 | server 69590c2·57c87c5·5a75bf7 | Argon2id 해시(OWASP 권장 최소값: 메모리 19 MiB, 반복 2회), 로그인 전후 세션 ID가 다름 테스트, 로그인 시도 제한(AUTH-07), 해시 동시 실행 제한 |
 | SEC-10 | 전송·보안 헤더 | 필수 | 1주차 | 진행 | web 5a9ecfd | 개발 서버 COOP·COEP 헤더. 서버 보안 헤더·HSTS·CSP는 남음 |
-| SEC-11 | 파일 업로드·내보내기 | 필수 | 1주차 | 대기 |  |  |
+| SEC-11 | 파일 업로드·내보내기 | 필수 | 1주차 | 진행 | server 5d52766, web 27c18f2 | 교사 실명 첫 글자 `=`·`+`·`-`·`@`·공백 거부(입력 단계). CSV·엑셀 형식 검사와 내보내기 이스케이프는 ADM-03 등 파일 기능에서 |
 | SEC-12 | AI 프롬프트 인젝션 | 필수 | 4주차(조건부) | 대기 |  |  |
-| SEC-13 | 서비스 거부 | 필수 | 2주차 | 진행 | server 5a75bf7·636699b | 비밀번호 해시 동시 실행 제한(서버당 4개, 2초 대기 뒤 429 `RATE_LIMITED`). 요청 크기·빈도 제한은 2주차 |
-| SEC-14 | 비밀 정보·로그 | 필수 | 1주차 | 진행 | server b5abe6f | 인증 흐름 로그에 비밀번호·코드·세션 ID가 없는지 테스트. 비밀 정보 스캔(gitleaks)은 4주차 |
+| SEC-13 | 서비스 거부 | 필수 | 2주차 | 진행 | server 5a75bf7·636699b·d10e8b9 | 비밀번호 해시 동시 실행 제한(서버당 4개, 2초 대기 뒤 429 `RATE_LIMITED`), Redis 고정 창 빈도 제한기(`rate:{이름}:{userId}`, 로그인 코드 발급 1분 30번). 요청 크기·실행 빈도 제한은 2주차 |
+| SEC-14 | 비밀 정보·로그 | 필수 | 1주차 | 진행 | server b5abe6f·3ff2f4f·c666ec4·727e976 | 인증 흐름 로그에 비밀번호·코드·세션 ID가 없는지 테스트. 조치와 같은 트랜잭션의 감사 기록(`AuditService`), 실명 응답마다 `IDENTITY_VIEWED` 1행(`RealNames`), 계정 발급·조치 로그에 임시 비밀번호·코드 없음 테스트. 비밀 정보 스캔(gitleaks)은 4주차 |
 | NFR-01 | 동시 사용 규모 | 필수 | 4주차 검증 | 대기 |  |  |
 | NFR-02 | 실시간 반영 | 필수 | 4주차 검증 | 대기 |  |  |
 | NFR-03 | 채점 대기 | 필수 | 4주차 검증 | 대기 |  |  |
 | NFR-04 | 수평 확장 | 필수 | 4주차 검증 | 대기 |  |  |
 | NFR-05 | 복구 | 필수 | 4주차 검증 | 대기 |  |  |
-| NFR-06 | 개인정보 최소화 | 필수 | 전 주차 | 대기 |  |  |
+| NFR-06 | 개인정보 최소화 | 필수 | 전 주차 | 진행 | server c666ec4·136b3ef | 실명·이메일은 `pii` 조회 서비스 `RealNames` 한 곳에서만 읽고, 이메일은 교사 계정 관리 권한에만. 교사 화면에서 학생 실명은 검색 거르기와 명단 표시에만 |
 | NFR-07 | 호환성 | 필수 | 전 주차 | 대기 |  |  |
 | NFR-08 | 관측성 | 필수 | 전 주차 | 대기 |  |  |
 | NFR-09 | 테스트 | 필수 | 전 주차 | 대기 |  |  |
-| NFR-10 | 문서화 | 필수 | 전 주차 | 진행 | server e6e698e, web 963ec34, docs-by-llm 4236c81 | OpenAPI 명세(공통 오류 응답, required)에서 orval로 web 클라이언트 생성, ADR-001 |
+| NFR-10 | 문서화 | 필수 | 전 주차 | 진행 | server e6e698e·3c9836f·d57e802·1428cca, web 963ec34·4936335, docs-by-llm 4236c81·1a39c9d·a274bc4 | OpenAPI 명세(공통 오류 응답, required)에서 orval로 web 클라이언트 생성, 새 API의 operationId·응답 명세 테스트, ADR-001(실행 엔진)·002(동시 편집)·003(브라우저 디버거) |
 | NFR-11 | 화면 언어 | 필수 | 전 주차 | 대기 |  |  |
 
 ## 기반 작업 기록
@@ -138,3 +138,6 @@
 | 11/4 | server | `PasswordHasher`(해시 동시 실행 제한), `ActiveSessions`, `LoginLock`, `LoginCodeService`, `LoginHistoryService`, 429 `Retry-After`, OpenAPI 공통 오류 응답·required 표시 |
 | 11/4 | web | 공통 컴포넌트 9종(Badge·Tabs·ListHeader·ListRow·Checkbox·Switch·Toast·Dialog·Skeleton), 불러오는 중·오류·빈 상태(`LoadingState`·`ListState`), orval 생성 함수와 `useApiData` 훅, 디버거 스파이크 병합 |
 | 11/4 | collab | 스파이크 S2: Hocuspocus 동시 편집 서버, 가짜 server로 내부 API 약속 검사, y-codemirror 데모 |
+| 11/5 | server | 여러 패키지가 쓰는 값(`AccountType`·`AuditAction`·`SectionRole`) shared로 이동, 목록 응답 `ListResponse`·`PageResponse`, 쿼리 매개변수 검증 400, 역할별 내 분반·분반 정보 조회(`SectionMembers`·`SectionService`) |
+| 11/5 | web | 결과 알림 `useToast`, 쪽 넘김 `Pager`, 시각·날짜 문구(`dateText`, 문구 쓰기 규칙), 확인 창을 body 끝에 그림, 계정 목록 공용 부품(`src/accounts/`) |
+| 11/5 | docs-by-llm | ADR-002(동시 편집)·ADR-003(브라우저 디버거), 설계서·계획에 동시 편집 잠금 강제·디버거 추적 후 재생·언어 명령 컬럼 반영 |
