@@ -115,7 +115,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 
 | 항목 | 내용 |
 | --- | --- |
-| 요청 | `?schoolYear=2026`(필수, 없거나 형식이 틀리면 400 `INVALID_REQUEST`). 교사는 본인 학교만 되고, 다른 학교는 404입니다. |
+| 요청 | `?schoolYear=2026`(필수, 없거나 형식이 틀리면 400 `INVALID_REQUEST`, 2000~2100 밖이면 400 `VALIDATION_FAILED`). 교사는 본인 학교만 되고, 다른 학교는 404입니다. |
 | 응답 | 200 `ListResponse<SubjectResponse>`. 과목마다 `sections`(`SectionSummaryResponse`, 이름순). 정렬은 학기(`null`은 0으로 보아 맨 앞), 이름, `id` |
 | 규칙 | 같은 학교 교사는 다른 교사의 과목·분반 이름과 담당 교사 ID까지만 봅니다. 명단·설정은 보지 않습니다. 학생은 403입니다. |
 | 쓰는 화면 | 교사 '과목·분반 개설'(기존 과목을 골라 자기 분반 추가, ADM-06), 관리자 담당 교사 교체(ADM-08). 담당 교사 이름은 identity.md의 교사 후보 목록과 `teacherUserId`로 맞춰 보여 줍니다. |
