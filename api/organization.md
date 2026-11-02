@@ -50,11 +50,19 @@
 | 분반 교사 | 현재 행의 `role`이 `TEACHER` |
 
 - 분반을 볼 수 없는 호출자(구성원도 관리자도 아님)는 그 분반의 모든 경로에서 404 `RESOURCE_NOT_FOUND`입니다. 구성원이거나 플랫폼 관리자인데 그 경로의 권한 키·범위가 모자라면 403 `FORBIDDEN`입니다(학생의 명단 조회, 조교의 설정 저장·구성원 변경, 관리자의 대시보드·AI 대화 목록).
+- '모든 분반을 보는 관리자'는 `ROSTER_MANAGE` 전체 범위로 판정합니다. 분반 하나·명단 조회에서 구성원이 아닌 관리자가 통과하는 기준입니다(구현에서 정함(11/6)).
 - **대상 계정 규칙**(구성원으로 넣거나 과목 책임 교사·담당 교사로 정할 계정, 아래에서 '대상 계정 규칙'으로 가리킴)
   - `WITHDRAWN` 계정은 없는 계정처럼 404입니다. `LOCKED` 계정은 넣을 수 있습니다(잠금은 일시적).
   - 대상 계정의 학교가 호출자가 볼 수 있는 범위(교사는 본인 학교, 플랫폼 관리자는 전체) 밖이면 404입니다(ID로 존재를 알 수 없게, SEC-08). 범위 안인데 경로·과목의 학교와 다르면 409 `SCHOOL_MISMATCH`입니다(지금은 플랫폼 관리자만 해당).
   - 계정 유형이 역할과 맞지 않으면 409 `MEMBER_ROLE_NOT_ALLOWED`입니다. 조교·담당 교사·과목 책임 교사는 `TEACHER` 계정, 수강생은 `STUDENT` 계정만 됩니다.
-  - 대상 계정의 `accountType`·`schoolId`·`status`는 identity `Accounts.summaries`로, 호출자의 계정 유형·학교는 `LoginUser.accountType`·`schoolId`로 읽습니다.
+  - 검사 순서는 없음·탈퇴·볼 수 없음(404) → 계정 유형(409 `MEMBER_ROLE_NOT_ALLOWED`) → 학교(409 `SCHOOL_MISMATCH`)입니다. 그래서 관리자 계정을 대상으로 보내면 관리자 호출자에게는 `MEMBER_ROLE_NOT_ALLOWED`, 교사 호출자에게는 404입니다(구현에서 정함(11/6)).
+  - 대상 계정은 identity `Accounts.lockForAssignment`로 행을 잠그고 읽습니다(아래 '잠금'). 호출자의 계정 유형·학교는 `LoginUser.accountType`·`schoolId`로 읽습니다.
+- **관리자 대행:** 과목·분반 개설이 대행인지는 권한 범위가 아니라 호출자 `accountType`이 `TEACHER`인지로 판정합니다(아래 과목·분반 개설의 '교사 계정이 부르면'을 따름). 대행인데 `teacherId`가 없으면 400 `VALIDATION_FAILED`(`fieldErrors[0].field = "teacherId"`)입니다.
+- **잠금**(SEC-04, 구현에서 정함(11/6))
+  - 모든 배정(과목 책임 교사·담당 교사·구성원 추가·교체)은 대상 계정 행을 `SELECT … FOR UPDATE`로 잠근 뒤 상태를 읽습니다. 같은 계정의 탈퇴(행 잠금 뒤 담당 분반 확인)와 차례로 처리해, 탈퇴 처리 중인 교사가 담당 교사·조교가 되지 않게 하기 위해서입니다.
+  - 구성원 변경(추가·탈퇴·일괄 배정·이동, `enrollStudents`)은 과목 행을 잠급니다. 한 학생이 같은 과목의 두 분반에 동시에 들어가거나 일괄 배정이 기본 키 중복을 내지 않게 하기 위해서입니다.
+  - 담당 교사 교체는 분반 행을 잠급니다.
+  - 잠금 순서는 대상 계정 → 과목 → 분반입니다(교착 방지).
 - 탈퇴·이동·교체는 커밋하는 순간부터 REST 권한이 사라집니다. 이미 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '분반에서 빠짐'대로, collab 연결은 분반 운영(교사·조교)의 것만 workspace가 아래 이벤트를 받아 닫습니다. 학생의 collab 연결은 본인 문서라 남기고, 탈퇴는 세션 해제로 닫힙니다(→ [workspace.md](workspace.md)).
 - 다른 영역은 아래 서비스로 범위를 판정하고 다시 구현하지 않습니다(이름은 제안).
 
@@ -68,7 +76,7 @@
 | `wasStudent(sectionId, userId)` | 그 분반에 학생으로 속했던 적이 있는지(`left_at` 무관) | learning(활동 응답 조회), monitoring(학생 상세) |
 | `currentStudentIds(sectionId)` | 현재 수강 학생 ID | lesson(AUTH-04 일괄 해제), monitoring, identity(`manageable`) |
 | `settings(sectionId)` | 기본값을 채운 분반 설정 | monitoring(신호 임계값) |
-| `enrollStudents(sectionId, userIds, actorId)` | 학생 수강 배정과 사용자별 결과(`ADDED`·`ALREADY_MEMBER`·`IN_OTHER_SECTION`) | identity(ADM-03 반영) |
+| `enrollStudents(sectionId, userIds, actorId)` | 학생 수강 배정과 사용자별 결과(`ADDED`·`ALREADY_MEMBER`·`IN_OTHER_SECTION`). 넣은 학생마다 `MEMBER_ADDED`(`detail {role}`, `bulkJobId` 없음) | identity(ADM-03 반영) |
 | `isTeacherOfStudent(teacherId, studentId)` | 교사가 담당 교사인 분반에 그 학생이 현재 있는지 | identity(ADM-05 범위) |
 | `SectionMembershipChanged(sectionId, userId, role, change)` | 커밋 뒤 이벤트, `change` = `ADDED`·`REMOVED` | monitoring, workspace, shared STOMP 설정(README '분반에서 빠짐') |
 
