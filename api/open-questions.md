@@ -10,7 +10,6 @@ V1은 아직 배포 전이라, 스키마 변경은 V1을 직접 고치는 것을
 
 | 항목 | 제안 | 바꿀 곳 | 문서 | 필요한 주 |
 | --- | --- | --- | --- | --- |
-| 교사 계정 발급 감사 | `audit_log.action` CHECK에 `ACCOUNT_CREATED` 추가. AUTH-08의 `LOGIN_CODE_ISSUED`를 더하는 같은 변경에 넣을 수 있음. 넣지 않으면 `app_user.created_by`·`created_at`으로만 추적 | db-artifacts | [identity.md](identity.md) | 1주 |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
 | 활동 응답을 과제별로 나눔 | `activity_response.assignment_id` 추가, 고유 키를 (과제, 활동, 학생, 시도)로 | db-artifacts | [learning.md](learning.md) | 2주 |
