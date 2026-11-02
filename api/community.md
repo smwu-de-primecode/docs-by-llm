@@ -85,7 +85,7 @@
 
 - **별명은 학생 조회자에게만 보내고, 실명·계정 ID·`submissionId`와 이어지지 않게 합니다.** 별명이 한 번 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다. 교사·조교·관리자는 별명이 필요 없고, 분반 운영은 제출 기록(`submissionId`·`userId`)으로 별명 표시 선정 코드의 작성자를 알 수 있으므로 별명을 받지 않습니다. 학생에게 가는 응답에는 여러 응답을 이을 공통 키(`submissionId`)를 싣지 않습니다.
 - 뱃지(4주 조건부)는 학생 작성자의 `REAL_NAME` 표시에만 붙입니다. 드문 뱃지도 별명을 사람과 잇는 단서가 되기 때문입니다(**요구사항 문구 확인 대기**: BOARD-09 '별명 옆'과 다름, '결정과 이유').
-- 게시판에 싣는 실명은 identity `RealNames.display(userIds)`로 읽고 감사하지 않습니다(identity.md 실명 조회 규칙의 게시판 두 행). 교사 여부는 identity `Accounts.summaries(userIds, schoolYear)`(학년도는 기준 분반)의 `accountType`, 별명은 identity `Accounts.nicknames(userIds)`(identity가 별명을 실명·계정과 한 응답에 싣지 않으려고 따로 둠), 같은 학교 판정은 조회자 `LoginUser.schoolId`와 원 분반 `sectionInfo(sectionId).schoolId` 비교입니다.
+- 게시판에 싣는 실명은 identity `RealNames.display(userIds)`로 읽고 감사하지 않습니다(identity.md 실명 조회 규칙의 게시판 두 행). 교사 여부는 identity `Accounts.summaries(userIds, schoolId, schoolYear)`(학교·학년도는 기준 분반)의 `accountType`, 별명은 identity `Accounts.nicknames(userIds)`(identity가 별명을 실명·계정과 한 응답에 싣지 않으려고 따로 둠), 같은 학교 판정은 조회자 `LoginUser.schoolId`와 원 분반 `sectionInfo(sectionId).schoolId` 비교입니다.
 - 교사·조교 계정은 익명으로 쓸 수 없습니다(답변의 `isAnonymous: true`는 400). 익명 작성자의 실명은 `POST /api/posts/reveal-author`로만 봅니다.
 
 ### 학생에게 보내지 않는 값
@@ -292,7 +292,7 @@
 | 오류 | 409 `AUTHOR_NOT_ANONYMOUS` |
 | 권한 | 분반 교사. 조교·학생은 403. 관리자는 공개 범위 `SCHOOL`·`PUBLIC`이고 신고가 있는 선정 코드만 |
 | 대상 | 익명 질문·답변, 별명으로 표시하는 선정 코드(`showAuthor = false`). 실명 게시물은 409입니다. 숨긴 게시물도 됩니다 |
-| 기록 | 실명은 identity `RealNames.find(viewerId, [작성자], ANONYMOUS_AUTHOR_REVEALED, sectionId, {targetType, targetId, note})`(`sectionId` = 기준 분반)로 읽고, 이 호출이 감사를 정확히 1행(`target_user_id` = 작성자) 씁니다. community는 감사를 따로 쓰지 않습니다 |
+| 기록 | 실명은 identity `RealNames.find(viewer, [작성자], ANONYMOUS_AUTHOR_REVEALED, sectionId, {targetType, targetId, note})`(`sectionId` = 기준 분반)로 읽고, 이 호출이 감사를 정확히 1행(`target_user_id` = 작성자) 씁니다. community는 감사를 따로 쓰지 않습니다 |
 | 규칙 | 응답에는 계정 ID·로그인 ID·실명만 담습니다('작성자 표시'의 별명 규칙을 지킴). 확인 자체가 목적인 동작이라 POST입니다(README '경로와 메서드') |
 | 수용 기준 | BOARD-02 '교사가 실명을 확인하면 기록': 이 요청마다 `audit_log` 1행 |
 
