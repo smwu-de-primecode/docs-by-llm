@@ -1,6 +1,6 @@
 # PrimeCode 시스템 설계서
 
-Oct 30, 2026 · @Shin Yuna · 11월 2일 개정(서버 실행 엔진 go-judge, ADR-001)
+Oct 30, 2026 · @Shin Yuna · 11월 2일 개정(서버 실행 엔진 go-judge ADR-001, 동시 편집 잠금 ADR-002)
 
 > 11월 1일 기준: [요구사항 명세서](requirements.md)와 다르면 명세서를 따릅니다. 데이터 모델은 명세서의 '데이터 모델 변경 사항'을 반영한 db-artifacts 저장소의 `migrations/V1__init_schema.sql`이 기준이며, 이 문서의 ERD와 테이블 명세(테이블 39개, 검사 41건 기준)에는 그 변경이 아직 반영되어 있지 않습니다. 반영 후 DDL은 테이블 46개, 검사 93건입니다.
 
@@ -27,7 +27,7 @@ PrimeCode는 중학교 정보 수업에서 PRIMM(예측·실행·조사·수정�
 
 &#91;embedded content: 시스템 구성도 · 클라이언트 3종, 서버 3종, 저장소 3종\]
 
-서버 실행 엔진은 별도 VM에서 돌리고, API 서버의 대기열 디스패처가 호출해 결과를 받습니다. 동시 편집 서버는 연결 인증과 문서 저장을 API 서버에 맡기고, 서버를 여러 대로 늘릴 때 Redis로 서로 동기화합니다.
+서버 실행 엔진은 별도 VM에서 돌리고, API 서버의 대기열 디스패처가 호출해 결과를 받습니다. 동시 편집 서버는 연결 인증과 문서 저장을 API 서버에 맡기고, 서버를 여러 대로 늘릴 때 Redis로 서로 동기화합니다. 교사가 학생 편집을 잠그면 API 서버가 Redis Pub/Sub(`collab:control`)로 알리고, 동시 편집 서버가 잠금 값을 내부 API로 다시 읽어 그 학생 연결을 읽기 전용으로 바꿉니다. 잠긴 연결이 보낸 편집은 적용·전달하지 않고, 커서는 그대로 전달합니다([ADR-002](adr/002-collaborative-editing.md)).
 
 구성도에 그리지 않은 요소는 다음과 같습니다.
 
@@ -104,7 +104,9 @@ Redis 키는 다음과 같이 설계합니다.
 | `login:fail:{loginId}` | 문자열 (TTL 10분) | 연속 로그인 실패 수. 5번이면 잠금(AUTH-07) |
 | `login:code:{userId}` | 해시 (TTL 10분) | 교사가 발급한 일회용 로그인 코드의 해시와 남은 시도 수(AUTH-08) |
 | `lesson:{sessionId}:state` | 해시 | 화면 모드, 조작 잠금, 자료·페이지, 배정 과제, `version`. Lua 스크립트로 버전과 함께 원자적으로 변경 |
-| `lesson:{sessionId}:edit-lock` | 집합 | 교사가 편집을 잠근 학생 ID. 동시 편집 서버가 확인 |
+| `lesson:{sessionId}:edit-lock` | 집합 | 교사가 편집을 잠근 학생 ID. API 서버가 바꾸고 커밋 뒤 `collab:control`로 알림. 동시 편집 서버는 이 키를 직접 읽지 않고 내부 API로 다시 읽음(ADR-002) |
+| `collab:token:{token}` | 문자열 (TTL 60초) | 동시 편집 연결용 1회용 토큰(문서·사용자·역할). 동시 편집 서버가 확인을 요청하면 API 서버가 `GETDEL`로 읽고 지움 |
+| `collab:control` | Pub/Sub 채널 | API 서버 → 동시 편집 서버 알림 `{type, userId}`(`EDIT_LOCK_CHANGED`, `ACCESS_REVOKED`) |
 | `lesson:{sessionId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각. 무활동 학생 조회 |
 | `exec:queue:run, exec:queue:grade` | 정렬 집합 | 실행·제출 ID → 접수 시각. 실행 대기열을 먼저 처리하고, 학생당 실행·제출 빈도는 `rate:run:{userId}`·`rate:submit:{userId}`로 제한([API 공통 규칙](api/README.md) '빈도 제한'). 대기 순번 = `ZRANK` |
 | `submit:rate:{userId}` | 정렬 집합 | 최근 제출 시각. 3분 창으로 잦은 제출 판정 |
