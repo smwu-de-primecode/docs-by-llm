@@ -92,7 +92,7 @@
 | SEC-01 | XSS | 필수 | 1주차 | 진행 | web d7898e6 | `dangerouslySetInnerHTML` 금지 린트. DOMPurify 렌더러·CSP는 남음 |
 | SEC-02 | CSRF | 필수 | 1주차 | 진행 | server 5357266, web 24df757 | `CookieCsrfTokenRepository` + `X-XSRF-TOKEN` 헤더, 로그인·로그아웃 때 토큰 재발급, 토큰 없는 POST 403 테스트. WebSocket `Origin` 검사는 남음 |
 | SEC-03 | SQL 인젝션 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
-| SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 대기 |  |  |
+| SEC-04 | 스레드 안전성 | 필수 | 전 주차, 4주차 검증 | 진행 | server 62d25b2·8f23d27 | 로그인 동시성 통합 테스트: 같은 코드로 동시에 로그인하면 한 번만 성공, 같은 로그인 ID로 동시에 보낸 틀린 요청의 실패 수가 Redis·`login_history`와 일치. 동시 요청은 잠금 전에 5번을 넘게 비밀번호를 확인할 수 있고 테스트가 이를 허용함(401 5개 이상). 4주차 검증은 남음 |
 | SEC-05 | 임의 코드 실행·원격 코드 실행 | 필수 | 2주차 | 진행 | judgement 7d7809b·1bed35b, server f0b195e | S1 go-judge 통과(맥 Docker arm64): privileged 없이, 학생 코드 seccomp, 탈출 시도 5종 + 추가 3종 차단, API 토큰. Redis 세션 값 JSON 저장(Java 직렬화 없음). OCI 실기 재확인 남음(`judgement/docs/spike-s1-go-judge.md` 10~11절) |
 | SEC-06 | 타입 혼동 | 필수 | 2주차 | 진행 | server 797a3bf, web d8141be | 요청 DTO의 알 수 없는 필드 거부와 테스트, `===` 강제 린트. JSONB JSON Schema 검사는 기능별로 |
 | SEC-07 | 퍼징 | 필수 | 전 주차, 4주차 검증 | 진행 | server 8131f3b·8580ae1 | JSON이 아닌 `Accept` 요청도 500 대신 JSON 오류 응답. 퍼징은 4주차 |
