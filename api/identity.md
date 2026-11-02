@@ -73,7 +73,7 @@
 - 거부는 README '오류'를 따릅니다. 교사가 볼 수 있는 계정은 같은 학교 학생·교사(탈퇴 포함)와 본인이고, 관리자는 모두 봅니다(구현에서 정함(11/5)). 그래서 탈퇴한 관리 학생에 대한 조치는 404가 아니라 409 `ACCOUNT_WITHDRAWN`입니다(세션 해제는 204).
   - ID로 대상을 고르는 경로(`/api/users/{userId}/**`, `/api/bulk-jobs/{jobId}/**`): 볼 수 없으면 404 `RESOURCE_NOT_FOUND`(학생 호출자, 다른 학교 계정, 남의 일괄 작업), 볼 수 있지만 범위 밖이면 403 `FORBIDDEN`(관리 학생이 아닌 학생, 교사 계정, 조교).
   - 학교 아래 목록·만들기(`/api/schools/{schoolId}/...`): 다른 학교면 404, 같은 학교인데 권한 키가 없으면(학생) 403.
-- '담당 교사인 분반의 학생' 판정은 계정 하나면 organization `isTeacherOfStudent(teacherId, studentId)`, 목록의 `manageable`은 `sectionIdsOf(호출자, [TEACHER])` 분반마다 `currentStudentIds(sectionId)`를 한 번씩 읽어 씁니다.
+- '담당 교사인 분반의 학생' 판정은 계정 하나면 organization `isTeacherOfStudent(teacherId, studentId)`, 목록의 `manageable`은 `Accounts.manageableIds`가 `sectionIdsOf(호출자, [TEACHER])` 분반마다 `currentStudentIds(sectionId)`를 한 번씩 읽어 판정합니다(학생 검색과 분반 명단이 같이 씀).
 
 #### 실명 조회 규칙
 
@@ -93,7 +93,7 @@
 | --- | --- | --- | --- |
 | 플랫폼 관리자 | 교사(이메일 포함)·학생 | 교사 목록, 학생 검색 | `TEACHER_LIST`, `STUDENT_SEARCH` |
 | 같은 학교 교사 | 같은 학교 교사(이메일 제외)·학생 | 교사 목록(조교 후보), 학생 검색(계정 관리·수강 배정 후보) | `TEACHER_LIST`, `STUDENT_SEARCH` |
-| 분반 운영(교사·조교) | 그 분반 구성원(명단 `includeLeft=true`면 나간 구성원 포함) | 분반 명단(→ [organization.md](organization.md)) | `ROSTER` |
+| 분반 운영(교사·조교), 플랫폼 관리자(`ROSTER_MANAGE` 전체 범위로 명단을 봄, 구현에서 정함(11/6)) | 그 분반 구성원(명단 `includeLeft=true`면 나간 구성원 포함) | 분반 명단(→ [organization.md](organization.md)) | `ROSTER` |
 | 일괄 작업 요청자 | 비밀번호를 다시 발급한 학생 | 안내문 다시 만들기 | `CREDENTIAL_SHEET` |
 | 분반 교사(신고된 글은 관리자) | 익명 글 작성자 | 익명 작성자 확인(→ [community.md](community.md), BOARD-02) | `ANONYMOUS_AUTHOR_REVEALED` 동작 |
 | 분반 구성원 | 실명 공개를 고른 학생 질문·답변 작성자. 교사·조교 답변 작성자는 분반 운영 조회자에게만 실명이고, 학생에게는 이름 없이(`name` null, web은 '선생님') | 질문·답변(→ [community.md](community.md), BOARD-02) | 감사 없음(작성자의 선택) |
@@ -187,7 +187,7 @@
 
 #### 다른 영역이 쓰는 identity 서비스
 
-이름은 제안입니다.
+`Accounts`의 이름·시그니처는 11/6 구현에서 정했고, 나머지 이름은 제안입니다.
 
 | 서비스(내부) | 하는 일 | 쓰는 영역 |
 | --- | --- | --- |
@@ -196,9 +196,11 @@
 | `RealNames.find(viewerId, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
 | `RealNames.display(userIds)` | 감사 없는 실명. 실명 표의 게시판 두 행(실명 공개 글, `showAuthor = true` 선정 코드)에만 | community |
 | `Consents.has(userId, type)` | 취소되지 않은 동의가 있는지(`pii.consent_record`) | community(`PUBLIC` 선정의 `PUBLIC_CODE_SHARING`) |
-| `Accounts.summaries(userIds, schoolYear)` | `loginId`·`accountType`·`schoolId`·`status`·`mustChangePassword`와 그 학년도 학적(별명 없음) | organization(명단, 대상 계정 규칙), community(작성자 표시의 계정 유형) |
+| `Accounts.summaries(userIds, schoolId, schoolYear)` | `loginId`·`accountType`·`schoolId`·`status`·`mustChangePassword`·`lastLoginAt`와 그 학교·학년도 학적(별명 없음). 전학한 학생은 한 학년도에 학적이 둘일 수 있어 학교로도 거름 | organization(명단), community(작성자 표시의 계정 유형) |
+| `Accounts.lockForAssignment(userId)` | 배정할 계정을 행 잠금(`SELECT … FOR UPDATE`)으로 읽은 요약(학적 없음). 같은 계정의 탈퇴와 차례로 처리 | organization(대상 계정 규칙) |
+| `Accounts.manageableIds(viewer, userIds)` | 호출자가 계정 조치(ADM-05)를 할 수 있는 계정 ID. 계정 조치의 판정과 같음 | identity(학생 검색), organization(명단의 `manageable`) |
+| `Accounts.classStudentIds(schoolId, schoolYear, grade, classNo)` | 그 학교·학년도·학년·반 학적이 있는 탈퇴하지 않은 학생 계정 ID(번호·로그인 ID 순) | organization(학년·반 일괄 배정) |
 | `Accounts.nicknames(userIds)` | 별명만 | community(학생 조회자에게 보내는 별명 표시) |
-| `AcademicRecords.studentIds(schoolId, schoolYear, grade, classNo)` | 학년·반의 학생 ID | organization(학년·반 일괄 배정) |
 
 - 인증 주체 `LoginUser`에 `accountType`·`schoolId`(플랫폼 관리자는 `null`)를 더합니다. `SessionUserFilter`가 요청마다 계정을 이미 읽으므로 추가 조회가 없고, 모든 영역이 권한 키 배정과 학교 범위 판정에 이 값을 씁니다.
 
