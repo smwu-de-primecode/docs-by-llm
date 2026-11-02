@@ -1,7 +1,7 @@
 # ADR-001 서버 실행·채점 엔진: go-judge
 
 - 상태: 결정 (2026-11-02)
-- 관련 요구사항: JUDGE-09, JUDGE-10, JUDGE-12, SEC-05
+- 관련 요구사항: JUDGE-09, JUDGE-10, JUDGE-12, SEC-05, OPS-05
 - 근거 자료: `judgement/docs/spike-s1-go-judge.md`(go-judge), `judgement/docs/spike-s1.md`(Piston)
 
 ## 배경
@@ -30,6 +30,8 @@
 
 - 이미지는 go-judge·Python 이미지 digest와 JDK·Kotlin 파일 sha256으로 고정합니다. v1.13.0~1.13.2는 Ampere A1에서 모든 실행이 실패했으므로(이슈 #202) 1.13.3 미만으로 내리지 않습니다.
 - 언어 버전은 Python 3.14.2(Pyodide와 같음), Java 25.0.5, Kotlin 2.4.21입니다.
+- **언어별 명령 위치(11/2 사용자 결정):** 컴파일·실행 명령은 `programming_language`의 컬럼 `source_file`(학생 코드를 넣을 파일 이름), `compile_command`(인자 배열, null이면 컴파일 없음), `compile_output`(컴파일 결과 파일 이름), `run_command`(인자 배열)에 둡니다(db-artifacts `49908d1`). 명령의 경로는 go-judge 엔진 이미지 안의 경로이고, server 어댑터(11/9)가 이 값으로 엔진 요청을 만듭니다.
+- **언어 데이터:** Python·Java·Kotlin 행은 Flyway 반복 마이그레이션 `R__programming_languages.sql`이 관리합니다(db-artifacts `e78853a`). 언어 추가·버전 변경·비활성화는 이 파일만 고치고, 언어 행은 지우지 않고 `is_enabled = false`로 뺍니다(OPS-05, JUDGE-10). 엔진 이미지를 바꾸면 `server_version`도 함께 바꿉니다.
 - OCI 실기에서 다시 확인하는 것이 조건입니다(스파이크 문서 10~11절, `vm/README.md`). 통과하지 못하면 아래 '되돌리기'를 따릅니다.
 
 ## 근거
@@ -88,12 +90,12 @@ Piston 구성(judgement 저장소의 `piston/`, `docs/spike-s1.md`)은 S1을 통
 ## 영향
 
 - requirements.md: JUDGE-09와 '확정한 기술 선택'의 서버 실행·채점 행
-- db-artifacts: `programming_language.server_engine` 값 `GO_JUDGE`(대안 `PISTON`), Judge0 제거
+- db-artifacts: `programming_language.server_engine` 값 `GO_JUDGE`(대안 `PISTON`), Judge0 제거, 언어별 명령 컬럼과 언어 목록 반복 마이그레이션
 - server: `ServerEngine` 열거형
 - judgement: 기본 엔진을 go-judge로, `vm/README.md` 설치 순서
 - plan.md: 11/9 실행 엔진 어댑터를 go-judge 기준으로
 
 ## 남은 결정
 
-- 언어별 컴파일·실행 명령줄을 어디에 둘지(`programming_language`의 새 컬럼 또는 server 설정). 11/5 OPS-05·JUDGE-10 작업에서 정합니다.
+- (11/2 결정함) 언어별 컴파일·실행 명령줄 위치는 `programming_language`의 새 컬럼과 언어 목록 반복 마이그레이션으로 정했습니다('결정' 참고).
 - 실제 시간 상한(지금 CPU 시간의 2배)과 `time_factor` 시작값은 2주차에 OCI에서 실제 문제로 다시 정합니다.
