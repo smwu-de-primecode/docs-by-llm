@@ -22,7 +22,7 @@
 | --- | --- |
 | 본인 문제 | 교사: `owner_scope = TEACHER`이고 `owner_user_id`가 호출자인 문제. 플랫폼 관리자: 모든 문제(README의 `PROBLEM_AUTHOR` 배정) |
 | 볼 수 있는 문제 | 본인 문제 + 템플릿(PLATFORM) + 호출자 학교의 학교(SCHOOL) 문제. 본인 문제가 아니면 공개 버전만 보입니다. `archived_at`이 있는 문제는 뺍니다 |
-| 분반 과제 문제 | 호출자가 분반 운영인 분반의 과제·진로 대상으로 배정된 공개 버전(learning `isAssignedToOperatedSection(userId, problemVersionId)`로 확인). 출제 화면 읽기에만 쓰고 복제·목록·배정에는 쓰지 않습니다 |
+| 분반 과제 문제 | 호출자가 분반 운영인 분반의 과제·진로 대상으로 배정된 공개 버전(learning `isAssignedToOperatedSection(userId, problemVersionId)`로 확인). 출제 화면 읽기에만 쓰고 복제·목록·배정에는 쓰지 않습니다. learning(2주)과 함께 넣습니다. 지금은 '볼 수 있는 문제'만 판정해 이 경우 404입니다(11/6) |
 
 ## 엔드포인트 요약
 
@@ -62,6 +62,8 @@
 - 초안은 과제·제출·학생 화면에 쓰이지 않으므로 초안의 테스트케이스·활동은 지우고 다시 넣어도 됩니다. 공개 버전의 행은 지우지 않으므로 이전 제출의 케이스별 결과(`submission_result.test_case_id`)가 그대로 남습니다(JUDGE-04).
 
 **채점 입력과 검증 무효화**(JUDGE-03)
+
+- 해시 계산과 `verified_at` 무효화는 모범 답안 저장·검증(2주)과 함께 넣습니다. 1주 구현(11/6)에는 없고, 아래 행 잠금만 있습니다.
 
 - 채점 입력 = 입력 방식, 함수 시그니처, 제한 시간·메모리, 테스트케이스(순서·입력·기대 출력), 모범 답안(언어·코드).
 - 서버는 채점 입력을 정해진 순서의 JSON으로 만들어 SHA-256 **채점 입력 해시**를 계산하는 함수 하나를 둡니다. 저장·검증 시작·검증 반영이 모두 이 함수를 씁니다.
@@ -118,7 +120,7 @@
 | --- | --- |
 | `ownerScope` | 필수. `TEACHER`(내 문제), `SCHOOL`(내 학교의 학교 문제), `PLATFORM`(템플릿) |
 | `q` | 선택. 제목 부분 일치, 1~50자. `%`·`_`는 이스케이프해 바인딩(SEC-03) |
-| `tag` | 선택. 태그 하나와 정확히 일치(`tags @> ARRAY[?]`, GIN 인덱스) |
+| `tag` | 선택. 태그 하나와 정확히 일치(`tags @> ARRAY[CAST(:tag AS text)]`, GIN 인덱스). JPQL 배열 함수는 `text[] @> varchar[]`로 비교해 실패하므로 목록 쿼리는 네이티브 SQL입니다(구현에서 정함(11/6)) |
 | `page`, `size` | README 목록 규칙 |
 
 - 응답: 200 `PageResponse<ProblemListItemResponse>`. 최근 만든 순(`id DESC`) 고정입니다.
@@ -140,7 +142,7 @@
 ### GET `/api/problems/{problemId}/editor?versionId=`
 
 - `versionId`(선택): 없으면 초안, 초안이 없으면 최신 공개 버전입니다. 이 문제의 버전이 아니거나 볼 수 없는 버전(남의 초안)이면 404입니다.
-- 분반 과제 문제로만 볼 수 있으면 `versionId`가 그 배정 버전이어야 하고(없거나 다르면 404), `versions`에는 배정 버전만 담고 `isOwner = false`입니다. 남의 교사 문제를 맡은 조교·교체된 담당 교사가 학생 상세(DASH-02)에서 활동 질문·정답과 케이스 입력을 볼 때 씁니다.
+- 분반 과제 문제로만 볼 수 있으면 `versionId`가 그 배정 버전이어야 하고(없거나 다르면 404), `versions`에는 배정 버전만 담고 `isOwner = false`입니다. 남의 교사 문제를 맡은 조교·교체된 담당 교사가 학생 상세(DASH-02)에서 활동 질문·정답과 케이스 입력을 볼 때 씁니다. 이 범위는 learning(2주)과 함께 넣고, 지금은 이 경우 404입니다.
 - 응답: 200 `ProblemEditorResponse`. 언어 목록은 앱이 한 번 받아 두므로 넣지 않습니다.
 - 숨김 테스트케이스와 모범 답안이 들어 있어 `PROBLEM_AUTHOR`만 받습니다. 템플릿·학교 문제도 교사에게는 숨김 케이스·모범 답안을 보여 줍니다(복제하면 어차피 보임).
 
@@ -154,7 +156,8 @@
 ### POST `/api/problems/{problemId}/clone`
 
 - 본문 없음 → 201 `ProblemEditorResponse`(새 문제).
-- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다.
+- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 1주 구현(11/6)은 기본 정보와 테스트케이스만 복사하고, 활동·모범 답안 복사는 그 저장 API(2주)와 함께 넣습니다.
+- 본인 문제에 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다. 남의 문제는 공개 버전만 보이므로(위 '볼 수 있는 문제') 공개 버전이 없으면 404입니다(구현에서 정함(11/6)).
 - 새 문제의 소유 범위는 만들기와 같은 규칙이고, `origin_problem_id` = 원본, 제목·태그를 복사합니다.
 - 원본 행에는 쓰지 않습니다. 복제본을 고쳐도 원본은 바뀌지 않습니다(JUDGE-05). 본인 문제도 복제할 수 있습니다(비슷한 문제 만들기).
 
@@ -162,8 +165,8 @@
 
 - 본문 없음 → 201 `ProblemResponse`(학교 문제).
 - `TEACHER` 문제만 됩니다(템플릿·학교 문제는 403). 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다.
-- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 호출자 학교, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금).
-- 다시 공개하면 새 학교 문제를 만들지 않고, 이 문제로 만든 학교 문제에 새 버전으로 덧붙입니다. 원본 문제 행을 잠그고 처리해 두 번 눌러도 학교 문제는 하나입니다.
+- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 원본 TEACHER 문제의 `owner_school_id`, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금). 교사가 부르면 원본의 학교는 호출자 학교와 같습니다. 학교가 없는 플랫폼 관리자도 `PROBLEM_AUTHOR` 전체 범위라 부를 수 있어 원본의 학교로 정했습니다(구현에서 정함(11/6)). 복사 범위는 복제와 같습니다(1주는 기본 정보·테스트케이스).
+- 다시 공개하면 새 학교 문제를 만들지 않고, 이 문제로 만든 학교 문제에 새 버전으로 덧붙입니다. 원본 문제 행을 잠그고 처리해 두 번 눌러도 학교 문제는 하나입니다. 이때 학교 문제의 제목·태그도 원본에 맞춥니다(학교 문제는 직접 고치는 사람이 없음). 같은 공개 버전을 두 번 공개하면 같은 내용의 버전이 하나 더 붙습니다(구현에서 정함(11/6)).
 - 학교 문제는 소유 교사가 없어 아무도 직접 고치지 않고, 같은 학교 교사는 복제해서 고칩니다(JUDGE-05).
 
 ### PUT `/api/problem-versions/{versionId}`
@@ -173,7 +176,7 @@
 
 | 필드 | 규칙 |
 | --- | --- |
-| `allowedLanguages[i]` | 활성 언어, 중복 없음. 모범 답안이 있는 언어는 뺄 수 없음(답안을 먼저 지움). FUNCTION이면 `harness_template`이 있는 언어만 |
+| `allowedLanguages[i]` | 활성 언어, 중복 없음. 모범 답안이 있는 언어는 뺄 수 없음(답안을 먼저 지움, 모범 답안 저장 API와 함께 2주). FUNCTION이면 `harness_template`이 있는 언어만 |
 | `starterCode.<언어>` | 키는 허용 언어 중에서, 코드당 50,000자(제출과 같음). 빠진 언어는 공개 조건에서 막음 |
 | `functionSignature` | FUNCTION이면 필수, STDIO면 null |
 | `functionSignature.params[i].type`, `functionSignature.returns` | 추상 타입 표에 있고 허용 언어 모두의 `type_map`에 있음 |
@@ -254,8 +257,8 @@
 | 모범 답안 1개 이상 | `REFERENCE_SOLUTION_MISSING` | JUDGE-03(2주부터) |
 | 모든 모범 답안 `verified_at` 있음 | `REFERENCE_SOLUTION_NOT_VERIFIED` | JUDGE-03(2주부터) |
 
-- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개하고, 2주에 검증(JUDGE-03)과 함께 켭니다(아직 배포 전이라 검증 강화가 문제 되지 않음).
-- `UPDATE … SET published_at = now() WHERE id = ? AND published_at IS NULL`로 바꿉니다. 0행이면(두 번 누름) 409 `VERSION_ALREADY_PUBLISHED`입니다.
+- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개하고, 2주에 검증(JUDGE-03)과 함께 켭니다(아직 배포 전이라 검증 강화가 문제 되지 않음). `ACTIVITY_INVALID`도 활동 저장(2주)과 함께 판정하므로 1주 구현(11/6)이 판정하는 조건은 앞의 다섯 개입니다.
+- 버전 행을 `SELECT … FOR UPDATE`로 잠근 뒤 초안인지 확인하고 `published_at`을 넣습니다. 이미 공개했으면(두 번 누름) 409 `VERSION_ALREADY_PUBLISHED`입니다. 설계의 조건부 `UPDATE … WHERE published_at IS NULL` 대신 저장 PUT과 같은 행 잠금을 썼고, 결과는 같습니다(구현에서 정함(11/6)).
 - 활동이 0개여도 공개합니다(제안값).
 - 조사 단계 추적 기록(`execution_trace`) 생성은 PRIMM-06(다음 단계)이라 공개 때 하지 않습니다.
 
@@ -315,12 +318,12 @@
 | `testCases` | `List<TestCaseResponse>` | `seq` 순, HIDDEN 포함 |
 | `activities` | `List<ProblemActivityResponse>` | `seq` 순, 정답 포함 |
 | `referenceSolutions` | `List<ReferenceSolutionResponse>` | |
-| `verification` | `ProblemVerificationResponse?` | 본인 문제의 초안일 때만, 그 밖은 null |
+| `verification` | `ProblemVerificationResponse?` | 본인 문제의 초안일 때만, 그 밖은 null. 2주에 추가 |
 | `publishBlockers` | `List<PublishBlocker>` | 본인 문제의 초안에 남은 공개 조건. 그 밖은 `[]` |
 | `isOwner` | `Boolean` | 본인 문제. 편집 가능 = `isOwner && version.publishedAt == null` |
 | `schoolProblemId` | `Long?` | 이 문제를 학교에 공개해 만든 학교 문제 |
 
-1주에는 `activities`·`referenceSolutions`가 빈 목록, `verification`이 null입니다.
+1주에는 `activities`·`referenceSolutions`가 빈 목록이고 `verification` 필드는 없습니다. 필드의 타입 `ProblemVerificationResponse`와 `shared`로 옮길 `TestResultStatus`가 2주 범위라서이고, 2주에 nullable 필드로 더합니다(호환되는 변경, 구현에서 정함(11/6)).
 
 **`ProblemVersionSummaryResponse`**: `id: Long`, `versionNo: Int`, `createdAt: Instant`, `publishedAt: Instant?`
 
