@@ -107,28 +107,30 @@
 
 #### 동시 세션 경고 (AUTH-02)
 
-- 키 `session:user:{userId}` = 그 계정의 세션 ID 집합(Redis 집합). **세션이 살아 있는지는 세션 저장소(Spring Session, Redis)에 그 ID가 있는지로 판단하고**, 없는 ID는 읽을 때 집합에서 뺍니다. 키 TTL 24시간은 정리용이고 로그인할 때마다 새로 정합니다(제안값).
+- 키 `session:user:{userId}` = 그 계정의 세션 ID 집합(Redis 집합). **세션이 살아 있는지는 세션 저장소(Spring Session, Redis)에 그 ID가 있는지로 판단하고**, 없는 ID는 읽을 때 집합에서 뺍니다. 키 TTL 24시간은 정리용이고 로그인과 인증된 요청마다(`SessionUserFilter`) 새로 정합니다(제안값, server 0d27151). 오래 이어 쓰는 세션이 있는 동안 키가 만료로 사라져 해제에서 빠지지 않게 하기 위해서입니다.
 - 로그인(비밀번호나 일회용 코드 확인이 끝난 뒤): 지금처럼 기존 세션을 무효화하고 새 세션을 만든 뒤 새 세션 ID를 집합에 더합니다(`SADD`). 집합에 살아 있는 다른 세션이 있어도 **거부하지 않고** 200이며, 응답 `UserResponse.otherSessionCount`가 그 수이고 `login_history.result`는 `SUCCESS_CONCURRENT`입니다.
 - `GET /api/auth/me`도 `otherSessionCount`를 채웁니다. 먼저 로그인해 있던 브라우저도 화면을 다시 불러올 때 경고를 봅니다(실시간 알림은 없음). web은 0보다 크면 '다른 곳에도 로그인되어 있어요. 내가 아니라면 선생님께 알려 주세요.'를 보입니다.
 - 거부가 없으므로 동시 로그인 경합 처리도 없습니다. 같은 브라우저에서 다른 계정으로 로그인하면(AUTH-03) 이전 계정의 세션 ID는 집합에 남지만, 저장소에 없어 다음에 읽을 때 빠집니다.
 - 로그아웃: 내 세션 ID를 집합에서 뺀 뒤(`SREM`) 세션을 무효화합니다.
-- 해제: 집합의 세션을 모두 세션 저장소에서 지우고 키를 지웁니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
+- 해제: 집합에서 읽은 세션 ID를 모두 세션 저장소에서 지우고, 읽은 ID만 집합에서 뺍니다(`SREM`). 키를 통째로 지우지 않는 것은 그사이 로그인한 새 세션 ID를 남기기 위해서입니다(server bf86269). 빈 집합은 Redis가 지웁니다. 세션 해제·잠금·탈퇴·임시 비밀번호 발급과 차시 종료 일괄 해제(→ [lesson.md](lesson.md))가 같은 해제 동작(세션 삭제와 `SessionsReleased` 이벤트)을 씁니다. 감사는 조치마다 자기 `action` 1행이고, `SESSION_RELEASED`는 세션 해제 조치와 일괄 해제에서만 남깁니다(잠금·탈퇴·임시 비밀번호는 그 행을 더 남기지 않음). 해제된 세션의 REST 요청은 401 `UNAUTHENTICATED`, 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '세션이 사라짐'대로 닫히고, collab 연결은 `SessionsReleased` 이벤트를 받은 workspace가 닫습니다(→ [workspace.md](workspace.md)).
 - 적용 대상은 모든 계정입니다.
 - **DB 변경 반영됨:** V1 `login_history.result`의 `REJECTED_CONCURRENT`(거부)를 `SUCCESS_CONCURRENT`(다른 세션이 있는 채로 로그인)로 바꾸고 테이블 주석도 고쳤습니다(db-artifacts ad8243f). server `LoginHistory`의 열거형도 함께 바꿨습니다.
 
 #### 로그인 실패 잠금 (AUTH-07)
 
-- 키 `login:fail:{loginId}` = 연속 실패 수. 실패마다 `INCR`하고 TTL을 잠금 시간으로 다시 겁니다(마지막 실패부터). 값이 최대 실패 수 이상이면 잠김입니다.
+- 키 `login:fail:{loginId}` = 연속 실패 수. 값이 최대 실패 수 이상이고 TTL이 남아 있으면 잠김입니다.
+- 실패 수는 비밀번호를 비교하기 전에 미리 1 셉니다. 잠금 확인과 `INCR`·TTL 다시 걸기(잠금 시간, 마지막 시도부터)를 Lua 스크립트 하나로 해서, 동시에 온 요청도 최대 실패 수까지만 비교로 넘어갑니다(server e80d485, SEC-04).
+- 미리 센 1은 결과에 따라 정리합니다. 로그인 비밀번호가 맞으면 키를 지우고, 해시 자리를 못 얻거나(429 `RATE_LIMITED`) 관리자·교사가 잠근 계정(403 `ACCOUNT_LOCKED`)이면 1을 되돌립니다(0이 되면 키 삭제). 비밀번호 변경은 현재 비밀번호가 맞으면 되돌리고, 변경에 성공하면 키를 지웁니다.
 - IP가 아니라 로그인 ID 기준이라 같은 교실(같은 공인 IP)의 다른 학생은 영향이 없습니다. 없는 로그인 ID도 똑같이 세고 잠가, 잠금 응답으로 계정이 있는지 드러나지 않습니다.
 - 수치는 5번·10분(AUTH-07)이고 설정값 `primecode.auth.login-lock.max-failures`·`primecode.auth.login-lock.duration`으로 둡니다. API 계약에는 넣지 않고, web은 `Retry-After`로 남은 시간을 보여 줍니다.
-- **해시 동시 실행 제한:** 비밀번호 해시 계산(비교·생성)은 서버마다 동시에 N개까지만 합니다(`Semaphore`, 제안: CPU 코어 수). 자리를 짧게(제안 2초) 기다려도 못 얻으면 실패 수를 세지 않고 429 `RATE_LIMITED`, `Retry-After: 1`입니다. 로그인 ID를 바꿔 가며 보내는 요청은 계정 잠금에 걸리지 않는데, Argon2id가 해시마다 19MiB를 쓰므로(`SecurityConfig`) 이 제한이 없으면 메모리·CPU가 바닥날 수 있습니다(SEC-09·13).
+- **해시 동시 실행 제한:** 비밀번호 해시 계산(비교·생성)은 서버마다 동시에 N개까지만 합니다(`Semaphore`, 제안: CPU 코어 수). 자리를 짧게(제안 2초) 기다려도 못 얻으면 미리 센 실패 1을 되돌리고 429 `RATE_LIMITED`, `Retry-After: 1`입니다. 로그인 ID를 바꿔 가며 보내는 요청은 계정 잠금에 걸리지 않는데, Argon2id가 해시마다 19MiB를 쓰므로(`SecurityConfig`) 이 제한이 없으면 메모리·CPU가 바닥날 수 있습니다(SEC-09·13).
 - 로그인 순서(1 다음의 비밀번호 확인은 위 자리를 얻은 뒤 함)
 
 | 순서 | 조건 | 응답 | `login_history.result`(계정이 있을 때) |
 | --- | --- | --- | --- |
-| 1 | 잠겨 있음. 비밀번호를 확인하지 않음 | 429 `LOGIN_TEMPORARILY_LOCKED`, `Retry-After` = 키 TTL(초) | `LOCKED` |
-| 2 | 없는 ID, 틀린 비밀번호, 탈퇴 계정. 실패 수 +1 | 401 `BAD_CREDENTIALS`(지금과 같음) | `BAD_CREDENTIALS` |
-| 3 | 관리자·교사가 잠근 계정(`status = LOCKED`) | 403 `ACCOUNT_LOCKED`(지금과 같음) | `LOCKED` |
+| 1 | 잠겨 있음(Lua 스크립트의 잠금 확인). 비밀번호를 확인하지 않음 | 429 `LOGIN_TEMPORARILY_LOCKED`, `Retry-After` = 키 TTL(초) | `LOCKED` |
+| 2 | 없는 ID, 틀린 비밀번호, 탈퇴 계정. 미리 센 실패 수 +1을 남김 | 401 `BAD_CREDENTIALS`(지금과 같음) | `BAD_CREDENTIALS` |
+| 3 | 관리자·교사가 잠근 계정(`status = LOCKED`). 미리 센 1을 되돌림 | 403 `ACCOUNT_LOCKED`(지금과 같음) | `LOCKED` |
 | 4 | 비밀번호가 맞음. 실패 수 삭제 → 세션 등록(동시 세션 경고) | 200(`otherSessionCount`) | `SUCCESS` 또는 `SUCCESS_CONCURRENT` |
 
 - 비밀번호 변경의 현재 비밀번호 오류(400 `WRONG_CURRENT_PASSWORD`)도 같은 키에 더하고, 잠기면 비밀번호 변경도 429 `LOGIN_TEMPORARILY_LOCKED`입니다. 비밀번호 변경에 성공하면 실패 수를 지웁니다(11/2 결정). 세션을 가진 사람이 현재 비밀번호를 무한히 맞춰 보지 못하게 하기 위해서입니다.
@@ -147,6 +149,7 @@
 | 로그인 | `POST /api/auth/login-code`, `LoginCodeRequest`(`loginId`, `code`) → 200 `UserResponse`. CSRF 토큰이 필요하고, 세션 처리는 비밀번호 로그인과 같습니다(기존 세션 무효화, 새 세션, CSRF 토큰 새로 발급, 동시 세션 경고) |
 | 성공하면 | 코드 키와 실패 잠금 키 `login:fail:{loginId}`를 지웁니다. `must_change_password`는 바꾸지 않습니다(임시 비밀번호 상태였으면 그대로 변경 강제, AUTH-06) |
 | 틀리면 | 남은 시도 수를 하나 줄이고, 5번 틀리면(제안값) 코드를 지웁니다. 교사가 다시 발급합니다. 비밀번호 실패 수에는 더하지 않습니다 |
+| 동시 요청 | 코드 확인·시도 차감·삭제를 Lua 스크립트 하나로 합니다. 같은 코드를 동시에 보내도 키를 지운 요청 하나만 성공하고, 동시에 온 틀린 코드도 코드당 시도 수까지만 비교합니다(server 91320ff, SEC-04) |
 | 거부 응답 | 없는 로그인 ID, 탈퇴 계정, 코드 없음·만료·틀림은 모두 401 `LOGIN_CODE_INVALID`(계정·코드가 있는지 드러내지 않음). 없는 로그인 ID도 코드 확인을 한 번 해 응답 시간을 맞춥니다. 관리자·교사가 잠근 계정(`status = LOCKED`)은 403 `ACCOUNT_LOCKED` |
 | 기록 | 발급은 `audit_log` `LOGIN_CODE_ISSUED`(아래 '감사 로그'). 로그인은 비밀번호 로그인과 같은 `login_history` 결과값(틀리면 `BAD_CREDENTIALS`) |
 | 빈도 제한 | `login-code` · 30회 · 1분 · 429 `RATE_LIMITED`(교사당 발급, 제안값). 로그인 쪽은 코드마다 시도 수로 막습니다 |
