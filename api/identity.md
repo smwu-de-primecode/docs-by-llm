@@ -70,7 +70,7 @@
 | 플랫폼 관리자, 본인 | 모든 조치 | — | 403(관리자 계정은 볼 수 없어 404) | 403 |
 
 - 조교는 계정 조치를 할 수 없습니다(명세 '역할과 권한').
-- 거부는 README '오류'를 따릅니다. 교사가 볼 수 있는 계정은 아래 목록에 나오는 같은 학교 학생·교사와 본인이고, 관리자는 모두 봅니다.
+- 거부는 README '오류'를 따릅니다. 교사가 볼 수 있는 계정은 같은 학교 학생·교사(탈퇴 포함)와 본인이고, 관리자는 모두 봅니다(구현에서 정함(11/5)). 그래서 탈퇴한 관리 학생에 대한 조치는 404가 아니라 409 `ACCOUNT_WITHDRAWN`입니다(세션 해제는 204).
   - ID로 대상을 고르는 경로(`/api/users/{userId}/**`, `/api/bulk-jobs/{jobId}/**`): 볼 수 없으면 404 `RESOURCE_NOT_FOUND`(학생 호출자, 다른 학교 계정, 남의 일괄 작업), 볼 수 있지만 범위 밖이면 403 `FORBIDDEN`(관리 학생이 아닌 학생, 교사 계정, 조교).
   - 학교 아래 목록·만들기(`/api/schools/{schoolId}/...`): 다른 학교면 404, 같은 학교인데 권한 키가 없으면(학생) 403.
 - '담당 교사인 분반의 학생' 판정은 계정 하나면 organization `isTeacherOfStudent(teacherId, studentId)`, 목록의 `manageable`은 `sectionIdsOf(호출자, [TEACHER])` 분반마다 `currentStudentIds(sectionId)`를 한 번씩 읽어 씁니다.
@@ -152,7 +152,7 @@
 | 동시 요청 | 코드 확인·시도 차감·삭제를 Lua 스크립트 하나로 합니다. 같은 코드를 동시에 보내도 키를 지운 요청 하나만 성공하고, 동시에 온 틀린 코드도 코드당 시도 수까지만 비교합니다(server 91320ff, SEC-04) |
 | 거부 응답 | 없는 로그인 ID, 탈퇴 계정, 코드 없음·만료·틀림은 모두 401 `LOGIN_CODE_INVALID`(계정·코드가 있는지 드러내지 않음). 없는 로그인 ID도 코드 확인을 한 번 해 응답 시간을 맞춥니다. 관리자·교사가 잠근 계정(`status = LOCKED`)은 403 `ACCOUNT_LOCKED` |
 | 기록 | 발급은 `audit_log` `LOGIN_CODE_ISSUED`(아래 '감사 로그'). 로그인은 비밀번호 로그인과 같은 `login_history` 결과값(틀리면 `BAD_CREDENTIALS`) |
-| 빈도 제한 | `login-code` · 30회 · 1분 · 429 `RATE_LIMITED`(교사당 발급, 제안값). 로그인 쪽은 코드마다 시도 수로 막습니다 |
+| 빈도 제한 | `login-code` · 30회 · 1분 · 429 `RATE_LIMITED`(제안값). 발급하는 사람당(관리자 포함)이고, 권한·상태 검사에서 거부된 요청(404·403·409)은 세지 않습니다(구현에서 정함(11/5)). 로그인 쪽은 코드마다 시도 수로 막습니다 |
 
 - 비밀번호를 잊은 학생은 코드로 그 수업에 들어가고, 수업 뒤 교사가 임시 비밀번호(AUTH-06)를 발급합니다.
 - 임시 비밀번호 상태(`must_change_password = true`)에서 코드로 들어온 학생도 비밀번호 변경에 현재(임시) 비밀번호가 필요합니다. 안내문을 잃어버렸으면 교사가 임시 비밀번호를 다시 발급합니다(11/2 결정, 코드 로그인만으로 비밀번호를 바꾸게 하지 않음). web의 임시 비밀번호 칸 안내도 이렇게 알립니다.
@@ -177,7 +177,7 @@
 | 임시 비밀번호 발급 | `PASSWORD_RESET` | 대상 | `{}`, 안내문 다시 만들기는 `{"bulkJobId":3}` |
 | 일회용 로그인 코드 발급 | `LOGIN_CODE_ISSUED` | 대상 | `{}` |
 | 세션 해제 | `SESSION_RELEASED` | 대상 | `{}`, 차시 종료 일괄 해제는 `{"lessonId":12}`(→ lesson.md) |
-| 잠금 / 잠금 해제 | `ACCOUNT_LOCKED` / `ACCOUNT_UNLOCKED` | 대상 | 해제는 `{"loginLockCleared":true}` |
+| 잠금 / 잠금 해제 | `ACCOUNT_LOCKED` / `ACCOUNT_UNLOCKED` | 대상 | 해제는 `{"loginLockCleared":true}`. 실패 잠금(실패 수가 최대 실패 수 이상이고 잠금 시간이 남음)이 걸려 있었는지(구현에서 정함(11/5)) |
 | 탈퇴 | `ACCOUNT_WITHDRAWN` | 대상 | `{}` |
 | 일괄 반영 | `BULK_ACCOUNTS_CREATED` | `null` | `{"bulkJobId":3,"createdCount":28}` |
 | 실명 응답 | `IDENTITY_VIEWED` | 한 명이면 대상 | `{"purpose":"STUDENT_SEARCH","userIds":[101,102]}` |
@@ -272,12 +272,14 @@
 | --- | --- | --- | --- |
 | POST `/api/users/{userId}/reset-password` | 새 임시 비밀번호, `must_change_password = true`, 활성 세션 해제, 실패 잠금 삭제 | 200 `TemporaryPasswordResponse` | 409 `ACCOUNT_WITHDRAWN` |
 | POST `/api/users/{userId}/login-code` | 일회용 로그인 코드(→ 위 'AUTH-08') | 201 `LoginCodeResponse` | 409 `ACCOUNT_WITHDRAWN` |
-| POST `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제. 세션이 없어도 성공(재시도 안전) | 204 | — |
+| POST `/api/users/{userId}/release-session` | 그 계정의 세션 모두 해제. 세션이 없어도, 탈퇴 계정이어도 성공(재시도 안전) | 204 | — |
 | POST `/api/users/{userId}/lock` | `status = LOCKED`, 활성 세션 해제. 이미 잠겼어도 204 | 204 | 409 `ACCOUNT_WITHDRAWN` |
 | POST `/api/users/{userId}/unlock` | `LOCKED` → `ACTIVE`, 실패 잠금 삭제. 실패 잠금만 걸린 `ACTIVE` 계정도 이것으로 풂 | 204 | 409 `ACCOUNT_WITHDRAWN` |
 | POST `/api/users/{userId}/withdraw` | `status = WITHDRAWN`, 활성 세션 해제. 되돌리는 API는 없음 | 204 | 409 `ACCOUNT_WITHDRAWN`, 409 `TEACHER_STILL_ASSIGNED` |
 
 - 모든 조치는 '감사 로그' 표대로 1행을 남깁니다. 조치 응답에 실명이 담긴 계정 정보를 돌려주지 않는 것은 조치마다 `IDENTITY_VIEWED`가 생기지 않게 하기 위해서이고, web은 목록에서 상태만 바꿔 보여 줍니다.
+- 상태를 바꾸는 조치(임시 비밀번호·잠금·해제·탈퇴)는 대상 `app_user` 행을 `SELECT … FOR UPDATE`로 잠그고 처리합니다. 같은 계정의 동시 조치를 차례로 처리하기 위해서입니다(SEC-04, 구현에서 정함(11/5)). 임시 비밀번호는 해시를 트랜잭션 밖에서 만들고, 행을 잠근 뒤 권한·탈퇴 여부를 다시 봅니다.
+- 세션은 조치 트랜잭션 안에서 바로 지우고(Redis라 롤백되지 않음), `SessionsReleased` 이벤트만 커밋 뒤에 보냅니다(구현에서 정함(11/5)).
 - 탈퇴해도 학적·분반 구성원·제출·게시물은 그대로 둡니다(기록 보존, 명단에는 `accountStatus`로 표시). 실제 삭제와 실명 파기는 범위 밖입니다(확장 지점).
 - 교사 탈퇴: 마감되지 않은 분반의 현재 담당 교사면(organization `sectionIdsOf(userId, [TEACHER])` 중 `sectionInfo(sectionId).archivedAt`이 `null`인 분반이 있음) 409 `TEACHER_STILL_ASSIGNED`이고, 먼저 담당 교사를 교체합니다(→ organization.md ADM-08). 조교 행은 남아도 로그인할 수 없으므로 막지 않습니다.
 
@@ -399,7 +401,7 @@
 | --- | --- |
 | `schoolId` 제거 | 학교는 경로로 받음(README '경로와 메서드') |
 | `loginId` 검증을 `^[a-z][a-z0-9._-]{3,29}$`로 | 학생 ID(숫자 9자리)와 겹치지 않게 |
-| `realName` 첫 글자 `=`·`+`·`-`·`@` 금지 | SEC-11 |
+| `realName` 첫 글자 `=`·`+`·`-`·`@`·공백·탭 금지, 줄바꿈 금지(`^[^=+@\s-].*$`, 구현에서 정함(11/5)) | SEC-11 |
 
 **`CreateBulkJobRequest`** (필드 그대로): multipart 폼 칸으로 받고, KDoc의 '학교 - 요청 교사의 학교'를 '학교 - 경로'로 고칩니다(관리자 대행).
 
