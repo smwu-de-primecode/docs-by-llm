@@ -115,8 +115,8 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 
 | 항목 | 내용 |
 | --- | --- |
-| 요청 | `?schoolYear=2026`(필수). 교사는 본인 학교만 되고, 다른 학교는 404입니다. |
-| 응답 | 200 `ListResponse<SubjectResponse>`. 과목마다 `sections`(`SectionSummaryResponse`, 이름순). 정렬은 학기, 이름 |
+| 요청 | `?schoolYear=2026`(필수, 없거나 형식이 틀리면 400 `INVALID_REQUEST`). 교사는 본인 학교만 되고, 다른 학교는 404입니다. |
+| 응답 | 200 `ListResponse<SubjectResponse>`. 과목마다 `sections`(`SectionSummaryResponse`, 이름순). 정렬은 학기(`null`은 0으로 보아 맨 앞), 이름, `id` |
 | 규칙 | 같은 학교 교사는 다른 교사의 과목·분반 이름과 담당 교사 ID까지만 봅니다. 명단·설정은 보지 않습니다. 학생은 403입니다. |
 | 쓰는 화면 | 교사 '과목·분반 개설'(기존 과목을 골라 자기 분반 추가, ADM-06), 관리자 담당 교사 교체(ADM-08). 담당 교사 이름은 identity.md의 교사 후보 목록과 `teacherUserId`로 맞춰 보여 줍니다. |
 
@@ -128,14 +128,14 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 오류 | 409 `SECTION_NAME_DUPLICATE`(`UNIQUE (subject_id, name)`), 대행이면 409 `MEMBER_ROLE_NOT_ALLOWED`·`SCHOOL_MISMATCH` |
 | 범위 | 과목이 호출자의 학교가 아니면 404입니다. |
 | 담당 교사 | 교사 계정이 부르면 본인입니다(`teacherId`는 비우거나 본인 ID, 다르면 403). 교사 계정이 아닌 호출자는 `teacherId`가 필수(없으면 400 `VALIDATION_FAILED`)이고 대상 계정 규칙을 따릅니다(학교는 과목의 학교와 비교). |
-| 규칙 | 한 트랜잭션에서 `section` 행과 담당 교사의 `section_member`(`TEACHER`) 행을 만듭니다. 다른 교사가 연 과목에도 열 수 있고, 과목 책임 교사는 바뀌지 않습니다. `settings`는 아래 기본값으로 저장합니다. |
+| 규칙 | 한 트랜잭션에서 `section` 행과 담당 교사의 `section_member`(`TEACHER`) 행을 만듭니다. 다른 교사가 연 과목에도 열 수 있고, 과목 책임 교사는 바뀌지 않습니다. `settings`는 아래 기본값으로 저장합니다. 담당 교사 구성원 행에는 감사·이벤트를 남기지 않습니다(구현에서 정함(11/6)). |
 | 수용 기준 | ADM-07 '분반당 담당 교사 1명 유지'의 시작점입니다. 담당 교사는 이 요청과 교체로만 생기고, 구성원 추가로는 넣을 수 없습니다. |
 
 ### GET `/api/me/sections` · 내 분반
 
 | 항목 | 내용 |
 | --- | --- |
-| 응답 | 200 `ListResponse<SectionResponse>`. 호출자가 현재 구성원이고 마감되지 않은(`archived_at IS NULL`) 분반만. 정렬은 학년도↓, 학기↓, 과목 이름, 분반 이름 |
+| 응답 | 200 `ListResponse<SectionResponse>`. 호출자가 현재 구성원이고 마감되지 않은(`archived_at IS NULL`) 분반만. 정렬은 학년도↓, 학기↓(`null`은 0으로 보아 맨 뒤), 과목 이름, 분반 이름, `id` |
 | 규칙 | 학생·교사·조교 모두 씁니다. 각 분반을 호출자의 역할에 맞춰 만듭니다(학생에게는 학생용). 관리자는 빈 목록입니다. 탈퇴·이동·교체로 나간 분반은 나오지 않습니다. |
 | 쓰는 화면 | 교사 첫 화면: 과목별로 묶고, `myRole`로 '조교' 표시, `studentCount`, `activeLessonId`로 '수업 중' 표시. 학생 앱 막대: 분반 머리글(`subjectName` · `name`), 분반이 둘 이상이면 고르기. |
 
@@ -167,10 +167,10 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 
 | 항목 | 내용 |
 | --- | --- |
-| 요청 | `?includeLeft=false`(기본). `true`면 나간 구성원(`leftAt` 있음)도 넣습니다 |
-| 응답 | 200 `ListResponse<SectionMemberResponse>`. 기본은 현재 구성원만. 정렬은 역할(`TEACHER`, `ASSISTANT`, `STUDENT`), 학년·반·번호, `loginId` |
-| 권한 | 분반 운영. 관리자는 `ROSTER_MANAGE` @ 전체로 봅니다. 학생은 403입니다. |
-| 규칙 | `realName`은 이 명단에서만 채우고, 채울지와 `IDENTITY_VIEWED` 기록은 identity.md의 실명 조회 규칙을 따릅니다. 학년·반·번호는 과목 학년도의 학적입니다. `accountStatus`·`mustChangePassword`는 명단에서 identity.md의 계정 조치(ADM-05)를 고를 때 씁니다. |
+| 요청 | `?includeLeft=false`(기본). `true`면 나간 구성원(`leftAt` 있음)도 넣습니다. 값이 틀리면 400 `INVALID_REQUEST` |
+| 응답 | 200 `ListResponse<SectionMemberResponse>`. 기본은 현재 구성원만. 정렬은 역할(`TEACHER`, `ASSISTANT`, `STUDENT`), 학년·반·번호(`null`은 맨 뒤), `loginId` |
+| 권한 | 분반 운영. 관리자는 `ROSTER_MANAGE` @ 전체로 보고, 실명도 같은 감사 규칙으로 받습니다(구현에서 정함(11/6), identity.md 실명 표). 학생은 403입니다. |
+| 규칙 | `realName`은 이 명단에서만 채우고, 채울지와 `IDENTITY_VIEWED` 기록은 identity.md의 실명 조회 규칙을 따릅니다. 학년·반·번호는 과목 학년도의 학적입니다. `accountStatus`·`mustChangePassword`·`lastLoginAt`·`manageable`은 명단에서 identity.md의 계정 조치(ADM-05)를 고를 때 씁니다. `manageable`은 identity `Accounts.manageableIds`로 판정합니다(학생 검색·계정 조치와 같음). |
 | 쓰는 화면 | 교사 '학생'(명단, 기본), 대시보드 스냅샷(기본). 떠난 학생의 기록이 남는 화면(제출 목록, 학생 상세, 신호 목록, AI 대화 목록)은 `includeLeft=true`로 받아 `userId`로 이름을 잇습니다(ADM-09) |
 
 ### POST `/api/sections/{sectionId}/members` · 조교 지정, 학생 개별 추가
@@ -179,7 +179,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | --- | --- |
 | 요청 → 응답 | `AddSectionMemberRequest`(그대로) → 201 `SectionMemberResponse`(`realName`은 `null`) |
 | 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`, 409 `ALREADY_SECTION_MEMBER`, 409 `ALREADY_IN_SUBJECT`(학생, 제안), 409 `SCHOOL_MISMATCH`(대상 계정 규칙) |
-| 역할·대상 | `role: TEACHER`는 400 `VALIDATION_FAILED`(`role`)입니다. 담당 교사는 개설과 교체로만 생깁니다. 대상은 대상 계정 규칙을 따릅니다(`ASSISTANT`는 교사 계정, `STUDENT`는 학생 계정, 분반과 같은 학교). |
+| 역할·대상 | `role: TEACHER`는 400 `VALIDATION_FAILED`(`role`)이고, 분반 권한 검사보다 먼저 합니다(분반 존재와 무관한 값이라 정보가 새지 않음, 구현에서 정함(11/6)). 담당 교사는 개설과 교체로만 생깁니다. 대상은 대상 계정 규칙을 따릅니다(`ASSISTANT`는 교사 계정, `STUDENT`는 학생 계정, 분반과 같은 학교). |
 | 중복 | 이미 현재 구성원이면 409 `ALREADY_SECTION_MEMBER`(동시 요청의 기본 키 위반도 같은 코드). 학생이 같은 과목의 다른 분반에 현재 있으면 409 `ALREADY_IN_SUBJECT`이고 분반 이동으로 안내합니다(제안). |
 | 다시 넣기 | 나갔던 사람(`left_at` 있음)은 같은 행을 되살립니다(`left_at = null`, `role` 갱신, `joined_at` = 지금). |
 | 기록 | `MEMBER_ADDED`(`section_id`, `target_user_id`, `detail {role}`), 커밋 뒤 `SectionMembershipChanged(ADDED)` |
@@ -210,10 +210,10 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 항목 | 내용 |
 | --- | --- |
 | 요청 → 응답 | `MoveSectionMemberRequest` → 200 `SectionMemberResponse`(옮겨 간 분반의 구성원, `realName`은 `null`) |
-| 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(학생 구성원이 아님), 409 `DIFFERENT_SUBJECT`, 409 `ALREADY_SECTION_MEMBER`(옮길 분반에 이미 있음) |
+| 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(학생 구성원이 아님), 409 `DIFFERENT_SUBJECT`, 409 `ALREADY_SECTION_MEMBER`(옮길 분반에 이미 있음, `toSectionId`가 원래 분반인 경우 포함). 원래 분반의 현재 구성원이 아니면 404 |
 | 권한 | 원래 분반과 옮길 분반 모두 `ROSTER_MANAGE`가 필요합니다. 옮길 분반을 볼 수 없으면 404, 보지만 담당 교사가 아니면 403입니다. |
 | 규칙 | 같은 과목의 분반으로만 옮깁니다(제안). 한 트랜잭션에서 원래 행의 `left_at`을 채우고 옮길 분반에 `STUDENT` 행을 넣거나 되살립니다. |
-| 기록 | `MEMBER_REMOVED`(`detail {movedToSectionId}`), `MEMBER_ADDED`(`detail {movedFromSectionId}`), 이벤트 둘 |
+| 기록 | `MEMBER_REMOVED`(`detail {movedToSectionId}`), `MEMBER_ADDED`(`detail {movedFromSectionId}`), 이벤트 둘. `detail`에 `role`은 넣지 않습니다 |
 | 수용 기준 | ADM-09 '기존 제출 기록은 원래 분반에'와 '이동 후 두 분반 대시보드에 각각 올바르게': 원래 분반은 명단·실시간 대시보드에서 학생이 빠지고, 과제별 제출 목록에는 기존 제출이 남습니다(이름은 `includeLeft=true` 명단으로 표시). 옮겨 간 분반은 명단·대시보드에 학생이 나타나고, 진행률은 그 분반 과제의 제출로만 셉니다. 제출은 `submission.assignment_id`(분반별 과제)로 원래 분반에 묶여 있으므로 데이터를 옮기지 않습니다. |
 
 ### POST `/api/sections/{sectionId}/replace-teacher` · 담당 교사 교체
@@ -222,9 +222,9 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | --- | --- |
 | 요청 → 응답 | `ReplaceSectionTeacherRequest` → 200 `SectionResponse`(운영용, `myRole: null`) |
 | 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(교사 계정이 아님), 409 `SCHOOL_MISMATCH`(대상 계정 규칙) |
-| 순서 | ① `section` 행을 `SELECT … FOR UPDATE`로 잠가 같은 분반의 교체를 차례로 처리합니다. ② 새 교사가 이미 담당 교사면 아무것도 바꾸지 않고 200입니다(재시도 안전). ③ 현재 담당 교사 행의 `left_at`을 채우고 flush한 뒤, 새 교사 행을 만듭니다(조교였으면 `role`을 `TEACHER`로, 나갔던 행이면 되살림). ④ 현재 담당 교사가 없어도(계정 탈퇴 등) 새 교사만 넣습니다. 부분 고유 인덱스 `section_member_one_teacher`가 마지막 방어선입니다. |
+| 순서 | ① 새 교사 계정 행을 잠그고 대상 계정 규칙을 검사합니다. ② `section` 행을 `SELECT … FOR UPDATE`로 잠가 같은 분반의 교체를 차례로 처리합니다. ①을 먼저 하는 것은 잠금 순서(대상 계정 → 분반)를 지켜, 분반 행 잠금과 구성원 INSERT의 FK 잠금이 엇갈려 교착이 나지 않게 하기 위해서입니다(구현에서 정함(11/6)). ③ 새 교사가 이미 담당 교사면 아무것도 바꾸지 않고 200입니다(재시도 안전). ④ 현재 담당 교사 행의 `left_at`을 채우고 flush한 뒤, 새 교사 행을 만듭니다(조교였으면 `role`만 `TEACHER`로 바꾸고 `joined_at`은 그대로, 나갔던 행이면 되살리고 `joined_at` = 지금). ⑤ 현재 담당 교사가 없어도(계정 탈퇴 등) 새 교사만 넣습니다. 부분 고유 인덱스 `section_member_one_teacher`가 마지막 방어선입니다. |
 | 바꾸지 않는 것 | 과목 책임 교사(`subject.created_by`), 이전 교사가 만든 문제·과제·규칙. 진행 중인 차시는 그대로 이어지고 새 교사가 끝낼 수 있습니다. |
-| 기록 | `TEACHER_REPLACED`(`section_id`, `target_user_id` = 새 교사, `detail {previousTeacherId}`), 이벤트 `REMOVED`(이전)·`ADDED`(새) |
+| 기록 | `TEACHER_REPLACED` 1행(`section_id`, `target_user_id` = 새 교사, `detail {previousTeacherId}`)만 남기고 `MEMBER_ADDED`·`MEMBER_REMOVED`는 남기지 않습니다. 이벤트 `REMOVED`(이전)·`ADDED`(새) |
 | 수용 기준 | ADM-08 '교체 후 이전 담당 교사의 분반 권한 해제': 이전 교사의 `GET /api/sections/{id}`·명단·설정 저장이 404이고 `/api/me/sections`에서 빠집니다. ADM-07 '분반당 담당 교사 1명 유지': 교체를 동시에 두 번 보내도 현재 `TEACHER` 행이 1개입니다. |
 
 ## 실시간 메시지
@@ -252,6 +252,8 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | `studentCount` | Int? | 현재 수강 학생 수. 학생에게 `null` |
 | `activeLessonId` | Long? | 진행 중인 차시, 없으면 `null`. lesson `findActiveLessonIds(sectionIds)`로 목록 전체를 한 번에 채움. 3주(LIVE-01)에 추가 |
 
+담당 교사 정보(실명·ID)는 싣지 않습니다. 학생 화면의 '선생님' 표시는 [결정 대기](open-questions.md)이고, server `SectionResponse.forStudent` 주석에도 그렇게 표시했습니다(11/6).
+
 **`SectionSettingsResponse`** (새)
 
 | 필드 | 타입 | 설명 |
@@ -272,6 +274,10 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | `mustChangePassword` | Boolean | 임시 비밀번호를 아직 바꾸지 않음 |
 | `realName` | String? | 명단 조회에서만, identity.md 실명 조회 규칙에 따라 채움 |
 | `grade`, `classNo`, `studentNo` | Short? | 과목 학년도 학적. 교사·조교와 학적이 없는 학생은 `null` |
+| `lastLoginAt` | Instant? | 마지막 로그인(구현에서 정함(11/6)) |
+| `manageable` | Boolean | 호출자가 이 계정에 계정 조치(ADM-05)를 할 수 있는지(구현에서 정함(11/6)) |
+
+- `lastLoginAt`·`manageable`은 교사 명단 화면이 11/5 `AccountResponse`로 하던 계정 조치를 이 API로 하려고 더했습니다.
 
 별명(`nickname`)은 싣지 않습니다. 실명과 한 응답에 두면 익명 글 작성자를 감사 없이 이을 수 있기 때문입니다(→ [community.md](community.md) '작성자 표시').
 
