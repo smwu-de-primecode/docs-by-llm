@@ -61,7 +61,8 @@
 - **잠금**(SEC-04, 구현에서 정함(11/6))
   - 모든 배정(과목 책임 교사·담당 교사·구성원 추가·교체)은 대상 계정 행을 `SELECT … FOR UPDATE`로 잠근 뒤 상태를 읽습니다. 같은 계정의 탈퇴(행 잠금 뒤 담당 분반 확인)와 차례로 처리해, 탈퇴 처리 중인 교사가 담당 교사·조교가 되지 않게 하기 위해서입니다.
   - 구성원 변경(추가·탈퇴·일괄 배정·이동, `enrollStudents`)은 과목 행을 잠급니다. 한 학생이 같은 과목의 두 분반에 동시에 들어가거나 일괄 배정이 기본 키 중복을 내지 않게 하기 위해서입니다.
-  - 담당 교사 교체는 분반 행을 잠급니다.
+  - 담당 교사 교체는 과목 행을 잠근 뒤 분반 행을 잠급니다. 이전 담당 교사가 보낸 구성원 변경(과목 행 잠금)이 교체한 행을 덮어쓰거나 교체 뒤에 반영되지 않게 하기 위해서입니다(server 8f780fe).
+  - 구성원 변경(추가·탈퇴·일괄 배정·이동)은 과목 행을 잠근 뒤 호출자의 `ROSTER_MANAGE`를 다시 판정합니다. 잠금을 기다리는 사이 커밋된 교체로 권한을 잃었으면 404·403이고 아무것도 바꾸지 않습니다(server 8f780fe, 예: 교체가 커밋되기 전에 이전 담당 교사가 보낸 조교 해제는 404).
   - 잠금 순서는 대상 계정 → 과목 → 분반입니다(교착 방지).
 - 탈퇴·이동·교체는 커밋하는 순간부터 REST 권한이 사라집니다. 이미 열린 STOMP 연결은 README 'server가 강제하는 규칙'의 '분반에서 빠짐'대로, collab 연결은 분반 운영(교사·조교)의 것만 workspace가 아래 이벤트를 받아 닫습니다. 학생의 collab 연결은 본인 문서라 남기고, 탈퇴는 세션 해제로 닫힙니다(→ [workspace.md](workspace.md)).
 - 다른 영역은 아래 서비스로 범위를 판정하고 다시 구현하지 않습니다(이름은 제안).
@@ -210,7 +211,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 항목 | 내용 |
 | --- | --- |
 | 요청 → 응답 | `MoveSectionMemberRequest` → 200 `SectionMemberResponse`(옮겨 간 분반의 구성원, `realName`은 `null`) |
-| 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(학생 구성원이 아님), 409 `DIFFERENT_SUBJECT`, 409 `ALREADY_SECTION_MEMBER`(옮길 분반에 이미 있음, `toSectionId`가 원래 분반인 경우 포함). 원래 분반의 현재 구성원이 아니면 404 |
+| 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(학생 구성원이 아님), 409 `DIFFERENT_SUBJECT`, 409 `ALREADY_SECTION_MEMBER`(옮길 분반에 이미 있음, `toSectionId`가 원래 분반인 경우 포함). 원래 분반의 현재 구성원이 아니면 404. 옮길 학생에도 대상 계정 규칙을 적용해 탈퇴 계정은 404입니다(server 28abcd8). 검사 순서는 두 분반 권한(404·403) → 원래 분반의 현재 구성원 아님(404) → 대상 계정 규칙(404·409) → 과목 행 잠금과 권한 재판정 → `DIFFERENT_SUBJECT` → `ALREADY_SECTION_MEMBER`입니다(server 4f7775e). 둘 다 구현에서 정함(11/6) |
 | 권한 | 원래 분반과 옮길 분반 모두 `ROSTER_MANAGE`가 필요합니다. 옮길 분반을 볼 수 없으면 404, 보지만 담당 교사가 아니면 403입니다. |
 | 규칙 | 같은 과목의 분반으로만 옮깁니다(제안). 한 트랜잭션에서 원래 행의 `left_at`을 채우고 옮길 분반에 `STUDENT` 행을 넣거나 되살립니다. |
 | 기록 | `MEMBER_REMOVED`(`detail {movedToSectionId}`), `MEMBER_ADDED`(`detail {movedFromSectionId}`), 이벤트 둘. `detail`에 `role`은 넣지 않습니다 |
@@ -222,7 +223,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | --- | --- |
 | 요청 → 응답 | `ReplaceSectionTeacherRequest` → 200 `SectionResponse`(운영용, `myRole: null`) |
 | 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(교사 계정이 아님), 409 `SCHOOL_MISMATCH`(대상 계정 규칙) |
-| 순서 | ① 새 교사 계정 행을 잠그고 대상 계정 규칙을 검사합니다. ② `section` 행을 `SELECT … FOR UPDATE`로 잠가 같은 분반의 교체를 차례로 처리합니다. ①을 먼저 하는 것은 잠금 순서(대상 계정 → 분반)를 지켜, 분반 행 잠금과 구성원 INSERT의 FK 잠금이 엇갈려 교착이 나지 않게 하기 위해서입니다(구현에서 정함(11/6)). ③ 새 교사가 이미 담당 교사면 아무것도 바꾸지 않고 200입니다(재시도 안전). ④ 현재 담당 교사 행의 `left_at`을 채우고 flush한 뒤, 새 교사 행을 만듭니다(조교였으면 `role`만 `TEACHER`로 바꾸고 `joined_at`은 그대로, 나갔던 행이면 되살리고 `joined_at` = 지금). ⑤ 현재 담당 교사가 없어도(계정 탈퇴 등) 새 교사만 넣습니다. 부분 고유 인덱스 `section_member_one_teacher`가 마지막 방어선입니다. |
+| 순서 | ① 새 교사 계정 행을 잠그고 대상 계정 규칙을 검사합니다. ② 과목 행을 잠근 뒤 `section` 행을 `SELECT … FOR UPDATE`로 잠가 같은 분반의 교체를 차례로 처리합니다. 과목 행 잠금은 이전 담당 교사의 구성원 변경과 차례로 처리하기 위해서입니다(위 '잠금', server 8f780fe). ①을 먼저 하는 것은 잠금 순서(대상 계정 → 과목 → 분반)를 지켜, 분반 행 잠금과 구성원 INSERT의 FK 잠금이 엇갈려 교착이 나지 않게 하기 위해서입니다(구현에서 정함(11/6)). ③ 새 교사가 이미 담당 교사면 아무것도 바꾸지 않고 200입니다(재시도 안전). ④ 현재 담당 교사 행의 `left_at`을 채우고 flush한 뒤, 새 교사 행을 만듭니다(조교였으면 `role`만 `TEACHER`로 바꾸고 `joined_at`은 그대로, 나갔던 행이면 되살리고 `joined_at` = 지금). ⑤ 현재 담당 교사가 없어도(계정 탈퇴 등) 새 교사만 넣습니다. 부분 고유 인덱스 `section_member_one_teacher`가 마지막 방어선입니다. |
 | 바꾸지 않는 것 | 과목 책임 교사(`subject.created_by`), 이전 교사가 만든 문제·과제·규칙. 진행 중인 차시는 그대로 이어지고 새 교사가 끝낼 수 있습니다. |
 | 기록 | `TEACHER_REPLACED` 1행(`section_id`, `target_user_id` = 새 교사, `detail {previousTeacherId}`)만 남기고 `MEMBER_ADDED`·`MEMBER_REMOVED`는 남기지 않습니다. 이벤트 `REMOVED`(이전)·`ADDED`(새) |
 | 수용 기준 | ADM-08 '교체 후 이전 담당 교사의 분반 권한 해제': 이전 교사의 `GET /api/sections/{id}`·명단·설정 저장이 404이고 `/api/me/sections`에서 빠집니다. ADM-07 '분반당 담당 교사 1명 유지': 교체를 동시에 두 번 보내도 현재 `TEACHER` 행이 1개입니다. |
