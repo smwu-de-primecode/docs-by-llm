@@ -189,11 +189,12 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | 종류 | 예 | 요청 | 응답 |
 | --- | --- | --- | --- |
 | 길이가 정해진 목록 | 분반 구성원, 과제, 언어, 활동 | 없음 | `{ "items": [...] }` |
-| 계속 늘어나는 목록 | 게시글, 제출 기록, 신호, 신고, AI 대화, 감사 로그 | `?page=0&size=20`(0부터, `size` 최대 100) | `{ "items": [...], "page": 0, "size": 20, "totalCount": 135 }` |
+| 계속 늘어나는 목록 | 게시글, 제출 기록, 신호, 신고, AI 대화, 감사 로그 | `?page=0&size=20`(`page` 0~100000, `size` 1~100. 넘으면 400 `VALIDATION_FAILED`) | `{ "items": [...], "page": 0, "size": 20, "totalCount": 135 }` |
 
 - 어느 쪽인지는 처음에 정합니다. 전체를 주던 목록에 나중에 페이지를 붙이면 깨지는 변경입니다.
 - 정렬·검색은 필요한 엔드포인트에만, 허용 목록 값으로 받습니다(예: `sort=createdAt,desc`, SEC-03).
 - server는 `ListResponse<T>`·`PageResponse<T>` 두 개를 `shared`에 둡니다.
+- `page` 상한(`PageResponse.MAX_PAGE`)은 `page × size`가 Int 범위를 넘어 500이 나는 것을 400으로 미리 거부하기 위해서입니다(server 4cb6a02).
 
 ### 빈도 제한
 
