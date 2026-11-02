@@ -156,7 +156,7 @@
 ### 잠금 다시 읽기(내부) `GET /internal/collab/users/{userId}/edit-lock`
 
 - **응답:** 200 `EditLockStatusResponse`. 그 학생이 수강 중인 분반의 진행 중 차시 집합 중 하나에 있으면 `locked: true`입니다.
-- **부르는 때:** collab이 Pub/Sub `EDIT_LOCK_CHANGED`를 받았을 때, collab의 Redis 구독이 다시 붙었을 때. 알림에는 값을 싣지 않고 이 API로 현재 값을 읽으므로 알림 순서가 바뀌거나 겹쳐도 결과가 맞습니다.
+- **부르는 때:** collab이 Pub/Sub `EDIT_LOCK_CHANGED`를 받았을 때, 학생(`OWNER`) 연결이 생긴 직후(Hocuspocus `connected` 훅), collab의 Redis 구독이 다시 붙었을 때. 알림에는 값을 싣지 않고 이 API로 현재 값을 읽으므로 알림 순서가 바뀌거나 겹쳐도 결과가 맞습니다.
 
 ### 잠금 강제 흐름 (LIVE-05)
 
@@ -165,13 +165,15 @@
 | 1 | 교사 web | 학생 문서 목록 → 토큰 → collab 연결(`OPERATOR`) → '고치기'를 누르면 잠금 POST |
 | 2 | server | 감사 로그·Redis 집합 → 커밋 뒤 Pub/Sub `collab:control`에 `EDIT_LOCK_CHANGED {userId}`, STOMP `/user/queue/code-documents` |
 | 3 | collab(모든 인스턴스) | 그 `userId`의 `OWNER` 연결이 있으면 잠금 다시 읽기 → `connection.readOnly = locked`. 그 뒤 그 연결이 보낸 문서 업데이트는 적용·전달하지 않음. awareness는 그대로 전달(LIVE-06) |
-| 4 | 학생 web | 띠 표시, 편집기 읽기 전용, Y.Doc과 연결을 새로 만듦(잠금 직전에 보내 거부된 변경 때문에 갈라진 로컬 상태를 버림). 새 연결은 토큰 확인에서 `readOnly: true` |
+| 4 | 학생 web | 띠 표시, 편집기 읽기 전용, Y.Doc·provider·편집기를 새로 만듦(필수, ADR-002). 새 연결은 토큰 확인에서 `readOnly: true` |
 | 5 | 교사 web | 고친 내용이 collab을 거쳐 학생 화면에 반영(NFR-02 p95 1초) |
 | 6 | 해제 | DELETE → 같은 알림 → collab이 `readOnly = false` → 학생 web 띠 내림, 편집기 쓰기 가능 |
 
 - 편집기 읽기 전용을 무시하고 Yjs 업데이트를 보내는 조작한 클라이언트도 3에서 막힙니다. 수용 기준의 확인 지점입니다.
 - 잠금 뒤에 새로 붙는 학생 연결은 토큰 확인의 `readOnly`로 처음부터 읽기 전용입니다.
-- S2에서 연결 중 `readOnly` 바꾸기가 되지 않으면, collab이 그 학생 연결을 닫고 다시 붙을 때 토큰 확인의 `readOnly`로 읽기 전용이 되게 합니다(plan.md S2 대안). REST·내부 API는 그대로입니다.
+- **연결 직후 잠금 다시 읽기(필수, ADR-002):** 학생 연결이 생기면 collab이 잠금을 한 번 더 읽어 `readOnly`에 적용합니다. 토큰 확인 때는 잠기지 않았는데 문서를 불러오는 사이에 잠금 알림이 오면, 알림 때 그 연결이 아직 없어 적용할 곳이 없기 때문입니다. S2에서 이 다시 읽기를 끄면 그 학생 변경이 교사에게 전파되는 것을 확인했습니다.
+- **Y.Doc 새로 만들기(필수, ADR-002):** 한 번 거부당한 Y.Doc은 해제 뒤에도 쓸 수 없습니다. Yjs는 클라이언트별 순번이 이어져야 적용하므로, 거부된 변경 뒤의 변경은 collab에서 대기하고 교사에게 보이지 않다가 그 Y.Doc이 다시 동기화하면 거부된 내용까지 함께 들어옵니다. 잠금 알림이 늦게 온 학생도 해당하므로 4의 학생 web은 잠금 알림을 받으면 새로 만듭니다.
+- 연결 중 `readOnly` 바꾸기는 S2에서 통과해 채택했습니다(ADR-002, 잠금 발행부터 적용까지 p95 4.7ms). 연결을 닫고 읽기 전용으로 다시 붙이는 plan.md S2 대안은 쓰지 않습니다. Hocuspocus를 올렸을 때 `readOnly`가 새면 `beforeHandleMessage` 훅에서 메시지 종류를 보고 막는 방법(시험 안 함)을 씁니다.
 
 ### collab에 알리기 (Redis Pub/Sub)
 
