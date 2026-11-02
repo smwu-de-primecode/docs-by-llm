@@ -143,7 +143,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 저장소마다 자기 CI를 둡니다. 1주차에 다음을 넣고 이후 계속 늘립니다.
 
 - db-artifacts: `npm run check`(schema_check), 빈 PostgreSQL에 `migrate.sh` 적용
-- server: `./gradlew test`(Testcontainers로 PostgreSQL·Redis, 스키마는 db-artifacts 저장소의 마이그레이션을 내려받아 적용), semgrep(문자열 결합 쿼리)
+- server: `./gradlew test`(Testcontainers 대신 GitHub Actions 서비스 컨테이너 PostgreSQL·Redis에 db-artifacts 저장소의 `main`을 받아 `migrate.sh`로 스키마 적용, 11/2 결정. db-artifacts가 비공개라 server 저장소에 읽기 전용 토큰 secret `DB_ARTIFACTS_READ_TOKEN`이 필요), semgrep(문자열 결합 쿼리)
 - web: lint(`===`만 허용, `dangerouslySetInnerHTML` 금지 규칙), typecheck, 테스트
 - 모든 저장소: gitleaks(비밀 정보)
 - 4주차: Schemathesis(OpenAPI 기반 퍼징) 짧은 실행
