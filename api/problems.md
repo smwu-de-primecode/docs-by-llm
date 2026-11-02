@@ -33,7 +33,7 @@
 | POST | `/api/problems` | 문제와 1번 초안 만들기 | `PROBLEM_AUTHOR @ 본인 문제`(새 문제) | JUDGE-01 | 구현됨 |
 | PUT | `/api/problems/{problemId}` | 제목·태그 수정 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-01 | 구현됨 |
 | GET | `/api/problems/{problemId}/editor` | 출제 화면 묶음 | `PROBLEM_AUTHOR @ 볼 수 있는 문제, 분반 과제 문제(2주)` | JUDGE-01~05, PRIMM-01·05, DASH-02 | 구현됨 |
-| POST | `/api/problems/{problemId}/versions` | 공개 후 수정용 새 버전 초안 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-04 | 1주 |
+| POST | `/api/problems/{problemId}/versions` | 공개 후 수정용 새 버전 초안 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-04 | 구현됨 |
 | POST | `/api/problems/{problemId}/clone` | 복제 | `PROBLEM_AUTHOR @ 볼 수 있는 문제` | JUDGE-05 | 구현됨 |
 | POST | `/api/problems/{problemId}/share-to-school` | 학교 공개 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-05 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}` | 기본 정보 저장(지문·입력 방식·시그니처·템플릿·허용 언어·제한) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-01, SEC-06 | 구현됨 |
