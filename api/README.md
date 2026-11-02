@@ -72,15 +72,50 @@ web과 server를 함께 배포하더라도, 아래 경우에는 이전 코드와
 
 ### 이미 구현된 API(동결)
 
-web이 이미 쓰고 있으므로 경로·요청·응답을 바꾸지 않습니다. 새 규칙(예: 경로 이름)에 맞추려고 고치지도 않습니다. 오류 코드·응답 필드 추가는 호환되는 변경입니다(예: AUTH-07 로그인 잠금 코드, AUTH-02 동시 세션 경고의 `UserResponse.otherSessionCount`).
+web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으므로 경로·요청·응답을 바꾸지 않습니다. 새 규칙(예: 경로 이름)에 맞추려고 고치지도 않습니다. 오류 코드·응답 필드 추가는 호환되는 변경입니다(예: AUTH-07 로그인 잠금 코드, AUTH-02 동시 세션 경고의 `UserResponse.otherSessionCount`).
+
+영역 문서 요약 표에서 상태가 `구현됨`인 엔드포인트가 모두 이 표에 있습니다. 엔드포인트를 구현하면 이 표와 영역 문서의 상태를 함께 고칩니다.
 
 | 메서드 | 경로 | 요청 → 응답 | 요구사항 |
 | --- | --- | --- | --- |
 | GET | `/api/auth/csrf` | → 204, `XSRF-TOKEN` 쿠키 | SEC-02 |
 | POST | `/api/auth/login` | `LoginRequest` → 200 `UserResponse` | AUTH-01·03, SEC-09 |
+| POST | `/api/auth/login-code` | `LoginCodeRequest` → 200 `UserResponse` | AUTH-08 |
 | POST | `/api/auth/logout` | → 204 | AUTH-01 |
 | GET | `/api/auth/me` | → 200 `UserResponse` | AUTH-01 |
 | POST | `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse` | AUTH-06 |
+| POST | `/api/schools/{schoolId}/teachers` | `CreateTeachersRequest` → 201 `ListResponse<CredentialResponse>` | ADM-02 |
+| GET | `/api/schools/{schoolId}/teachers` | → 200 `ListResponse<AccountResponse>` | ADM-02·05·08 |
+| GET | `/api/schools/{schoolId}/students` | → 200 `PageResponse<AccountResponse>` | ADM-05·09 |
+| POST | `/api/users/{userId}/reset-password` | → 200 `TemporaryPasswordResponse` | ADM-05, AUTH-06 |
+| POST | `/api/users/{userId}/login-code` | → 201 `LoginCodeResponse` | AUTH-08, ADM-05 |
+| POST | `/api/users/{userId}/release-session`, `lock`, `unlock`, `withdraw` | → 204 | ADM-05 |
+| POST | `/api/schools` | `CreateSchoolRequest` → 201 `SchoolResponse` | ADM-01 |
+| GET | `/api/schools` | → 200 `PageResponse<SchoolResponse>` | ADM-01 |
+| POST | `/api/schools/{schoolId}/subjects` | `CreateSubjectRequest` → 201 `SubjectResponse` | ADM-06 |
+| GET | `/api/schools/{schoolId}/subjects` | → 200 `ListResponse<SubjectResponse>` | ADM-06·07·08 |
+| POST | `/api/subjects/{subjectId}/sections` | `CreateSectionRequest` → 201 `SectionResponse` | ADM-07 |
+| GET | `/api/me/sections` | → 200 `ListResponse<SectionResponse>` | ADM-07·09 |
+| GET | `/api/sections/{sectionId}` | → 200 `SectionResponse` | ADM-07 |
+| PUT | `/api/sections/{sectionId}/settings` | `UpdateSectionSettingsRequest` → 200 `SectionResponse` | ADM-07, DASH-03~06 |
+| GET | `/api/sections/{sectionId}/members` | → 200 `ListResponse<SectionMemberResponse>` | ADM-08·09 |
+| POST | `/api/sections/{sectionId}/members` | `AddSectionMemberRequest` → 201 `SectionMemberResponse` | ADM-08·09 |
+| DELETE | `/api/sections/{sectionId}/members/{userId}` | → 204 | ADM-08·09 |
+| POST | `/api/sections/{sectionId}/enroll-class` | `EnrollClassRequest` → 200 `EnrollClassResponse` | ADM-09 |
+| POST | `/api/sections/{sectionId}/members/{userId}/move` | `MoveSectionMemberRequest` → 200 `SectionMemberResponse` | ADM-09 |
+| POST | `/api/sections/{sectionId}/replace-teacher` | `ReplaceSectionTeacherRequest` → 200 `SectionResponse` | ADM-08 |
+| GET | `/api/languages` | → 200 `ListResponse<ProgrammingLanguageResponse>` | OPS-05, JUDGE-10 |
+| GET | `/api/problems` | → 200 `PageResponse<ProblemListItemResponse>` | JUDGE-05 |
+| POST | `/api/problems` | `CreateProblemRequest` → 201 `ProblemEditorResponse` | JUDGE-01 |
+| PUT | `/api/problems/{problemId}` | `UpdateProblemRequest` → 200 `ProblemResponse` | JUDGE-01 |
+| GET | `/api/problems/{problemId}/editor` | → 200 `ProblemEditorResponse` | JUDGE-01~05 |
+| POST | `/api/problems/{problemId}/clone` | → 201 `ProblemEditorResponse` | JUDGE-05 |
+| POST | `/api/problems/{problemId}/share-to-school` | → 201 `ProblemResponse` | JUDGE-05 |
+| PUT | `/api/problem-versions/{versionId}` | `SaveProblemVersionRequest` → 200 `ProblemEditorResponse` | JUDGE-01, SEC-06 |
+| PUT | `/api/problem-versions/{versionId}/test-cases` | `SaveTestCasesRequest` → 200 `ProblemEditorResponse` | JUDGE-02 |
+| POST | `/api/problem-versions/{versionId}/publish` | → 200 `ProblemEditorResponse` | JUDGE-02~04 |
+
+- 문제 출제 API는 2주에 `ProblemEditorResponse.verification` 필드를 더하고(호환), 공개 조건에 모범 답안 검증을 켭니다. 공개 조건은 [problems.md](problems.md) '공개'에 미리 정한 동작 변경이고, 그 값은 이미 `PublishBlocker`에 있습니다.
 
 ## 확장
 
