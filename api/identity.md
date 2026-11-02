@@ -214,7 +214,7 @@
 | POST `/api/auth/login` | `LoginRequest` → 200 `UserResponse`. `X-XSRF-TOKEN` 필요. Argon2id로 비교하고, 없는 ID도 가짜 해시와 비교해 응답 시간을 맞춤. 없는 ID·틀린 비밀번호·탈퇴 계정은 401 `BAD_CREDENTIALS`, 비밀번호가 맞은 잠긴 계정은 403 `ACCOUNT_LOCKED`. 성공하면 `last_login_at` 갱신, 기존 세션 무효화 후 새 세션(속성은 `userId`만, AUTH-03·SEC-09), CSRF 토큰 새로 발급 | 실패 잠금(429), 해시 동시 실행 제한(429 `RATE_LIMITED`), 동시 세션 경고(`otherSessionCount`, 거부 없음), `login_history` 기록 |
 | POST `/api/auth/logout` | 세션 무효화, CSRF 토큰 새로 발급, 204. 로그인하지 않았으면 401 | `session:user` 집합에서 내 세션 ID 제거 |
 | GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | `otherSessionCount` 채움 |
-| POST `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse`. 현재 비밀번호 오류 400 `WRONG_CURRENT_PASSWORD`, 같은 비밀번호 400 `SAME_AS_CURRENT_PASSWORD`. 성공하면 `must_change_password = false`, 세션 유지 | 현재 비밀번호 오류를 실패 수에 더함, 잠겼으면 429(제안), 해시 동시 실행 제한 |
+| POST `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse`. 현재 비밀번호 오류 400 `WRONG_CURRENT_PASSWORD`, 같은 비밀번호 400 `SAME_AS_CURRENT_PASSWORD`. 성공하면 `must_change_password = false`, 세션 유지 | 현재 비밀번호 오류를 실패 수에 더함, 잠겼으면 429(제안), 해시 동시 실행 제한. 저장 전에 계정 행을 잠그고 상태·해시를 다시 봄: 그사이 잠금·탈퇴면 401 `UNAUTHENTICATED`, 임시 비밀번호가 발급됐으면 400 `WRONG_CURRENT_PASSWORD`(발급을 덮어쓰지 않게, 구현에서 정함(11/7)) |
 
 - 요청마다 세션의 `userId`로 DB에서 계정을 읽습니다. `status`가 `ACTIVE`가 아니면(잠금·탈퇴) 로그인하지 않은 것으로 보고 401 `UNAUTHENTICATED`입니다.
 - `must_change_password = true`면 csrf·me·password·logout 외의 `/api/**`가 403 `PASSWORD_CHANGE_REQUIRED`입니다(AUTH-06). STOMP 연결도 `/ws` 핸드셰이크 때 `/api/**`와 같은 검사를 받습니다(→ README 'server가 강제하는 규칙').
@@ -316,9 +316,9 @@
 | 형식 | 확장자 `.csv`·`.xlsx`만. xlsx는 ZIP 시그니처(`PK\x03\x04`), csv는 NUL 바이트가 없는 텍스트. 브라우저가 보낸 Content-Type은 믿지 않음. `.xls`·`.xlsm` 거부 |
 | 크기 | 파일 512KB(multipart 본문이 Nginx 기본 요청 한도 1MB 안에 들게, → lesson.md '요청 크기'), 데이터 300행. 빈 파일·데이터 행 0개도 거부 |
 | CSV 인코딩 | UTF-8(BOM 허용), UTF-8로 읽히지 않으면 CP949(한국어 엑셀의 CSV 기본 저장). Java의 `CP949` 이름은 IBM 949로 연결되므로 마이크로소프트 949인 `x-windows-949`로 읽음(구현에서 정함(11/7)) |
-| 엑셀 | 첫 시트만. 수식은 실행하지 않고 저장된 결과 값을 읽음. Apache POI의 압축 해제 비율 검사(zip bomb)는 기본값 그대로 두고, 압축 항목 하나의 풀린 크기 상한을 10MB로 둠(`ZipSecureFile`, JVM 전역 값, 구현에서 정함(11/7)) |
+| 엑셀 | 첫 시트만. 수식은 실행하지 않고 저장된 결과 값을 읽음. zip bomb 방어로 POI에 넘기기 전에 압축을 푼 크기 합 2MB·항목 100개를 넘으면 `file` 칸 오류(`ZipSecureFile`도 같은 상한, JVM 전역 값). 시트는 DOM 대신 SAX로 앞에서부터 읽음. 서식(styles.xml)은 읽지 않아 숫자 칸은 저장된 값 그대로이고 정수 `1.0`은 `1`(구현에서 정함(11/7) - 11/7 검토에서 512KB 안의 파일로 서버 힙이 모자라는 것을 재현해 바꿈) |
 | 머리글 | 첫 행. `학년`·`반`·`번호`·`이름` 칸을 이름으로 찾고(순서 무관) 나머지 칸은 읽지 않음 |
-| 행과 칸 값(구현에서 정함(11/7)) | 행 번호는 CSV가 레코드 번호(머리글 = 1, 빈 줄도 셈), 엑셀이 시트 행 번호. 네 칸이 모두 빈 행은 건너뛰고 300행에도 세지 않음. 칸 값은 앞뒤 공백을 지우고 NFC로 맞춤(macOS에서 저장한 분리형 한글) |
+| 행과 칸 값(구현에서 정함(11/7)) | 행 번호는 CSV가 레코드 번호(머리글 = 1, 빈 줄도 셈), 엑셀이 시트 행 번호. 네 칸이 모두 빈 행은 건너뛰고 300행에도 세지 않음. 칸 값은 앞뒤 공백을 지우고 NFC로 맞춤(macOS에서 저장한 분리형 한글). 학년·반·번호·이름 칸 값이 100자를 넘으면 행 번호와 함께 `file` 칸 오류(엑셀은 공유 문자열 하나를 여러 칸이 가리켜 정리본·응답이 커질 수 있어서) |
 
 행 검사
 
