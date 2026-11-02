@@ -303,7 +303,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 | 실행 엔진이 OCI arm64 VM에서 시작되지 않거나 격리가 약함 | OCI에서 go-judge 시작 실패(AppArmor·사용자 네임스페이스 제한), 탈출 시도 통과 | 엔진 컨테이너 보안 설정 조정(`judgement/vm/README.md` 3절). 해결되지 않으면 S1을 통과한 Piston(arm64 직접 빌드)으로 되돌림 |
 | JVM 언어가 느려 대기열이 밀림 | Kotlin 1건 5초 이상 | time_factor, JVM 전용 처리 용량, 실행 빈도 제한. NFR-03은 Python 기준이므로 시연은 Python 중심 |
 | Spring Boot 4와 라이브러리 호환(springdoc, Spring Session의 동시 세션 제어) | 1일차 의존성 추가 시 오류 | springdoc 문제 시 OpenAPI를 손으로 유지, 동시 세션은 Redis `SET NX`로 직접 |
-| 서버 강제 편집 잠금이 복잡함 | S2에서 잠금 중 변경이 새어 들어옴 | 잠금 시 학생 연결을 읽기 전용으로 다시 붙이는 방식 |
+| 서버 강제 편집 잠금이 복잡함 | Hocuspocus를 올린 뒤 collab `npm test`(editLock)에서 잠금 중 변경이 새어 들어옴 | 연결 중 `readOnly` 바꾸기(S2 통과, [ADR-002](adr/002-collaborative-editing.md)). Hocuspocus를 올릴 때마다 `npm test`(editLock·auth)로 다시 확인하고, 새면 `beforeHandleMessage` 훅에서 잠긴 연결의 Sync 하위 종류 1·2 메시지를 거부(시험 안 함). 연결을 끊고 읽기 전용으로 다시 붙이는 방식은 같은 `readOnly`에 기대므로 대비책이 아님 |
 | COEP 때문에 리소스가 막힘 | 글꼴·pdf.js 워커·Pyodide 로딩 실패 | 모두 같은 출처에서 제공(빌드에 포함, S3 저장소는 API·Nginx 경유) |
 | 교실 Wi-Fi에서 Pyodide 첫 로딩(학생 30명 동시) | 수업 시작 직후 실행 지연 | 서비스 워커로 미리 받아 두기, 수업 전 접속 안내 |
 | 시연 기기가 LAN의 http로 접속 | iPad에서 로그인 후에도 로그인 화면으로 돌아옴(Secure 쿠키가 저장되지 않음) | 시연 전 Nginx HTTPS 적용. 로컬 개발의 `localhost`는 Secure 쿠키가 저장되므로 해당 없음 |
