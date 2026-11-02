@@ -24,19 +24,21 @@ V1은 아직 배포 전이라, 스키마 변경은 V1을 직접 고치는 것을
 
 ## 동작 정책
 
+제안대로 구현한 항목은 지우지 않고 '제안대로 구현(날짜), 결정 대기'로 표시합니다. 다르게 정하면 구현도 함께 고칩니다.
+
 | 항목 | 제안 | 문서 |
 | --- | --- | --- |
 | **1주** | | |
-| 학생 화면의 교사 이름 | 실명 대신 '선생님' | [identity.md](identity.md) |
-| 같은 학교 교사의 학생 검색 | 학교 전체 학생의 실명·로그인 ID를 검색할 수 있음(수강 개별 추가 후보) | [identity.md](identity.md) |
-| 탈퇴 | 되돌리는 API 없음. 마감 안 된 분반의 담당 교사는 탈퇴 거부 | [identity.md](identity.md) |
-| 같은 과목의 다른 분반에 있는 학생 추가 | 409로 거부하고 분반 이동으로 안내 | [organization.md](organization.md) |
-| 분반 이동 범위 | 같은 과목의 분반으로만. 다른 과목은 탈퇴 뒤 추가 | [organization.md](organization.md) |
-| 관리자 대행 개설 | 과목·분반 개설 요청의 `teacherId`로 관리자가 교사 대신 개설 | [organization.md](organization.md) |
-| 이동한 학생의 진행률 | 새 분반에서 0부터. 원래 분반 기록은 원래 분반에 남음 | [organization.md](organization.md) |
-| 함수형 문제 타입 범위 | int·long·bool·string과 1차원 배열. double은 실수 비교 오차 때문에 제외 | [problems.md](problems.md) |
+| 학생 화면의 교사 이름 | 실명 대신 '선생님'. 제안대로 구현(11/6, 학생용 분반 응답에 교사 정보 없음), 결정 대기 | [identity.md](identity.md) |
+| 같은 학교 교사의 학생 검색 | 학교 전체 학생의 실명·로그인 ID를 검색할 수 있음(수강 개별 추가 후보). 제안대로 구현(11/5), 결정 대기 | [identity.md](identity.md) |
+| 탈퇴 | 되돌리는 API 없음. 마감 안 된 분반의 담당 교사는 탈퇴 거부. 제안대로 구현(11/5), 결정 대기 | [identity.md](identity.md) |
+| 같은 과목의 다른 분반에 있는 학생 추가 | 409로 거부하고 분반 이동으로 안내. 제안대로 구현(11/6), 결정 대기 | [organization.md](organization.md) |
+| 분반 이동 범위 | 같은 과목의 분반으로만. 다른 과목은 탈퇴 뒤 추가. 제안대로 구현(11/6), 결정 대기 | [organization.md](organization.md) |
+| 관리자 대행 개설 | 과목·분반 개설 요청의 `teacherId`로 관리자가 교사 대신 개설. 제안대로 구현(11/6), 결정 대기 | [organization.md](organization.md) |
+| 이동한 학생의 진행률 | 새 분반에서 0부터. 원래 분반 기록은 원래 분반에 남음. 제안대로 구현(11/6, 이동 때 기록을 옮기지 않음. 진행률 계산은 2주), 결정 대기 | [organization.md](organization.md) |
+| 함수형 문제 타입 범위 | int·long·bool·string과 1차원 배열. double은 실수 비교 오차 때문에 제외. 제안대로 구현(11/5·11/6), 결정 대기 | [problems.md](problems.md) |
 | 여러 언어 모범 답안 | 1개 이상, 등록한 것은 모두 통과해야 공개 | [problems.md](problems.md) |
-| 1주 공개 조건 | 1주에는 모범 답안 검증 없이 공개, 2주에 검증 조건을 켬 | [problems.md](problems.md) |
+| 1주 공개 조건 | 1주에는 모범 답안 검증 없이 공개, 2주에 검증 조건을 켬. 제안대로 구현(11/6), 결정 대기 | [problems.md](problems.md) |
 | **2주** | | |
 | 마감 뒤 제출 | 받고 `isLate = true`로 표시. 거부로 정하면 409 `ASSIGNMENT_CLOSED` 추가 | [execution.md](execution.md), [learning.md](learning.md) |
 | 시도 판정 | 직전 시도와 코드가 다를 때만 셈. 실행과 제출을 따로 비교하면 같은 코드로 실행 뒤 제출이 2회가 됨(AI 힌트 단계에 영향) | [execution.md](execution.md), [ai.md](ai.md) |
