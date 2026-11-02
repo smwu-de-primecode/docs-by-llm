@@ -47,14 +47,14 @@
 | POST | `/api/users/{userId}/lock` | 계정 잠금 | 위와 같음 | ADM-05 | 구현됨 |
 | POST | `/api/users/{userId}/unlock` | 잠금 해제(로그인 실패 잠금 포함) | 위와 같음 | ADM-05, AUTH-07 | 구현됨 |
 | POST | `/api/users/{userId}/withdraw` | 탈퇴 처리 | `ACCOUNT_WITHDRAW` @ 전체 | ADM-05 | 구현됨 |
-| POST | `/api/schools/{schoolId}/bulk-jobs` | 학생 명단 업로드와 미리보기 | `STUDENT_ACCOUNT_CREATE` @ 학교 | ADM-03, SEC-11 | 1주 |
-| GET | `/api/schools/{schoolId}/bulk-jobs` | 일괄 작업 기록 | `STUDENT_ACCOUNT_CREATE` @ 학교(교사는 본인 작업만) | ADM-03 | 1주 |
-| GET | `/api/bulk-jobs/{jobId}` | 작업 상세 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
-| POST | `/api/bulk-jobs/{jobId}/apply` | 반영과 초기 비밀번호 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
-| POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 1주 |
-| POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 1주 |
+| POST | `/api/schools/{schoolId}/bulk-jobs` | 학생 명단 업로드와 미리보기 | `STUDENT_ACCOUNT_CREATE` @ 학교 | ADM-03, SEC-11 | 구현됨 |
+| GET | `/api/schools/{schoolId}/bulk-jobs` | 일괄 작업 기록 | `STUDENT_ACCOUNT_CREATE` @ 학교(교사는 본인 작업만) | ADM-03 | 구현됨 |
+| GET | `/api/bulk-jobs/{jobId}` | 작업 상세 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 구현됨 |
+| POST | `/api/bulk-jobs/{jobId}/apply` | 반영과 초기 비밀번호 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 구현됨 |
+| POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 구현됨 |
+| POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 구현됨 |
 
-로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 11/4에 더했습니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가). 일괄 생성(ADM-03)은 11/7입니다.
+로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 11/4에 더했습니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가). 일괄 생성(ADM-03) 여섯 경로는 11/7에 구현했습니다.
 
 ## 엔드포인트 상세
 
