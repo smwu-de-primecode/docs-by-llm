@@ -90,6 +90,12 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | POST | `/api/users/{userId}/reset-password` | → 200 `TemporaryPasswordResponse` | ADM-05, AUTH-06 |
 | POST | `/api/users/{userId}/login-code` | → 201 `LoginCodeResponse` | AUTH-08, ADM-05 |
 | POST | `/api/users/{userId}/release-session`, `lock`, `unlock`, `withdraw` | → 204 | ADM-05 |
+| POST | `/api/schools/{schoolId}/bulk-jobs` | `multipart/form-data` `CreateBulkJobRequest` → 201 `BulkJobDetailResponse`(같은 `idempotencyKey`면 200) | ADM-03, SEC-11 |
+| GET | `/api/schools/{schoolId}/bulk-jobs` | → 200 `PageResponse<BulkJobResponse>` | ADM-03 |
+| GET | `/api/bulk-jobs/{jobId}` | → 200 `BulkJobDetailResponse` | ADM-03 |
+| POST | `/api/bulk-jobs/{jobId}/apply` | → 200 `BulkJobApplyResponse` | ADM-03 |
+| POST | `/api/bulk-jobs/{jobId}/cancel` | → 200 `BulkJobResponse` | ADM-03 |
+| POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | → 200 `ListResponse<CredentialResponse>` | ADM-03·05 |
 | POST | `/api/schools` | `CreateSchoolRequest` → 201 `SchoolResponse` | ADM-01 |
 | GET | `/api/schools` | → 200 `PageResponse<SchoolResponse>` | ADM-01 |
 | POST | `/api/schools/{schoolId}/subjects` | `CreateSubjectRequest` → 201 `SubjectResponse` | ADM-06 |
@@ -109,6 +115,7 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | POST | `/api/problems` | `CreateProblemRequest` → 201 `ProblemEditorResponse` | JUDGE-01 |
 | PUT | `/api/problems/{problemId}` | `UpdateProblemRequest` → 200 `ProblemResponse` | JUDGE-01 |
 | GET | `/api/problems/{problemId}/editor` | → 200 `ProblemEditorResponse` | JUDGE-01~05 |
+| POST | `/api/problems/{problemId}/versions` | → 201 `ProblemEditorResponse`(이미 초안이 있으면 200) | JUDGE-04 |
 | POST | `/api/problems/{problemId}/clone` | → 201 `ProblemEditorResponse` | JUDGE-05 |
 | POST | `/api/problems/{problemId}/share-to-school` | → 201 `ProblemResponse` | JUDGE-05 |
 | PUT | `/api/problem-versions/{versionId}` | `SaveProblemVersionRequest` → 200 `ProblemEditorResponse` | JUDGE-01, SEC-06 |
