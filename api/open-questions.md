@@ -35,7 +35,6 @@ V1은 아직 배포 전이라, 스키마 변경은 V1을 직접 고치는 것을
 | 분반 이동 범위 | 같은 과목의 분반으로만. 다른 과목은 탈퇴 뒤 추가 | [organization.md](organization.md) |
 | 관리자 대행 개설 | 과목·분반 개설 요청의 `teacherId`로 관리자가 교사 대신 개설 | [organization.md](organization.md) |
 | 이동한 학생의 진행률 | 새 분반에서 0부터. 원래 분반 기록은 원래 분반에 남음 | [organization.md](organization.md) |
-| 학교 공개 | 학교 문제로 복사해서 나타냄(대안: 교사 문제에 공개 표시) | [problems.md](problems.md) |
 | 함수형 문제 타입 범위 | int·long·bool·string과 1차원 배열. double은 실수 비교 오차 때문에 제외 | [problems.md](problems.md) |
 | 여러 언어 모범 답안 | 1개 이상, 등록한 것은 모두 통과해야 공개 | [problems.md](problems.md) |
 | 1주 공개 조건 | 1주에는 모범 답안 검증 없이 공개, 2주에 검증 조건을 켬 | [problems.md](problems.md) |
