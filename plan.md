@@ -144,6 +144,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 - db-artifacts: `npm run check`(schema_check), 빈 PostgreSQL에 `migrate.sh` 적용
 - server: `./gradlew test`(Testcontainers 대신 GitHub Actions 서비스 컨테이너 PostgreSQL·Redis에 db-artifacts 저장소의 `main`을 받아 `migrate.sh`로 스키마 적용, 11/2 결정. db-artifacts가 비공개라 server 저장소에 읽기 전용 토큰 secret `DB_ARTIFACTS_READ_TOKEN`이 필요), semgrep(문자열 결합 쿼리)
+  - 11/7: 테스트 전에 S3 호환 저장소 SeaweedFS(`chrislusf/seaweedfs:4.51`, infra와 같은 이미지·command)를 `docker run`으로 띄우고 준비될 때까지 기다립니다. 서비스 컨테이너는 command를 받지 못해서이고, 키는 CI 전용 버린 테스트 키입니다(ADM-03 일괄 생성 정리본 저장).
 - web: lint(`===`만 허용, `dangerouslySetInnerHTML` 금지 규칙), typecheck, 테스트
 - 모든 저장소: gitleaks(비밀 정보)
 - 4주차: Schemathesis(OpenAPI 기반 퍼징) 짧은 실행
