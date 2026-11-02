@@ -1,6 +1,6 @@
 # PrimeCode 요구사항 명세서
 
-Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙, 실행 VM arm64, 개발용 S3 저장소 SeaweedFS) · 11월 2일 개정(서버 실행 엔진 go-judge)
+Oct 31, 2026 · @Shin Yuna · 11월 1일 개정(이름 PrimeCode, 4주 일정, JDK 23, 학생 로그인 ID 규칙, 실행 VM arm64, 개발용 S3 저장소 SeaweedFS) · 11월 2일 개정(서버 실행 엔진 go-judge, 동시 편집 잠금 방식, 디버거 추적 방식)
 
 PrimeCode 4주 구현의 기준이 되는 요구사항입니다. 교사와 학생 기능을 중심으로 구현하고, 플랫폼 관리자는 일부 기능만 구현하며, 학교·교육청 관리자는 권한 구조에만 반영합니다. 이 문서와 [PrimeCode 시스템 설계서](design.md)가 다르면 이 문서를 따릅니다.
 
@@ -262,10 +262,11 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | 웹 프론트엔드 | React, TypeScript, Vite. 학생·교사 화면은 한 앱에서 경로로 나눔 | Yjs·CodeMirror 연동 자료가 JS 중심 |
 | 코드 편집기 | CodeMirror 6, y-codemirror.next | Monaco는 모바일 브라우저를 지원하지 않음 |
 | 브라우저 실행 | Pyodide(Web Worker). Runno는 선택 | Python은 브라우저에서 실시간 추적 가능 |
+| 디버거(조사 단계) | Python은 Pyodide Worker에서 `sys.monitoring`으로 템플릿 코드를 한 번 끝까지 추적하고, 화면은 그 기록을 재생. 상한은 단계 10,000, 기록한 변수 값 2,000,000자, 출력 65,536자, 시간 5초 | 스파이크 S3에서 CPython과 추적 결과가 같고 무한 루프가 상한에서 멈추는 것을 확인해 결정([ADR-003](adr/003-browser-debugger.md)). `sys.settrace`는 학생 코드가 모든 예외를 잡으면 단계 상한이 풀려 쓰지 않음. 서버 추적 기록 재생(`execution_trace`)은 Python 외 언어(PRIMM-06)용으로만 둠 |
 | API 서버 | Spring Boot 4, Kotlin, JDK 23, 가상 스레드 | 동기식 코드를 유지하면서 동시 접속 대응. JDK 23에서는 `synchronized` 블록 안에서 I/O를 하면 가상 스레드가 캐리어 스레드에 고정되므로, 잠금이 필요하면 `ReentrantLock`을 씀 |
 | 인증 | Spring Security 세션, Spring Session(Redis), CSRF 토큰 | 서버에서 세션을 끊을 수 있어 동시 세션 제한·일괄 해제 가능 |
 | 실시간 메시지 | STOMP(Spring WebSocket), Redis Pub/Sub | 여러 서버 인스턴스 사이 메시지 전달 |
-| 동시 편집 | Hocuspocus(Node.js)와 Yjs. API가 발급한 단기 토큰으로 인증하고, 저장은 API를 거침 | JVM용 Yjs 서버는 검증 사례가 적음 |
+| 동시 편집 | Hocuspocus(Node.js)와 Yjs. API가 발급한 1회용 단기 토큰으로 인증하고, 저장은 API를 거침. 편집 잠금은 동시 편집 서버가 그 학생 연결을 연결 중에 읽기 전용(`connection.readOnly`)으로 바꿔 강제 | JVM용 Yjs 서버는 검증 사례가 적음. 스파이크 S2에서 조작한 클라이언트의 변경 거부와 커서 1초 안 표시를 확인해 결정([ADR-002](adr/002-collaborative-editing.md)). 연결을 끊고 읽기 전용으로 다시 붙이는 방식은 잠금까지 약 1초 걸리고 그동안 학생 화면이 끊겨 쓰지 않음 |
 | 서버 실행·채점 | go-judge, 별도 VM(OCI Ampere A1, arm64). 대기열은 API 서버가 Redis로 관리 | 스파이크 S1에서 Piston과 같은 기준으로 비교해 결정([ADR-001](adr/001-execution-engine.md)). privileged 없이 돌고 학생 코드에 seccomp가 걸리며 공식 arm64 이미지가 있음. Piston(arm64 직접 빌드)은 S1을 통과한 되돌릴 대안. Judge0는 arm64·cgroup v2를 지원하지 않아 제외 |
 | 데이터 | PostgreSQL 16 이상(Flyway), Redis | 반정형 데이터는 JSONB |
 | 파일 | S3 호환 스토리지(개발 시 SeaweedFS). PDF는 API가 권한을 확인한 뒤 Nginx `X-Accel-Redirect`로 같은 출처에서 전달 | COEP를 켜면 다른 출처의 리소스가 막힘. MinIO는 2026년 커뮤니티 저장소 보관과 이미지 배포 중단으로 제외 |
