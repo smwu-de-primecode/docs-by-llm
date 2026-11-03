@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/activity-content/predict.schema.json",
+  "title": "PREDICT 활동 content - 예측 퀴즈(PRIMM-02)",
+  "description": "server ActivityRules 가 같은 규칙으로 검사합니다. 교차 검사(질문 키 중복, input 이 테스트케이스 입력 형식)는 이 파일 밖입니다. 학생에게는 answer 를 뺀 키만 갑니다(learning.md 'solve-view').",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["questions"],
+  "properties": {
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "prompt", "fields"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z0-9_]{1,20}$" },
+          "prompt": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "input": { "type": ["string", "null"], "maxLength": 10000, "description": "템플릿 코드에 넣어 실행할 입력 - 함수형은 인자 JSON 배열" },
+          "fields": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/field" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9_]{1,20}$" },
+        "label": { "type": ["string", "null"], "minLength": 1, "maxLength": 50 },
+        "answer": { "type": ["string", "null"], "minLength": 1, "maxLength": 200, "description": "null 이면 정답이 없는 서술형" }
+      }
+    }
+  }
+}

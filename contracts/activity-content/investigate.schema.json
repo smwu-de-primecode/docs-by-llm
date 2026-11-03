@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/activity-content/investigate.schema.json",
+  "title": "INVESTIGATE 활동 content - 조사 지점(PRIMM-05)",
+  "description": "server ActivityRules 가 같은 규칙으로 검사합니다. 교차 검사(language 가 허용·live_trace·템플릿 있음, line ≤ 그 언어 템플릿 줄 수, 함수형은 input 필수이고 인자 JSON 배열, 조사 지점 키 중복, question 이 null 이면 fields 는 빈 목록)는 이 파일 밖입니다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["language", "checkpoints"],
+  "properties": {
+    "language": { "type": "string", "minLength": 1, "maxLength": 20 },
+    "input": { "type": ["string", "null"], "maxLength": 10000 },
+    "checkpoints": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "line", "hit", "description", "fields"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z0-9_]{1,20}$" },
+          "line": { "type": "integer", "minimum": 1 },
+          "hit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "그 줄의 몇 번째 실행" },
+          "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+          "watch": { "type": ["array", "null"], "maxItems": 10, "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,30}$" } },
+          "question": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 },
+          "fields": { "type": "array", "maxItems": 5, "items": { "$ref": "predict.schema.json#/$defs/field" } }
+        }
+      }
+    }
+  }
+}

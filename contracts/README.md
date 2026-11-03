@@ -6,6 +6,9 @@
 | --- | --- | --- |
 | `stomp/executions.schema.json` | `/user/queue/executions`: `QUEUE_POSITION`, `SUBMISSION_UPDATED`, `SERVER_RUN_UPDATED` | server → 학생 web(JUDGE-07·09·11) |
 | `stomp/problem-verifications.schema.json` | `/user/queue/problem-verifications`: `PROBLEM_VERIFICATION_FINISHED` | server → 교사 web(JUDGE-03) |
+| `activity-content/predict.schema.json` | PREDICT 활동 `content`(질문·입력·답안 칸) | web 출제 화면 → server(PRIMM-02) |
+| `activity-content/investigate.schema.json` | INVESTIGATE 활동 `content`(언어·입력·조사 지점) | web 출제 화면 → server(PRIMM-05) |
+| `activity-content/task.schema.json` | RUN·MODIFY·MAKE 활동 `content`(할 일) | web 출제 화면 → server(PRIMM-03·07) |
 
 - STOMP 연결·구독 규칙은 server `shared/StompRules`(본인 대상 `/user/queue/{이름}`만 구독, 보내기 거부)이고 수업 채널(`/topic/...`)은 3주차에 더합니다.
-- 활동 `content` 의 단계별 스키마(`activity-content/{stage}.schema.json`)는 PRIMM 활동 저장과 함께 둡니다.
+- 활동 `content` 는 server 가 JSON Schema 라이브러리 대신 같은 규칙을 코드(`problem/service/ActivityRules`)로 검사합니다(11/11, 칸마다 요청 JSON 경로로 400). 규칙을 바꾸면 이 파일과 `ActivityRules`·`ProblemActivityApiTest` 를 함께 고칩니다.

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/activity-content/task.schema.json",
+  "title": "RUN·MODIFY·MAKE 활동 content - 할 일(PRIMM-03·07)",
+  "description": "세 단계가 같은 모양이라 파일 하나입니다. task 는 마크다운이고 web 의 한 렌더러로 그립니다(SEC-01).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task"],
+  "properties": {
+    "task": { "type": "string", "minLength": 1, "maxLength": 5000 }
+  }
+}
