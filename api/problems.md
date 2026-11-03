@@ -39,9 +39,9 @@
 | PUT | `/api/problem-versions/{versionId}` | 기본 정보 저장(지문·입력 방식·시그니처·템플릿·허용 언어·제한) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-01, SEC-06 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}/test-cases` | 테스트케이스 통째 저장 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-02, SEC-05·06 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}/activities` | PRIMM 활동 통째 저장(순서 포함) | `PROBLEM_AUTHOR @ 본인 문제` | PRIMM-01·02·05 | 2주 |
-| PUT | `/api/problem-versions/{versionId}/reference-solutions` | 모범 답안 통째 저장 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 2주 |
-| POST | `/api/problem-versions/{versionId}/verify` | 모범 답안 검증 접수(202) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 2주 |
-| GET | `/api/problem-versions/{versionId}/verification` | 최근 검증 결과 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 2주 |
+| PUT | `/api/problem-versions/{versionId}/reference-solutions` | 모범 답안 통째 저장 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
+| POST | `/api/problem-versions/{versionId}/verify` | 모범 답안 검증 접수(202) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
+| GET | `/api/problem-versions/{versionId}/verification` | 최근 검증 결과 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
 | POST | `/api/problem-versions/{versionId}/publish` | 공개 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-02~04 | 구현됨 |
 
 ## 엔드포인트 상세
@@ -63,10 +63,11 @@
 
 **채점 입력과 검증 무효화**(JUDGE-03)
 
-- 해시 계산과 `verified_at` 무효화는 모범 답안 저장·검증(2주)과 함께 넣습니다. 1주 구현(11/6)에는 없고, 아래 행 잠금만 있습니다.
+- 해시 계산과 `verified_at` 무효화는 모범 답안 저장·검증과 함께 넣었습니다(11/10, server `GradingInputs`).
 
 - 채점 입력 = 입력 방식, 함수 시그니처, 제한 시간·메모리, 테스트케이스(순서·입력·기대 출력), 모범 답안(언어·코드).
 - 서버는 채점 입력을 정해진 순서의 JSON으로 만들어 SHA-256 **채점 입력 해시**를 계산하는 함수 하나를 둡니다. 저장·검증 시작·검증 반영이 모두 이 함수를 씁니다.
+  - 구현에서 정함(11/10): JSON 배열 `[입력 방식, [함수 이름, [[매개변수 이름, 타입]…], 반환 타입] 또는 null, 제한 시간, 메모리, [[seq, 입력, 기대 출력]…], [[언어, 코드]…]]`입니다. 시그니처는 저장 요청으로 만든 맵과 JSONB에서 읽은 맵의 키 순서가 달라 값만 꺼내 넣고, 케이스 종류(공개·숨김)·해설·가중치는 넣지 않습니다.
 - 저장 PUT 뒤 해시가 바뀌면 그 버전의 모든 `reference_solution.verified_at`을 지웁니다. 지문·템플릿·해설·가중치·활동만 바꾸면 그대로 둡니다.
 - 저장과 검증 반영은 `problem_version` 행 잠금(`SELECT … FOR UPDATE`)으로 차례로 처리합니다(SEC-04).
 
@@ -106,6 +107,9 @@
 | `gradingInput(problemVersionId)` | execution(채점·서버 실행) | 채점 입력 전체(HIDDEN 케이스, 모범 답안 ID·언어·코드 포함) |
 | `validateInput(problemVersionId, input)` | execution(`server-runs`의 `stdinData`) | FUNCTION이면 테스트케이스 `inputData`와 같은 검사(인자 JSON 배열, 길이 = 매개변수 수, 원소마다 추상 타입) 결과. STDIO는 검사 없음 |
 | `startVerification(problemVersionId, jobId)` | execution(검증 작업을 꺼낼 때) | Redis 작업 ID가 같으면 상태를 `RUNNING`으로 바꾸고 `gradingInput`과 같은 값, 다르면(더 새 작업이 있음) null이고 execution은 작업을 버림 |
+| `finishVerification(problemVersionId, jobId, solutions[])` | execution(검증 작업을 끝냈을 때, 11/10) | 없음. 위 'POST verify'의 반영과 알림 |
+
+- 구현(11/10): `gradingInput`·`validateInput`은 `GradingInputService`(`gradingInput`·`isValidInput`), `startVerification`·`finishVerification`은 `ProblemVerificationService`이고 셋 다 버전 행을 잠가 접수와 차례로 처리합니다.
 
 ### GET `/api/languages`
 
@@ -149,7 +153,7 @@
 ### POST `/api/problems/{problemId}/versions`
 
 - 본문 없음 → 201 `ProblemEditorResponse`(새 초안).
-- 최신 공개 버전의 기본 정보·테스트케이스·활동·모범 답안을 `version_no + 1` 초안으로 복사합니다. 채점 입력이 같으므로 `verified_at`도 복사합니다(지문 오타만 고치면 다시 검증하지 않고 공개). 1주 구현(11/7)은 기본 정보와 테스트케이스만 복사하고, 활동·모범 답안 복사는 그 저장 API(2주)와 함께 넣습니다(복제·학교 공개와 같음).
+- 최신 공개 버전의 기본 정보·테스트케이스·활동·모범 답안을 `version_no + 1` 초안으로 복사합니다. 채점 입력이 같으므로 `verified_at`도 복사합니다(지문 오타만 고치면 다시 검증하지 않고 공개). 모범 답안 복사는 11/10에 넣었고(`createdBy`는 복사한 사람), 활동 복사는 활동 저장 API(2주)와 함께 넣습니다(복제·학교 공개와 같음).
 - 이미 초안이 있으면 새로 만들지 않고 그 초안을 200으로 돌려줍니다. 응답이 201·200 두 가지라 OpenAPI에 두 응답을 모두 적었습니다(operationId `createProblemVersion`).
 - **[결정 대기](open-questions.md):** 한 번도 공개하지 않은 문제(1번 초안만 있음)는 위 문장대로면 그 초안 200이지만, 지금 구현(11/7)은 공개 버전을 먼저 찾으므로 409 `PROBLEM_NOT_PUBLISHED`입니다. 정하면 이 문장이나 구현을 고칩니다.
 - 동시에 두 번 오면 문제 행을 잠가(학교 공개와 같은 잠금) 차례로 처리하므로 하나만 201이고 나머지는 같은 초안 200입니다(SEC-04). 설계의 'UNIQUE (problem_id, version_no)에 걸린 쪽이 기존 초안 200' 대신 행 잠금을 썼고, 결과는 같습니다. PostgreSQL은 고유 제약 위반 뒤 같은 트랜잭션을 더 쓸 수 없어 기존 초안을 읽으려면 새 트랜잭션이 필요하기 때문입니다(구현에서 정함(11/7)).
@@ -159,7 +163,7 @@
 ### POST `/api/problems/{problemId}/clone`
 
 - 본문 없음 → 201 `ProblemEditorResponse`(새 문제).
-- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 1주 구현(11/6)은 기본 정보와 테스트케이스만 복사하고, 활동·모범 답안 복사는 그 저장 API(2주)와 함께 넣습니다.
+- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 모범 답안까지 복사하고(11/10), 활동 복사는 활동 저장 API(2주)와 함께 넣습니다.
 - 본인 문제에 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다. 남의 문제는 공개 버전만 보이므로(위 '볼 수 있는 문제') 공개 버전이 없으면 404입니다(구현에서 정함(11/6)).
 - 새 문제의 소유 범위는 만들기와 같은 규칙이고, `origin_problem_id` = 원본, 제목·태그를 복사합니다.
 - 원본 행에는 쓰지 않습니다. 복제본을 고쳐도 원본은 바뀌지 않습니다(JUDGE-05). 본인 문제도 복제할 수 있습니다(비슷한 문제 만들기).
@@ -168,7 +172,7 @@
 
 - 본문 없음 → 201 `ProblemResponse`(학교 문제).
 - `TEACHER` 문제만 됩니다(템플릿·학교 문제는 403). 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다.
-- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 원본 TEACHER 문제의 `owner_school_id`, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금). 교사가 부르면 원본의 학교는 호출자 학교와 같습니다. 학교가 없는 플랫폼 관리자도 `PROBLEM_AUTHOR` 전체 범위라 부를 수 있어 원본의 학교로 정했습니다(구현에서 정함(11/6)). 복사 범위는 복제와 같습니다(1주는 기본 정보·테스트케이스).
+- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 원본 TEACHER 문제의 `owner_school_id`, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금). 교사가 부르면 원본의 학교는 호출자 학교와 같습니다. 학교가 없는 플랫폼 관리자도 `PROBLEM_AUTHOR` 전체 범위라 부를 수 있어 원본의 학교로 정했습니다(구현에서 정함(11/6)). 복사 범위는 복제와 같습니다(11/10부터 모범 답안 포함, 활동은 2주).
 - 다시 공개하면 새 학교 문제를 만들지 않고, 이 문제로 만든 학교 문제에 새 버전으로 덧붙입니다. 원본 문제 행을 잠그고 처리해 두 번 눌러도 학교 문제는 하나입니다. 이때 학교 문제의 제목·태그도 원본에 맞춥니다(학교 문제는 직접 고치는 사람이 없음). 같은 공개 버전을 두 번 공개하면 같은 내용의 버전이 하나 더 붙습니다(구현에서 정함(11/6)).
 - 학교 문제는 소유 교사가 없어 아무도 직접 고치지 않고, 같은 학교 교사는 복제해서 고칩니다(JUDGE-05).
 
@@ -218,6 +222,7 @@
 - 요청: `SaveReferenceSolutionsRequest` → 200 `ProblemEditorResponse`. 초안만 됩니다.
 - 언어마다 하나(중복 400), 언어는 허용 언어 중에서, 코드 50,000자. 목록에 없는 언어의 답안은 지웁니다.
 - **여러 언어 규칙(JUDGE-03):** 모범 답안은 1개 이상이면 되고 모든 허용 언어에 있을 필요는 없습니다. 등록한 답안은 모두 모든 테스트케이스를 통과해야 공개합니다. 답안이 없는 허용 언어는 PUT 기본 정보의 타입·래퍼 검사로 채점할 수 있음만 보장합니다.
+- 구현에서 정함(11/10): 같은 언어의 답안은 행을 바꾸지 않고 코드만 고칩니다. 오류 경로는 `items[i].language`(같은 언어 두 번, 허용 언어가 아님)입니다. 기본 정보 저장에서 허용 언어를 빼면 그 언어의 모범 답안을 지웁니다(채점할 수 없고 출제 화면에 고칠 곳이 없어 공개가 막히기만 함).
 
 ### POST `/api/problem-versions/{versionId}/verify`
 
@@ -226,9 +231,9 @@
 
 | 순서 | 동작 |
 | --- | --- |
-| 접수 | Redis `problem:verify:{versionId}`(JSON, TTL 24시간 제안)에 작업 ID(`jobId`, UUID), 요청자 `userId`, 상태 `QUEUED`, 채점 입력 해시, 접수 시각을 둡니다. 같은 해시로 `QUEUED`·`RUNNING`인 작업이 있으면 새로 만들지 않고 그 작업을 202로 돌려줍니다. 새 작업이면 execution `enqueueVerification(problemVersionId, jobId)`를 부릅니다 |
+| 접수 | 초안 → 모범 답안·테스트케이스 각 1개 이상(409) → 빈도 제한(429) 순으로 봅니다(구현에서 정함(11/10)). Redis `problem:verify:{versionId}`(JSON, TTL 24시간 제안)에 작업 ID(`jobId`, UUID), 요청자 `userId`, 상태 `QUEUED`, 채점 입력 해시, 접수 시각을 둡니다. 같은 해시로 `QUEUED`·`RUNNING`인 작업이 있으면 새로 만들지 않고 그 작업을 202로 돌려줍니다. 새 작업이면 execution `enqueueVerification(problemVersionId, jobId)`를 부릅니다 |
 | 실행 | execution이 채점 대기열 `exec:queue:grade` 맨 뒤에 `verification:{problemVersionId}:{jobId}`로 넣고, 꺼낼 때 `startVerification`으로 상태를 `RUNNING`으로 바꾸며 입력을 받아 모든 모범 답안 × 모든 테스트케이스(SAMPLE·HIDDEN)를 같은 래퍼·엔진으로 돌립니다. `submission` 행을 만들지 않고 학생당 대기 제한에 들지 않습니다 |
-| 반영 | execution의 `ReferenceSolutionsVerified(problemVersionId, jobId, solutions[])`(트랜잭션 밖이라 `fallbackExecution = true`)를 받아 `jobId`가 Redis의 작업 ID와 같을 때만(다르면 더 새 작업이 있어 버림) 버전 행을 잠그고 해시를 다시 계산합니다. 같고 모두 통과면 `PASSED`와 모든 답안 `verified_at` = 지금, 하나라도 실패면 `FAILED`(`verified_at`은 NULL 그대로). 다르면(검증 중에 저장함) `OUTDATED`로 두고 `verified_at`을 쓰지 않습니다. 케이스 결과는 Redis 기록에 둡니다 |
+| 반영 | execution이 결과를 problems `finishVerification(problemVersionId, jobId, solutions[])`로 넘기면(설계의 이벤트 `ReferenceSolutionsVerified` 대신 시작과 같은 방향의 직접 호출, 구현에서 정함(11/10)) `jobId`가 Redis의 작업 ID와 같을 때만(다르면 더 새 작업이 있어 버림) 버전 행을 잠그고 해시를 다시 계산합니다. 같고 모두 통과면 `PASSED`와 모든 답안 `verified_at` = 지금, 하나라도 실패면 `FAILED`(`verified_at`은 NULL 그대로). 다르면(검증 중에 저장함) `OUTDATED`로 두고 `verified_at`을 쓰지 않습니다. 케이스 결과는 Redis 기록에 둡니다 |
 | 실패 | 케이스에 `SYSTEM_ERROR`가 있거나(엔진 오류) 접수 후 5분(제안값)이 지나도 끝나지 않으면 `ERROR`입니다. 시간 초과는 조회가 이 시각으로 판정하므로 따로 쓰지 않습니다 |
 | 알림 | Redis 기록의 요청자에게 STOMP `PROBLEM_VERIFICATION_FINISHED` |
 
@@ -261,7 +266,7 @@
 | 모범 답안 1개 이상 | `REFERENCE_SOLUTION_MISSING` | JUDGE-03(2주부터) |
 | 모든 모범 답안 `verified_at` 있음 | `REFERENCE_SOLUTION_NOT_VERIFIED` | JUDGE-03(2주부터) |
 
-- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개하고, 2주에 검증(JUDGE-03)과 함께 켭니다(아직 배포 전이라 검증 강화가 문제 되지 않음). `ACTIVITY_INVALID`도 활동 저장(2주)과 함께 판정하므로 1주 구현(11/6)이 판정하는 조건은 앞의 다섯 개입니다.
+- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개했고, 11/10에 검증(JUDGE-03)과 함께 켰습니다(아직 배포 전이라 검증 강화가 문제 되지 않음). `ACTIVITY_INVALID`는 활동 저장(2주)과 함께 판정하므로 지금 판정하는 조건은 일곱 개입니다.
 - 버전 행을 `SELECT … FOR UPDATE`로 잠근 뒤 초안인지 확인하고 `published_at`을 넣습니다. 이미 공개했으면(두 번 누름) 409 `VERSION_ALREADY_PUBLISHED`입니다. 설계의 조건부 `UPDATE … WHERE published_at IS NULL` 대신 저장 PUT과 같은 행 잠금을 썼고, 결과는 같습니다(구현에서 정함(11/6)).
 - 활동이 0개여도 공개합니다(제안값).
 - 조사 단계 추적 기록(`execution_trace`) 생성은 PRIMM-06(다음 단계)이라 공개 때 하지 않습니다.
@@ -288,6 +293,7 @@
 | server → 검증 요청자 | `/user/queue/problem-verifications` | `PROBLEM_VERIFICATION_FINISHED` | `problemVersionId`, `status`(`PASSED`·`FAILED`·`OUTDATED`·`ERROR`), `finishedAt` | JUDGE-03 |
 
 - 케이스별 결과는 싣지 않고 GET `verification`으로 받습니다.
+- 구현(11/10) 뒤 기준은 [`../contracts/stomp/problem-verifications.schema.json`](../contracts/stomp/problem-verifications.schema.json)입니다. web 출제 화면은 STOMP 연결(학생 화면과 함께) 전이라 진행 중이면 3초마다 GET으로 받습니다.
 
 ## 새로 만들거나 바꿀 DTO
 
@@ -327,7 +333,7 @@
 | `isOwner` | `Boolean` | 본인 문제. 편집 가능 = `isOwner && version.publishedAt == null` |
 | `schoolProblemId` | `Long?` | 이 문제를 학교에 공개해 만든 학교 문제 |
 
-1주에는 `activities`·`referenceSolutions`가 빈 목록이고 `verification` 필드는 없습니다. 필드의 타입 `ProblemVerificationResponse`와 `shared`로 옮길 `TestResultStatus`가 2주 범위라서이고, 2주에 nullable 필드로 더합니다(호환되는 변경, 구현에서 정함(11/6)).
+1주에는 `activities`·`referenceSolutions`가 빈 목록이고 `verification` 필드는 없었습니다. 11/10에 `referenceSolutions`를 채우고 `verification`을 nullable 필드로 더했으며(호환되는 변경), `TestResultStatus`·`TestCaseKind`를 `shared`로 옮겼습니다. `activities`는 활동 저장(2주)과 함께 채웁니다.
 
 **`ProblemVersionSummaryResponse`**: `id: Long`, `versionNo: Int`, `createdAt: Instant`, `publishedAt: Instant?`
 
@@ -357,7 +363,7 @@
 | `solutions[]` | | 언어별 결과 |
 | `solutions[].language` | `String` | |
 | `solutions[].passed` | `Boolean?` | 끝나기 전 null |
-| `solutions[].cases[]` | | `testCaseId: Long`, `seq: Short`, `kind: TestCaseKind`, `status: TestResultStatus`, `timeMs: Int?`, `memoryKb: Int?`, `errorType: String?`, `errorLine: Int?`, `outputExcerpt: String?`(실제 출력 발췌, HIDDEN 포함, 길이는 execution 발췌와 같음) |
+| `solutions[].cases[]` | | `testCaseId: Long`, `seq: Short`, `kind: TestCaseKind`, `status: TestResultStatus`, `timeMs: Int?`, `memoryKb: Int?`, `errorType: String?`, `errorLine: Int?`, `outputExcerpt: String?`(실제 출력 발췌, HIDDEN 포함, 길이는 execution 발췌와 같음), `errorMessage: String?`(오류 원문 앞 2,000자 - 컴파일러 메시지·stderr. 교사 화면의 검증 실패 풀이용, 구현에서 정함(11/10)) |
 
 **열거형**(web은 모르는 값을 기본 처리)
 
