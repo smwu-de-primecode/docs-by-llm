@@ -65,7 +65,7 @@ web과 server를 함께 배포하더라도, 아래 경우에는 이전 코드와
 
 - **제공하는 쪽을 먼저 배포합니다.** server가 먼저, web·collab·봇이 나중입니다. server는 알 수 없는 요청 필드를 거부하므로(SEC-06), 새 필드를 보내는 web이 먼저 나가면 이전 server가 400을 냅니다.
 - **요청은 엄격하게, 응답과 메시지는 너그럽게 읽습니다.**
-  - server: 알 수 없는 요청 필드 거부(지금 설정 유지).
+  - server: 알 수 없는 요청 필드와 다른 타입의 스칼라 값 거부(지금 설정 유지, 아래 '데이터 형식').
   - web·collab·봇: 응답과 STOMP 메시지의 모르는 필드는 무시하고, 모르는 `type`의 메시지는 버립니다. 모르는 열거형 값은 기본 처리하고, 모르는 오류 코드는 `message`를 그대로 보여 줍니다.
   - web: server 열거형을 다루는 `switch`에는 `default`를 둡니다.
   - collab: server 응답을 런타임 스키마로 검증할 때 추가 필드를 허용합니다(`__proto__`·`constructor` 거부는 유지, SEC-06).
@@ -123,6 +123,9 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | POST | `/api/problem-versions/{versionId}/publish` | → 200 `ProblemEditorResponse` | JUDGE-02~04 |
 
 - 문제 출제 API는 2주에 `ProblemEditorResponse.verification` 필드를 더하고(호환), 공개 조건에 모범 답안 검증을 켭니다. 공개 조건은 [problems.md](problems.md) '공개'에 미리 정한 동작 변경이고, 그 값은 이미 `PublishBlocker`에 있습니다.
+- 11/9에 동결 API를 포함한 모든 요청의 처리를 두 가지 바꿨습니다(SEC-06·07).
+  - 스칼라 타입 자동 변환 끔(server f6edb29, 아래 '데이터 형식'): 위 표의 검증 강화라 깨지는 변경이지만, SEC-06 수용 기준(잘못된 타입의 요청은 모두 400)을 맞추려고 확장 → 전환 → 정리 없이 바로 적용했습니다. 선언한 타입대로 보내는 요청(orval 생성 타입을 따른 요청)은 그대로 받고, 다른 타입을 보내 server가 바꿔 받던 요청만 400 `INVALID_REQUEST`가 됩니다.
+  - 읽지 못하는 쿼리 문자열과 와일드카드 `Content-Type`의 500을 400 `INVALID_REQUEST`로(server 6ede436·6d083ea, 아래 '오류'): 예상하지 못한 오류(500)를 형식 오류로 바꾼 것이라 호환되는 변경으로 봅니다(아래 '목록'의 `page` 상한과 같음).
 
 ## 확장
 
@@ -172,6 +175,7 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 
 - 본문은 지금과 같은 `{code, message, fieldErrors?}`입니다. `code`가 약속이고, `message`는 화면 문구라 바꿔도 됩니다.
 - 입력 칸 하나의 문제는 400 `VALIDATION_FAILED`와 `fieldErrors[].field`(요청 JSON 경로, 예 `functionSignature.params[0].type`)로, 상태 때문에 안 되는 요청은 409와 영역별 코드로 답합니다.
+- 요청 형식의 문제는 400 `INVALID_REQUEST`입니다. 예: 깨진 JSON, 모르는 필드, 다른 타입의 스칼라 값(아래 '데이터 형식'), 문자열의 NUL 문자(U+0000), 읽지 못하는 쿼리 문자열(잘못된 퍼센트 인코딩·UTF-8, 매개변수 1000개 초과, server 6ede436), 본문 요청의 와일드카드 `Content-Type`(type이나 subtype이 `*`, 로그인 전 요청 포함, server 6d083ea).
 - **볼 수 없는 자원은 없는 것처럼 404 `RESOURCE_NOT_FOUND`로 답합니다.** 다른 학생의 제출 ID로 존재 여부를 알아낼 수 없게 하기 위해서입니다(SEC-08). 볼 수는 있지만 그 동작을 할 권한이 없으면 403 `FORBIDDEN`입니다.
 - 영역 문서에는 공통 오류(400 `VALIDATION_FAILED`, 401, 403 `FORBIDDEN`, 404 `RESOURCE_NOT_FOUND`)를 반복하지 않고, 그 엔드포인트에만 있는 코드만 적습니다.
 - 새로 추가하는 공통 코드
@@ -184,6 +188,7 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 ### 데이터 형식
 
 - JSON. 필드는 camelCase, 열거형은 UPPER_SNAKE 문자열입니다.
+- 요청 JSON 본문의 스칼라 값은 DTO에 선언한 타입 그대로 보냅니다. server는 다른 타입을 바꿔 받지 않고 400 `INVALID_REQUEST`로 답합니다(SEC-06, server f6edb29). 숫자·불리언 자리의 문자열(`"1"`·`"true"`·`""`), 숫자 자리의 불리언과 불리언 자리의 숫자, 문자열 자리의 숫자·불리언, 정수 자리의 소수(`5.9`, `5.0`도), 열거형 자리의 숫자·숫자 문자열(`0`·`"0"`)이 그렇습니다. 소수 자리의 정수(`1` → `1.0`)만 같은 값이라 받습니다.
 - ID는 정수(`bigint`)입니다. 로그인 ID 외에 문자열 ID를 쓰지 않습니다.
 - 차시 ID는 경로·요청·응답·STOMP·server 내부 이벤트 어디서나 `lessonId`라고 부릅니다. 로그인 세션과 헷갈리지 않게 하기 위해서이고, DB 컬럼 `session_id`와 Redis 키는 설계서대로 둡니다.
 - 시각은 ISO 8601 UTC(`2026-11-16T01:00:00Z`), 단위는 필드 이름에 붙입니다(`timeLimitMs`, `memoryLimitKb`, `inactiveSeconds`).
