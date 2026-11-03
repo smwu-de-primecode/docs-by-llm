@@ -158,26 +158,105 @@
 
 1. 꺼내면 `status = JUDGING`, 모든 테스트케이스의 `submission_result`를 `PENDING`으로 만들고 `totalCount`를 채운 뒤 `SUBMISSION_UPDATED`를 보냅니다.
 2. 케이스마다 엔진에 보냅니다. FUNCTION은 `harness_template` + `type_map`으로 만든 래퍼, STDIO는 소스 그대로이고, 입력은 모두 표준 입력으로 줍니다(소스에 끼워 넣지 않음, SEC-05). 제한은 서버 실행과 같습니다. 실패한 케이스가 있어도 모든 케이스를 돌립니다(케이스별 통과 여부, JUDGE-14).
-3. 엔진 결과를 아래처럼 바꿉니다(엔진 어댑터 몫, 엔진별 원래 값은 judgement ADR-001).
+3. 엔진 결과를 아래처럼 바꿉니다. go-judge 원래 값을 엔진 중립 결과(괄호 안 `RunStatus`·`ExecutionResult`)로 바꾸는 것은 엔진 어댑터이고(아래 '엔진 어댑터와 채점 래퍼', 구현에서 정함(11/9)), 그 결과를 케이스 상태로 바꾸는 것은 채점입니다.
 
 | 엔진 결과 | 케이스 상태(`TestResultStatus`) | 서버 실행(`RunOutcome`) |
 | --- | --- | --- |
-| 컴파일 실패(Kotlin·Java 컴파일 오류, Python `SyntaxError`·`IndentationError`) | `COMPILE_ERROR` | `COMPILE_ERROR` |
-| 시간 초과 | `TIME_LIMIT_EXCEEDED` | `TIMEOUT` |
-| 메모리 초과(종료 코드 137 + 메모리가 상한 근처) | `MEMORY_LIMIT_EXCEEDED` | `MEMORY_LIMIT` |
-| 출력 초과 | `RUNTIME_ERROR` + `errorType = OutputLimitExceeded`(제안값) | `RUNTIME_ERROR` + 같은 `errorType` |
-| 그 밖의 비정상 종료 | `RUNTIME_ERROR` | `RUNTIME_ERROR` |
-| 정상 종료, 출력 일치 / 불일치 | `PASSED` / `WRONG_ANSWER` | `OK` |
-| 엔진 호출 실패(1회 재시도 뒤) | `SYSTEM_ERROR` | `FAILED`(작업 상태) |
+| 컴파일 실패(Kotlin·Java `CompileError`, Python `SyntaxError`·`IndentationError`. Python은 컴파일 단계가 없어 어댑터 결과는 `RUNTIME_ERROR`) | `COMPILE_ERROR` | `COMPILE_ERROR` |
+| 시간 초과(`TIME_LIMIT`) | `TIME_LIMIT_EXCEEDED` | `TIMEOUT` |
+| 메모리 초과(`MEMORY_LIMIT`) | `MEMORY_LIMIT_EXCEEDED` | `MEMORY_LIMIT` |
+| 출력 초과(`OUTPUT_LIMIT`) | `RUNTIME_ERROR` + `errorType = OutputLimitExceeded`(제안값) | `RUNTIME_ERROR` + 같은 `errorType` |
+| 그 밖의 비정상 종료(`RUNTIME_ERROR`) | `RUNTIME_ERROR` | `RUNTIME_ERROR` |
+| 정상 종료(`OK`), 출력 일치 / 불일치 | `PASSED` / `WRONG_ANSWER` | `OK` |
+| 엔진 호출 실패(`EngineError`, 1회 재시도 뒤) | `SYSTEM_ERROR` | `FAILED`(작업 상태) |
 
 4. 출력 비교(제안값): FUNCTION은 반환값 JSON을 값으로 비교, STDIO는 줄 끝 공백과 마지막 줄바꿈을 무시합니다.
 5. 저장: `outputExcerpt`는 실제 출력 앞 1,000자, `errorMessage`는 오류 원문(컴파일러 메시지·stderr) 앞 2,000자입니다(`errorLine`·`errorMessage` 저장은 **DB 변경 필요(결정 대기)**, '새로 만들거나 바꿀 DTO'). SAMPLE·HIDDEN 모두 저장하고, 학생에게 HIDDEN은 상태만 줍니다.
-6. **`errorType`·`errorLine`(JUDGE-13):** `errorType`은 원래 오류 이름입니다(Python 예외 이름, Java·Kotlin 예외 단순 이름, 컴파일 오류는 첫 오류 문구에서 파일 위치와 `error:`를 뺀 것, 100자 이내). `errorLine`은 학생 코드 기준 줄입니다. 래퍼 안에 학생 코드가 들어가면 래퍼에서 학생 코드가 시작하는 줄만큼 빼고, 학생 코드 밖의 줄이면 null입니다. 한국어 이름·힌트는 web의 언어별 사전이 찾습니다. 예외는 이름으로, 컴파일 오류는 문구에 식별자가 섞이므로 언어별 문구 패턴(대소문자 무시, 예: Kotlin `Unresolved reference`·`Type mismatch`, Java `cannot find symbol`·`incompatible types`·`';' expected`)으로 찾습니다. server는 원문을 바꾸지 않고 분류 코드를 만들지 않습니다. 사전에 없으면 `errorMessage`(서버 실행은 `stderr`) 원문만 보입니다.
+6. **`errorType`·`errorLine`(JUDGE-13):** `errorType`은 원래 오류 이름입니다(Python 예외 이름, Java·Kotlin 예외 단순 이름, 컴파일 오류는 첫 오류 문구에서 파일 위치와 `error:`를 뺀 것, 100자 이내). `errorLine`은 학생 코드 기준 줄입니다. 래퍼 안에 학생 코드가 들어가면 래퍼에서 학생 코드가 시작하는 줄만큼 빼고, 학생 코드 밖의 줄이면 null입니다(11/9: 학생 코드가 래퍼 맨 앞이라 빼는 줄은 0, 아래 '오류 줄 기준'). 한국어 이름·힌트는 web의 언어별 사전이 찾습니다. 예외는 이름으로, 컴파일 오류는 문구에 식별자가 섞이므로 언어별 문구 패턴(대소문자 무시, 예: Kotlin `Unresolved reference`·`Type mismatch`, Java `cannot find symbol`·`incompatible types`·`';' expected`)으로 찾습니다. server는 원문을 바꾸지 않고 분류 코드를 만들지 않습니다. 사전에 없으면 `errorMessage`(서버 실행은 `stderr`) 원문만 보입니다.
 7. 최종 상태: 모두 `PASSED`면 `ACCEPTED`, 컴파일 실패면 `COMPILE_ERROR`, `SYSTEM_ERROR` 케이스가 있으면 `SYSTEM_ERROR`, 그 밖에는 `seq` 순서로 처음 실패한 케이스의 상태입니다. `passedCount`는 통과 케이스 수이고 `weight`는 4주에 쓰지 않습니다.
 8. **한 번만 반영(JUDGE-15):** 케이스 결과는 엔진 작업 ID(`executor_ref`, 고유)로 행을 찾아 `PENDING`일 때만 바꿉니다. 최종 상태는 `JUDGING`일 때만 낙관적 락(`lock_version`)으로 한 번 반영하고, 늦게 온 중복 결과는 버립니다.
 9. 끝나면 `SUBMISSION_UPDATED`를 보내고 `SubmissionJudged`를 냅니다.
 
 **모범 답안 검증(JUDGE-03):** problems가 `enqueueVerification(problemVersionId, jobId)`로 맡긴 작업 하나를 채점 대기열 멤버 하나로 넣습니다. 꺼내면 problems `startVerification(problemVersionId, jobId)`로 모범 답안과 채점 입력을 받고(null이면 더 새 작업이 있어 버림), 모든 답안 × 모든 케이스를 위 2~6과 같이 돌립니다. 결과는 `submission_result`에 쓰지 않고 `ReferenceSolutionsVerified` 이벤트로 넘깁니다. 작업 ID·채점 입력 해시 비교와 반영은 problems.md가 합니다.
+
+### 엔진 어댑터와 채점 래퍼(내부, 구현에서 정함(11/9))
+
+server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래퍼 생성기)입니다. 대기열·채점과는 아직 잇지 않았고(11/10~), 공개 엔드포인트가 없어 위 엔드포인트 상태는 그대로입니다.
+
+**엔진 인터페이스**
+
+- 엔진 호출은 `execution/engine/ExecutionEngine` 한 곳이고 구현은 `GoJudgeEngine`입니다. Piston으로 되돌리면 구현만 바꿉니다([ADR-001](../adr/001-execution-engine.md) '되돌리기').
+- `execute(program, stdins, limits)`는 컴파일 한 번(컴파일 명령이 있는 언어) → 입력마다 실행 → 컴파일 결과 캐시 삭제 순서입니다. 결과는 `Finished`(입력 순서의 `RunResult`: `status`, `stdout`, `stderr`, `exitCode`, `timeMs`, `memoryKb`), `CompileError`(컴파일러 `stdout`·`stderr`), `EngineError`(로그용 이유) 셋입니다.
+- 엔진 오류가 나면 남은 입력을 돌리지 않고 `EngineError`로 끝냅니다. 위 '엔진 호출이 실패하면 한 번 다시 시도'는 호출하는 쪽(대기열·채점)이 `execute` 전체를 다시 부르는 것입니다.
+- 명령은 언어 데이터(`source_file`·`compile_command`·`compile_output`·`run_command`)로만 만들고 언어 이름으로 나누지 않습니다(JUDGE-10). 실행 환경 변수(`PATH`·`JAVA_HOME`·`LANG`·`HOME`)는 엔진 이미지 경로의 고정값입니다.
+
+**제한 계산과 상한**(JUDGE-12, 상한은 제안값)
+
+| 항목 | 실행 | 컴파일 |
+| --- | --- | --- |
+| CPU 시간 | min(`time_limit_ms` × `time_factor`, 3초) | 10초 |
+| 실제 시간 | min(CPU 시간 × 2, 6초) | 20초 |
+| 메모리 | min(`memory_limit_kb`, 256 MiB) | 1 GiB |
+| 프로세스·스레드 수 | 64 | 64 |
+| stdout·stderr | 각 64 KiB | 각 64 KiB |
+
+- 계산은 `RunLimits.of`, 상한은 `ExecutionLimits` 상수 한 곳입니다. 엔진 요청에는 ms → ns, KiB → 바이트로 바꿔 넣습니다.
+- 위 '서버 실행'의 제한(`time_limit_ms × time_factor`, `memory_limit_kb`)과 '채점 처리' 2의 제한은 이 표의 실행 열입니다.
+
+**컴파일 결과 캐시와 삭제**
+
+- 컴파일 결과 파일(`compile_output`)을 엔진 캐시(`copyOutCached`)에 두고, 입력마다 그 파일 ID를 `copyIn`으로 넣어 실행합니다. 컴파일은 `execute` 한 번(입력 여러 개)에 한 번입니다. 컴파일이 없는 Python은 소스를 입력마다 넣습니다.
+- 캐시는 끝나면 `DELETE /file/{id}`로 지웁니다. 컴파일 오류·엔진 오류·예외에도 지우고, 삭제 실패는 경고 로그만 남깁니다(남은 파일은 엔진 `-file-timeout`이 정리).
+- Java는 래퍼·학생 코드의 클래스 파일 여러 개를 `code.jar` 하나로 묶어 캐시합니다(db-artifacts `c4f459f`, ADR-001 대가 표). Kotlin은 처음부터 `code.jar` 하나입니다.
+
+**결과 변환**(구현 그대로, 위에서부터 처음 맞는 것)
+
+| 순서 | go-judge 실행 결과 | 어댑터 결과 |
+| --- | --- | --- |
+| 1 | `Internal Error`·`File Error`·모르는 상태. HTTP 오류, 연결 실패, 응답 시간 초과(설정 기본값 연결 2초·응답 30초), 응답 해석 실패, 결과 수가 1이 아님, 토큰 없음(엔진을 부르지 않음) | `EngineError` |
+| 2 | `Output Limit Exceeded`, stdout(UTF-8)이 65,536바이트 초과, 또는 `Accepted`가 아니고 stderr에 `File too large` | `OUTPUT_LIMIT` |
+| 3 | `Time Limit Exceeded` | `TIME_LIMIT` |
+| 4 | `Memory Limit Exceeded`, 또는 `Accepted`가 아니고 stderr에 `OutOfMemoryError` | `MEMORY_LIMIT` |
+| 5 | `Accepted` | `OK` |
+| 6 | `Nonzero Exit Status`·`Signalled`·`Dangerous Syscall`(마지막은 경고 로그) | `RUNTIME_ERROR` |
+
+- 출력 초과를 시간 초과보다 먼저 봅니다. 무한 출력하는 JVM 코드는 쓰기 오류를 무시하고 CPU 시간 상한까지 돌기 때문입니다.
+- 컴파일 요청은 `Accepted`이고 캐시 파일 ID가 있으면 실행으로 넘어갑니다. `Accepted`인데 캐시 파일 ID가 없거나 `Internal Error`·`File Error`·모르는 상태면 `EngineError`, 그 밖(0이 아닌 종료 코드, 컴파일 시간·메모리 초과 등)은 `CompileError`입니다.
+- 엔진 응답은 어댑터 전용 JSON 읽기 설정으로 읽습니다. 앱 설정의 NUL 문자 거부·모르는 필드 거부가 학생 출력과 엔진 필드에 걸리지 않게 하기 위해서입니다.
+- 출력 비교, `TestResultStatus`·`RunOutcome`·`errorType`·`errorLine` 만들기, 응답 길이 자르기는 채점(11/11)이 합니다.
+
+**채점 래퍼와 학생 함수 관례**(JUDGE-10, SEC-05)
+
+- STDIO는 학생 코드를 그대로 소스로 씁니다(Java는 `Main` 클래스의 `main`, Kotlin은 `fun main()`).
+- FUNCTION은 언어의 `harness_template`(db-artifacts `R__programming_languages.sql`, Python·Java·Kotlin 모두 채움)의 자리 표시 3개를 `String.replace`로만 바꿉니다(템플릿 엔진·eval 없음). 자리 표시와 관례는 R__ 파일 머리 주석에도 있습니다.
+
+| 자리 표시 | 넣는 값 |
+| --- | --- |
+| `{{SOLUTION}}` | 학생 코드 글자 그대로. 템플릿 맨 앞에 한 번이어야 하고, 생성기가 마지막에 바꿔 학생 코드 안의 자리 표시 글자는 그대로 남음 |
+| `{{INVOKE}}` | 함수 호출. 시그니처 함수 이름 + 매개변수 위치별 읽기 함수(예: `solution(readIntArray(args[0]), readString(args[1]))`) |
+| `{{WRITE}}` | 반환 타입의 쓰기 함수 이름(예: `writeLongArray`) |
+
+- 읽기·쓰기 함수 이름은 `read`·`write` + `Int`·`Long`·`Bool`·`String`(배열은 뒤에 `Array`)이고, 추상 타입 8개 모두 템플릿 안에 있습니다.
+- 입력은 표준 입력의 인자 JSON 배열(테스트케이스 `inputData` 형식)을 `args`로 읽습니다. 소스에 넣는 값은 검사한 함수 이름·타입별 함수 이름과 학생 코드뿐입니다.
+- **반환값 JSON 줄:** 래퍼는 학생 출력 뒤에 줄바꿈 + 반환값(공백 없는 JSON, 문자열은 UTF-8 그대로) + 줄바꿈을 씁니다. 그래서 반환값은 stdout의 마지막 줄이고, 학생이 줄바꿈 없이 출력해도 반환값 줄과 섞이지 않습니다.
+
+| 언어 | 학생 코드 관례 |
+| --- | --- |
+| Python | 최상위 `def`. 래퍼 이름은 `_primecode_main()` 안에만 있음 |
+| Kotlin | 최상위 `fun`. `main` 함수를 두지 않음(래퍼가 `main`) |
+| Java | `class Solution`(public 아님)의 static 메서드. `Main` 클래스와 package 선언을 두지 않음(래퍼가 `Main`) |
+
+- 함수 이름으로 받지 않는 이름: 읽기·쓰기 함수 16개, `args`, `primecode`로 시작하는 이름(대소문자·앞 밑줄 무시, 래퍼 안 다른 이름의 접두어)입니다(`HarnessGenerator.isReservedName`). 같으면 학생 함수 대신 래퍼 이름이 먼저 불리기 때문입니다. 기본 정보 저장도 같은 검사로 400입니다([problems.md](problems.md)). 언어 예약어(`lambda`·`class` 등)는 아직 거르지 않습니다.
+
+**오류 줄 기준**(JUDGE-13)
+
+- 학생 코드가 래퍼 파일 맨 앞이라, 엔진이 알려 준 줄 번호가 그대로 학생 코드 기준 줄입니다.
+- 생성기는 학생 코드 줄 수(`solutionLineCount`, CRLF·LF·CR을 세고 마지막 줄바꿈 뒤는 세지 않음)를 함께 줍니다. 이보다 큰 줄은 래퍼 줄이라 `errorLine`은 null입니다. 런타임 오류와 Kotlin·Java 컴파일 오류의 줄이 이 기준과 맞는 것을 실제 엔진으로 확인했습니다. stderr에서 줄 번호를 읽는 것은 채점(11/11)입니다.
+
+**테스트**(실제 엔진 테스트는 로컬 전용, 관제 결정(11/9))
+
+- 엔진 없이 도는 테스트(`GoJudgeEngineTest`: 가짜 HTTP 엔진으로 요청 모양·결과 변환·캐시 삭제·엔진 오류, `HarnessGeneratorTest`: DB의 실제 R__ 래퍼로 소스 모양, `RunLimitsTest`)는 기본 `./gradlew test`와 CI에서 돕니다.
+- 실제 go-judge 엔진 테스트(`GoJudgeEngineLiveTest`, 태그 `engine`)는 `./gradlew engineTest`로 로컬에서만 돌고 CI에서는 건너뜁니다. 세 언어 래퍼 왕복, 여러 클래스 Java, 오류 줄, 시간·메모리·출력·프로세스 제한, 네트워크 차단, 캐시 삭제, 틀린 토큰을 봅니다. 엔진은 judgement 폴더에서 `ENGINE=go-judge scripts/start-engine.sh`로 띄웁니다.
 
 ### 코드 변경 판정(내부, PRIMM-10·AI-03의 '시도')
 
