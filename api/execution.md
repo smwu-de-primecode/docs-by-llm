@@ -171,7 +171,7 @@
 | 엔진 호출 실패(`EngineError`, 1회 재시도 뒤) | `SYSTEM_ERROR` | `FAILED`(작업 상태) |
 
 4. 출력 비교(제안값): FUNCTION은 반환값 JSON을 값으로 비교, STDIO는 줄 끝 공백과 마지막 줄바꿈을 무시합니다.
-5. 저장: `outputExcerpt`는 실제 출력 앞 1,000자, `errorMessage`는 오류 원문(컴파일러 메시지·stderr) 앞 2,000자입니다(`errorLine`·`errorMessage` 저장은 **DB 변경 필요(결정 대기)**, '새로 만들거나 바꿀 DTO'). SAMPLE·HIDDEN 모두 저장하고, 학생에게 HIDDEN은 상태만 줍니다.
+5. 저장: `outputExcerpt`는 실제 출력 앞 1,000자, `errorMessage`는 오류 원문(컴파일러 메시지·stderr) 앞 2,000자입니다(`errorLine`·`errorMessage`는 11/11 V2 컬럼). SAMPLE·HIDDEN 모두 저장하고, 학생에게 HIDDEN은 상태만 줍니다.
 6. **`errorType`·`errorLine`(JUDGE-13):** `errorType`은 원래 오류 이름입니다(Python 예외 이름, Java·Kotlin 예외 단순 이름, 컴파일 오류는 첫 오류 문구에서 파일 위치와 `error:`를 뺀 것, 100자 이내). `errorLine`은 학생 코드 기준 줄입니다. 래퍼 안에 학생 코드가 들어가면 래퍼에서 학생 코드가 시작하는 줄만큼 빼고, 학생 코드 밖의 줄이면 null입니다(11/9: 학생 코드가 래퍼 맨 앞이라 빼는 줄은 0, 아래 '오류 줄 기준'). 한국어 이름·힌트는 web의 언어별 사전이 찾습니다. 예외는 이름으로, 컴파일 오류는 문구에 식별자가 섞이므로 언어별 문구 패턴(대소문자 무시, 예: Kotlin `Unresolved reference`·`Type mismatch`, Java `cannot find symbol`·`incompatible types`·`';' expected`)으로 찾습니다. server는 원문을 바꾸지 않고 분류 코드를 만들지 않습니다. 사전에 없으면 `errorMessage`(서버 실행은 `stderr`) 원문만 보입니다.
 7. 최종 상태: 모두 `PASSED`면 `ACCEPTED`, 컴파일 실패면 `COMPILE_ERROR`, `SYSTEM_ERROR` 케이스가 있으면 `SYSTEM_ERROR`, 그 밖에는 `seq` 순서로 처음 실패한 케이스의 상태입니다. `passedCount`는 통과 케이스 수이고 `weight`는 4주에 쓰지 않습니다.
 8. **한 번만 반영(JUDGE-15):** 케이스 결과는 엔진 작업 ID(`executor_ref`, 고유)로 행을 찾아 `PENDING`일 때만 바꿉니다. 최종 상태는 `JUDGING`일 때만 낙관적 락(`lock_version`)으로 한 번 반영하고, 늦게 온 중복 결과는 버립니다.
@@ -328,9 +328,10 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 제출 채점 | `SubmissionGrader`. `QUEUED`일 때만 `JUDGING`과 케이스 `PENDING` 행(`executor_ref` = `{submissionId}:{testCaseId}`)을 만들고, 끝나면 `JUDGING`일 때만 `PENDING` 행을 채우고 최종 상태를 씁니다. 두 단계 모두 낙관적 락(`lock_version`)·고유 제약에 걸리면 다른 작업자가 먼저 한 것으로 보고 버립니다. 같은 제출을 두 번 꺼내도 엔진은 한 번입니다 |
 | 제출 접수 | 고유 제약 위반이 트랜잭션을 망가뜨려 저장만 따로(`TransactionTemplate`) 하고, 위반이면 같은 키를 다시 찾습니다. 응답 202·200을 OpenAPI에 함께 적었습니다(operationId `createSubmission`) |
 | 학생 과제 범위 | assignment `StudentAssignments.requireSolvable`(공통 접수 조건 1~4). 진로(도전·연습) 대상 버전은 PRIMM-10과 함께 넣고, 지금은 과제의 기본 버전만 풉니다(409 `PROBLEM_VERSION_NOT_AVAILABLE`은 아직 쓰지 않음). 차시는 lesson `ActiveLessons.findActiveLessonId` |
-| 서버 내부 이벤트 | `SubmissionAccepted`·`SubmissionJudged`·`CodeRunRecorded`와 `codeChanged` 판정은 아직 내지 않습니다. 받는 곳(learning 진행률 PRIMM-09, dashboard)을 만들 때 함께 넣습니다 |
+| 서버 내부 이벤트 | `SubmissionJudged`는 11/11부터 최종 판정을 반영하는 트랜잭션에서 냅니다(필드는 `submissionId`·`userId`·`assignmentId`·`problemVersionId`·`status`·`passedCount`·`totalCount`·`judgedAt`, 받는 곳은 learning 첫 통과 시각). `SubmissionAccepted`·`CodeRunRecorded`·`codeChanged`는 받는 곳(dashboard, 시도 수)과 함께 넣습니다 |
 | 모범 답안 검증 | `VerificationRunner`가 problems `startVerification` → 답안마다 `CaseJudge` → `finishVerification`을 부릅니다(설계의 `ReferenceSolutionsVerified` 이벤트 대신 직접 호출) |
-| 케이스 결과 응답 | `SubmissionResultResponse`에 `kind`·`seq`를 더했습니다. `errorLine`·`errorMessage`는 DB 컬럼 결정 대기라 아직 없습니다(채점 결과 `CaseResult`에는 있음, 모범 답안 검증 응답은 Redis라 둘 다 줌) |
+| 케이스 결과 응답 | `SubmissionResultResponse`에 `kind`·`seq`·`errorLine`·`errorMessage`를 더했습니다. 오류 줄·원문은 11/11 db-artifacts V2의 `submission_result.error_line`·`error_message`에 저장하고, 학생에게는 SAMPLE 케이스 것만 줍니다 |
+| 실제 엔진 확인 | `SubmissionLiveTest`(`engineTest`)가 접수·대기열·채점·조회를 실제 API로, 엔진만 실제 go-judge로 돌려 Python 접수→채점→조회, 무한 루프(시간 초과)·512MiB(메모리 초과)·무한 출력(`OutputLimitExceeded`)·포크 폭탄이 상한 안에서 끝나고 다음 학생이 통과, 숨김 입력을 예외 문구에 실어도 학생 응답에 없음, Kotlin·Java 표준 입출력 통과를 봅니다(11/11 중간 점검) |
 | 테스트 | API 테스트는 작업자·주기 작업을 끄고(`workers=0`, `scheduled=false`) 가짜 엔진(`ScriptedEngine`)으로 `runOnce`·`QueueMaintenance`를 직접 부릅니다. 시작 전에 대기열 두 키를 비웁니다(같은 Redis를 쓰는 지난 테스트의 작업) |
 
 ## 실시간 메시지
@@ -402,7 +403,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 
 - `from(result, isSampleCase)`를 `forStudent`·`forTeacher`로 바꿉니다. `forStudent`의 HIDDEN 케이스는 `testCaseId`·`kind`·`seq`·`status`만 채우고 나머지는 null입니다.
 - `TestCaseKind`를 `problem.domain`에서 `shared`로 옮깁니다(`PrimmStage`와 같은 이유).
-- **DB 변경 필요(결정 대기):** V1 `submission_result`에 `errorLine`·`errorMessage`를 담을 컬럼이 없습니다. 안은 `error_line integer CHECK (error_line > 0)`, `error_message text` 추가입니다.
+- V1 `submission_result`에 없던 `error_line integer CHECK (error_line > 0)`, `error_message text`를 11/11 db-artifacts V2로 더했습니다.
 
 **`SubmissionSummaryResponse`(새, 목록용).** 목록에서 코드(최대 50,000자)를 빼려고 둡니다.
 
