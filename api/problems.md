@@ -182,7 +182,7 @@
 | `allowedLanguages[i]` | 활성 언어, 중복 없음. 모범 답안이 있는 언어는 뺄 수 없음(답안을 먼저 지움, 모범 답안 저장 API와 함께 2주). FUNCTION이면 `harness_template`이 있는 언어만. 11/9에 Python·Java·Kotlin의 래퍼를 채워(db-artifacts `47687fe`) FUNCTION 문제가 세 언어 모두에서 이 검사를 통과합니다. 그 전에는 실제 언어 행의 래퍼가 비어 있어 FUNCTION 문제는 이 칸 오류였고, server 테스트는 래퍼 자리를 넣은 자기 언어 행을 썼습니다 |
 | `starterCode.<언어>` | 키는 허용 언어 중에서, 코드당 50,000자(제출과 같음). 빠진 언어는 공개 조건에서 막음 |
 | `functionSignature` | FUNCTION이면 필수, STDIO면 null |
-| `functionSignature.name` | 채점 래퍼가 쓰는 이름이 아님: 읽기·쓰기 함수 16개(`readInt`~`writeStringArray`), `args`, `primecode`로 시작하는 이름(대소문자·앞 밑줄 무시). 같으면 학생 함수 대신 래퍼 이름이 불리기 때문이고, 채점 래퍼 생성기와 같은 검사입니다([execution.md](execution.md) '엔진 어댑터와 채점 래퍼'). 언어 예약어는 아직 거르지 않습니다(구현에서 정함(11/9), server `0d41782`) |
+| `functionSignature.name` | 채점 래퍼가 쓰는 이름이 아님: 읽기·쓰기 함수 16개(`readInt`~`writeStringArray`), `args`, `main`(허용 언어와 관계없이, `Main`은 받음), `primecode`로 시작하는 이름(대소문자·앞 밑줄 무시). 같으면 학생 함수 대신 래퍼 이름이 불리거나 `main`은 Kotlin 래퍼 진입점과 겹쳐 컴파일 오류가 나기 때문이고, 채점 래퍼 생성기와 같은 검사입니다([execution.md](execution.md) '엔진 어댑터와 채점 래퍼'). 언어 예약어는 아직 거르지 않습니다(구현에서 정함(11/9), server `0d41782`·`06575a2`) |
 | `functionSignature.params[i].type`, `functionSignature.returns` | 추상 타입 표에 있고 허용 언어 모두의 `type_map`에 있음 |
 | `functionSignature.params[i].name` | 서로 다름 |
 
