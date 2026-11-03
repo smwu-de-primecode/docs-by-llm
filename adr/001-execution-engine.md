@@ -83,7 +83,7 @@ S1 기준 두 가지를 go-judge 동작에 맞춰 이렇게 봅니다.
 | `Nonzero Exit Status`, `Signalled`, `Dangerous Syscall` | 런타임 오류(`Dangerous Syscall`은 로그에 남김) |
 | `Internal Error`, `File Error`, HTTP 오류 | 엔진 오류(한 번 다시 시도) |
 
-server 어댑터(11/9)는 이 표를 엔진 오류 → 출력 초과 → 시간 초과 → 메모리 초과 → 정상 → 런타임 오류 순서로 보고, 컴파일 요청의 `Internal Error`·`File Error`·모르는 상태와 캐시 파일 없는 `Accepted`는 컴파일 오류가 아니라 엔진 오류로 둡니다(세부는 [execution.md](../api/execution.md) '엔진 어댑터와 채점 래퍼'). 엔진 주소·토큰은 server 환경 변수 `GO_JUDGE_URL`(기본 `http://localhost:5050`)·`GO_JUDGE_TOKEN`(기본값 없음, 로컬은 `infra/.env`)이고 토큰이 없으면 엔진을 부르지 않습니다(server `69e97aa`, infra `3b8a234`).
+server 어댑터(11/9)는 이 표를 엔진 오류 → 출력 초과 → 시간 초과 → 메모리 초과 → 정상 → 런타임 오류 순서로 보고, 컴파일 요청의 `Internal Error`·`File Error`·모르는 상태와 캐시 파일 없는 `Accepted`는 컴파일 오류가 아니라 엔진 오류로 둡니다(세부는 [execution.md](../api/execution.md) '엔진 어댑터와 채점 래퍼'). 엔진 주소·토큰은 server 환경 변수 `GO_JUDGE_URL`(기본 `http://localhost:5050`)·`GO_JUDGE_TOKEN`(기본값 없음, 로컬은 `infra/.env`)이고 토큰이 없으면 엔진을 부르지 않습니다(server `69e97aa`, infra `3b8a234`). 토큰은 앞뒤 공백·줄바꿈(비밀 파일에서 읽은 값 끝의 줄바꿈)을 빼고 쓰고, 보이는 ASCII 밖 글자가 들면 HTTP 클라이언트가 토큰 원문을 담은 예외를 내지 않게 엔진을 부르지 않고 엔진 오류로 둡니다(server `7e07f1b`).
 
 ## 되돌리기
 
