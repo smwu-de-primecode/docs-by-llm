@@ -38,7 +38,7 @@
 | POST | `/api/problems/{problemId}/share-to-school` | 학교 공개 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-05 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}` | 기본 정보 저장(지문·입력 방식·시그니처·템플릿·허용 언어·제한) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-01, SEC-06 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}/test-cases` | 테스트케이스 통째 저장 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-02, SEC-05·06 | 구현됨 |
-| PUT | `/api/problem-versions/{versionId}/activities` | PRIMM 활동 통째 저장(순서 포함) | `PROBLEM_AUTHOR @ 본인 문제` | PRIMM-01·02·05 | 2주 |
+| PUT | `/api/problem-versions/{versionId}/activities` | PRIMM 활동 통째 저장(순서 포함) | `PROBLEM_AUTHOR @ 본인 문제` | PRIMM-01·02·05 | 구현됨 |
 | PUT | `/api/problem-versions/{versionId}/reference-solutions` | 모범 답안 통째 저장 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
 | POST | `/api/problem-versions/{versionId}/verify` | 모범 답안 검증 접수(202) | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
 | GET | `/api/problem-versions/{versionId}/verification` | 최근 검증 결과 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-03 | 구현됨 |
@@ -153,7 +153,7 @@
 ### POST `/api/problems/{problemId}/versions`
 
 - 본문 없음 → 201 `ProblemEditorResponse`(새 초안).
-- 최신 공개 버전의 기본 정보·테스트케이스·활동·모범 답안을 `version_no + 1` 초안으로 복사합니다. 채점 입력이 같으므로 `verified_at`도 복사합니다(지문 오타만 고치면 다시 검증하지 않고 공개). 모범 답안 복사는 11/10에 넣었고(`createdBy`는 복사한 사람), 활동 복사는 활동 저장 API(2주)와 함께 넣습니다(복제·학교 공개와 같음).
+- 최신 공개 버전의 기본 정보·테스트케이스·활동·모범 답안을 `version_no + 1` 초안으로 복사합니다. 채점 입력이 같으므로 `verified_at`도 복사합니다(지문 오타만 고치면 다시 검증하지 않고 공개). 모범 답안 복사는 11/10, 활동 복사는 11/11에 넣었습니다(`createdBy`는 복사한 사람, 복제·학교 공개와 같음).
 - 이미 초안이 있으면 새로 만들지 않고 그 초안을 200으로 돌려줍니다. 응답이 201·200 두 가지라 OpenAPI에 두 응답을 모두 적었습니다(operationId `createProblemVersion`).
 - **[결정 대기](open-questions.md):** 한 번도 공개하지 않은 문제(1번 초안만 있음)는 위 문장대로면 그 초안 200이지만, 지금 구현(11/7)은 공개 버전을 먼저 찾으므로 409 `PROBLEM_NOT_PUBLISHED`입니다. 정하면 이 문장이나 구현을 고칩니다.
 - 동시에 두 번 오면 문제 행을 잠가(학교 공개와 같은 잠금) 차례로 처리하므로 하나만 201이고 나머지는 같은 초안 200입니다(SEC-04). 설계의 'UNIQUE (problem_id, version_no)에 걸린 쪽이 기존 초안 200' 대신 행 잠금을 썼고, 결과는 같습니다. PostgreSQL은 고유 제약 위반 뒤 같은 트랜잭션을 더 쓸 수 없어 기존 초안을 읽으려면 새 트랜잭션이 필요하기 때문입니다(구현에서 정함(11/7)).
@@ -163,7 +163,7 @@
 ### POST `/api/problems/{problemId}/clone`
 
 - 본문 없음 → 201 `ProblemEditorResponse`(새 문제).
-- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 모범 답안까지 복사하고(11/10), 활동 복사는 활동 저장 API(2주)와 함께 넣습니다.
+- 원본의 최신 공개 버전을 새 문제의 1번 초안으로 복사합니다(테스트케이스·활동·모범 답안 포함, `verified_at` 유지). 모범 답안(11/10)·활동(11/11)까지 복사합니다.
 - 본인 문제에 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다. 남의 문제는 공개 버전만 보이므로(위 '볼 수 있는 문제') 공개 버전이 없으면 404입니다(구현에서 정함(11/6)).
 - 새 문제의 소유 범위는 만들기와 같은 규칙이고, `origin_problem_id` = 원본, 제목·태그를 복사합니다.
 - 원본 행에는 쓰지 않습니다. 복제본을 고쳐도 원본은 바뀌지 않습니다(JUDGE-05). 본인 문제도 복제할 수 있습니다(비슷한 문제 만들기).
@@ -172,7 +172,7 @@
 
 - 본문 없음 → 201 `ProblemResponse`(학교 문제).
 - `TEACHER` 문제만 됩니다(템플릿·학교 문제는 403). 공개 버전이 없으면 409 `PROBLEM_NOT_PUBLISHED`입니다.
-- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 원본 TEACHER 문제의 `owner_school_id`, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금). 교사가 부르면 원본의 학교는 호출자 학교와 같습니다. 학교가 없는 플랫폼 관리자도 `PROBLEM_AUTHOR` 전체 범위라 부를 수 있어 원본의 학교로 정했습니다(구현에서 정함(11/6)). 복사 범위는 복제와 같습니다(11/10부터 모범 답안 포함, 활동은 2주).
+- 최신 공개 버전을 학교 문제(`owner_scope = SCHOOL`, `owner_school_id` = 원본 TEACHER 문제의 `owner_school_id`, `owner_user_id` NULL, `origin_problem_id` = 이 문제)로 복사하고 바로 공개 상태로 둡니다(검증을 마친 버전의 복사본이므로 `verified_at`과 함께 `published_at` = 지금). 교사가 부르면 원본의 학교는 호출자 학교와 같습니다. 학교가 없는 플랫폼 관리자도 `PROBLEM_AUTHOR` 전체 범위라 부를 수 있어 원본의 학교로 정했습니다(구현에서 정함(11/6)). 복사 범위는 복제와 같습니다(모범 답안·활동 포함).
 - 다시 공개하면 새 학교 문제를 만들지 않고, 이 문제로 만든 학교 문제에 새 버전으로 덧붙입니다. 원본 문제 행을 잠그고 처리해 두 번 눌러도 학교 문제는 하나입니다. 이때 학교 문제의 제목·태그도 원본에 맞춥니다(학교 문제는 직접 고치는 사람이 없음). 같은 공개 버전을 두 번 공개하면 같은 내용의 버전이 하나 더 붙습니다(구현에서 정함(11/6)).
 - 학교 문제는 소유 교사가 없어 아무도 직접 고치지 않고, 같은 학교 교사는 복제해서 고칩니다(JUDGE-05).
 
@@ -216,6 +216,7 @@
 - `content`는 단계별 JSON Schema(→ DTO의 '활동 content')로 검사한 뒤 교차 검사를 합니다. 실패하면 400, 경로 예 `items[2].content.checkpoints[0].line`.
   - 교차 검사: 활동 안 `key` 중복, INVESTIGATE `language`(허용 언어이고 `live_trace` 언어이며 템플릿 코드가 있음), `line` ≤ 그 언어 템플릿 코드 줄 수, `input`이 테스트케이스 입력 형식에 맞음.
 - 활동은 채점 입력이 아니어서 검증 상태를 바꾸지 않습니다. 기본 정보를 나중에 바꿔 맞지 않게 되면 공개 조건 `ACTIVITY_INVALID`로 막습니다.
+- 구현에서 정함(11/11): 검사는 JSON Schema 라이브러리 대신 같은 규칙을 코드로 봅니다(server `ActivityRules`, 계약 파일 `../contracts/activity-content/`). 키 중복은 질문·조사 지점 키가 활동 안에서, 답안 칸 키가 그 질문 안에서 서로 다르게 봅니다. 볼 변수 이름은 `^[A-Za-z_][A-Za-z0-9_]{0,30}$`입니다. 조사 언어가 틀리면(허용·`live_trace`·템플릿) 줄 상한은 보지 않고 언어 오류 하나만 냅니다. 활동 이름은 DTO `@NotBlank`가 먼저 보므로 이름이 비면 content 검사 전에 400입니다. 초안 활동은 지운 뒤 다시 넣습니다(초안에는 응답이 없음).
 
 ### PUT `/api/problem-versions/{versionId}/reference-solutions`
 
@@ -266,7 +267,7 @@
 | 모범 답안 1개 이상 | `REFERENCE_SOLUTION_MISSING` | JUDGE-03(2주부터) |
 | 모든 모범 답안 `verified_at` 있음 | `REFERENCE_SOLUTION_NOT_VERIFIED` | JUDGE-03(2주부터) |
 
-- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개했고, 11/10에 검증(JUDGE-03)과 함께 켰습니다(아직 배포 전이라 검증 강화가 문제 되지 않음). `ACTIVITY_INVALID`는 활동 저장(2주)과 함께 판정하므로 지금 판정하는 조건은 일곱 개입니다.
+- 1주에는 위 표에서 '2주부터' 두 조건 없이 공개했고, 11/10에 검증(JUDGE-03)과 함께 켰습니다(아직 배포 전이라 검증 강화가 문제 되지 않음). `ACTIVITY_INVALID`는 11/11 활동 저장과 함께 켜서 지금은 여덟 개를 모두 판정합니다.
 - 버전 행을 `SELECT … FOR UPDATE`로 잠근 뒤 초안인지 확인하고 `published_at`을 넣습니다. 이미 공개했으면(두 번 누름) 409 `VERSION_ALREADY_PUBLISHED`입니다. 설계의 조건부 `UPDATE … WHERE published_at IS NULL` 대신 저장 PUT과 같은 행 잠금을 썼고, 결과는 같습니다(구현에서 정함(11/6)).
 - 활동이 0개여도 공개합니다(제안값).
 - 조사 단계 추적 기록(`execution_trace`) 생성은 PRIMM-06(다음 단계)이라 공개 때 하지 않습니다.
@@ -333,7 +334,7 @@
 | `isOwner` | `Boolean` | 본인 문제. 편집 가능 = `isOwner && version.publishedAt == null` |
 | `schoolProblemId` | `Long?` | 이 문제를 학교에 공개해 만든 학교 문제 |
 
-1주에는 `activities`·`referenceSolutions`가 빈 목록이고 `verification` 필드는 없었습니다. 11/10에 `referenceSolutions`를 채우고 `verification`을 nullable 필드로 더했으며(호환되는 변경), `TestResultStatus`·`TestCaseKind`를 `shared`로 옮겼습니다. `activities`는 활동 저장(2주)과 함께 채웁니다.
+1주에는 `activities`·`referenceSolutions`가 빈 목록이고 `verification` 필드는 없었습니다. 11/10에 `referenceSolutions`를 채우고 `verification`을 nullable 필드로 더했으며(호환되는 변경), `TestResultStatus`·`TestCaseKind`를 `shared`로 옮겼습니다. `activities`는 11/11부터 채웁니다.
 
 **`ProblemVersionSummaryResponse`**: `id: Long`, `versionNo: Int`, `createdAt: Instant`, `publishedAt: Instant?`
 
