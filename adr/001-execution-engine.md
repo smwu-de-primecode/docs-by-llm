@@ -63,13 +63,13 @@ S1 기준 두 가지를 go-judge 동작에 맞춰 이렇게 봅니다.
 
 | 대가 | 대응 |
 | --- | --- |
-| 엔진 쪽 제한 상한이 없음. 제한은 요청마다 들어감 | server 어댑터가 언어 데이터의 상한(실행 CPU 3초·실제 시간 6초·메모리 256 MiB·프로세스 64·출력 64 KiB, 컴파일 CPU 10초·메모리 1 GiB) 안에서 항상 채움 |
+| 엔진 쪽 제한 상한이 없음. 제한은 요청마다 들어감 | server 어댑터가 상한(실행 CPU 3초·실제 시간 6초·메모리 256 MiB·프로세스 64·출력 64 KiB, 컴파일 CPU 10초·메모리 1 GiB) 안에서 항상 채움. 상한은 언어 데이터가 아니라 server `ExecutionLimits` 상수 한 곳이고, 컴파일 실제 시간 20초를 더했음(11/9, server `1dd62fc`) |
 | 컴파일·실행·캐시 삭제를 server가 이어서 호출 | 제출 하나를 한 슬롯에서 컴파일 → 테스트케이스 실행 → `DELETE /file/{id}` 순서로 처리. 엔진 `-file-timeout`이 남은 캐시를 정리 |
 | 출력 초과 상태가 따로 오지 않음 | stdout이 64 KiB를 넘었거나 stderr가 `File too large`면 server가 출력 초과로 판정 |
 | 토큰이 시작 로그와 `docker inspect`에 보임 | VM에서 Docker 접근을 root로 한정, 토큰 파일은 권한 600, 로그 수집 때 가림 |
 | `/version`·`/config`는 토큰 없이 열림 | NSG로 엔진 포트(5050)는 server VM만 |
 | seccomp 프로필이 Docker 기본 프로필 사본 | Docker를 올릴 때 새 기본 프로필에 `pivot_root` 한 줄을 더해 바꿈 |
-| Java는 `Main.class` 하나만 캐시 | 2주차 어댑터에서 jar로 묶거나 클래스 파일을 모두 캐시 |
+| Java는 `Main.class` 하나만 캐시 | (11/9 해결) 컴파일 명령을 `javac … -d classes Main.java && jar … --create --file code.jar -C classes .`로 바꿔 클래스 파일을 모두 `code.jar` 하나로 묶어 캐시하고 `java -cp code.jar Main`으로 실행(db-artifacts `c4f459f`). jar 임시 파일은 작업 폴더(`-J-Djava.io.tmpdir=.`)에 둠. 기본값 `/tmp`에서 옮기면 다른 파일 시스템 복사라 샌드박스 seccomp가 `Operation not permitted`로 막음. 래퍼·record·enum 등 클래스가 여럿인 코드의 실행을 실제 엔진으로 확인(server `009d9c3`) |
 
 엔진 결과를 케이스 상태로 바꾸는 규칙(server 어댑터 몫)입니다.
 
@@ -82,6 +82,8 @@ S1 기준 두 가지를 go-judge 동작에 맞춰 이렇게 봅니다.
 | `Memory Limit Exceeded`, JVM stderr `OutOfMemoryError` | 메모리 초과 |
 | `Nonzero Exit Status`, `Signalled`, `Dangerous Syscall` | 런타임 오류(`Dangerous Syscall`은 로그에 남김) |
 | `Internal Error`, `File Error`, HTTP 오류 | 엔진 오류(한 번 다시 시도) |
+
+server 어댑터(11/9)는 이 표를 엔진 오류 → 출력 초과 → 시간 초과 → 메모리 초과 → 정상 → 런타임 오류 순서로 보고, 컴파일 요청의 `Internal Error`·`File Error`·모르는 상태와 캐시 파일 없는 `Accepted`는 컴파일 오류가 아니라 엔진 오류로 둡니다(세부는 [execution.md](../api/execution.md) '엔진 어댑터와 채점 래퍼'). 엔진 주소·토큰은 server 환경 변수 `GO_JUDGE_URL`(기본 `http://localhost:5050`)·`GO_JUDGE_TOKEN`(기본값 없음, 로컬은 `infra/.env`)이고 토큰이 없으면 엔진을 부르지 않습니다(server `69e97aa`, infra `3b8a234`).
 
 ## 되돌리기
 
