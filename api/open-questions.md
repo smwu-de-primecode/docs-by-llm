@@ -6,14 +6,12 @@
 
 ## 다른 저장소·문서를 바꿔야 하는 것
 
-V1은 아직 배포 전이라, 스키마 변경은 V1을 직접 고치는 것을 제안합니다. 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다.
+스키마 변경은 적용된 V 파일을 고치지 않고 다음 번호의 새 파일로 더합니다(11/11 결정 - 로컬 개발 DB를 다시 만들지 않으려고). 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다. 11/11에 '활동 응답을 과제별로 나눔'·'채점 오류 줄·메시지'를 제안대로 V2로 넣어 이 표에서 지웠습니다.
 
 | 항목 | 제안 | 바꿀 곳 | 문서 | 필요한 주 |
 | --- | --- | --- | --- | --- |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
-| 활동 응답을 과제별로 나눔 | `activity_response.assignment_id` 추가, 고유 키를 (과제, 활동, 학생, 시도)로 | db-artifacts | [learning.md](learning.md) | 2주 |
-| 채점 오류 줄·메시지 | `submission_result.error_line`, `error_message` 추가 | db-artifacts | [execution.md](execution.md) | 2주 |
 | PRIMM-09 단계 기록 일정 | 2주에는 web 단계 계산만, 서버 전송·기록은 3주(DASH-01과 함께). 기록이 차시에 기대기 때문 | plan.md 2·3주차 표, progress.md | [dashboard.md](dashboard.md) | 2주 |
 | 차단된 붙여넣기 수(DASH-04) | `activity_event_summary.blocked_paste_count` 추가 | db-artifacts | [dashboard.md](dashboard.md) | 3주 |
 | 선정 코드의 원 분반 | `curation.section_id` 추가 | db-artifacts | [community.md](community.md) | 3주 |
