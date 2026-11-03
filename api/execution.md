@@ -213,7 +213,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 
 | 순서 | go-judge 실행 결과 | 어댑터 결과 |
 | --- | --- | --- |
-| 1 | `Internal Error`·`File Error`·모르는 상태. HTTP 오류, 연결 실패, 응답 시간 초과(설정 기본값 연결 2초·응답 30초), 응답 해석 실패, 결과 수가 1이 아님, 토큰 없음(엔진을 부르지 않음) | `EngineError` |
+| 1 | `Internal Error`·`File Error`·모르는 상태. HTTP 오류, 연결 실패, 응답 시간 초과(설정 기본값 연결 2초·응답 30초), 응답 해석 실패, 결과 수가 1이 아님, 요청을 만들지 못함(잘못된 주소 등, 로그에는 예외 클래스 이름만). 토큰이 없거나 보이는 ASCII(`!`~`~`) 밖 글자가 듦(앞뒤 공백·줄바꿈은 빼고 봄, 엔진을 부르지 않음) | `EngineError` |
 | 2 | `Output Limit Exceeded`, stdout(UTF-8)이 65,536바이트 초과, 또는 `Accepted`가 아니고 stderr에 `File too large` | `OUTPUT_LIMIT` |
 | 3 | `Time Limit Exceeded` | `TIME_LIMIT` |
 | 4 | `Memory Limit Exceeded`, 또는 `Accepted`가 아니고 stderr에 `OutOfMemoryError` | `MEMORY_LIMIT` |
@@ -246,7 +246,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | Kotlin | 최상위 `fun`. `main` 함수를 두지 않음(래퍼가 `main`) |
 | Java | `class Solution`(public 아님)의 static 메서드. `Main` 클래스와 package 선언을 두지 않음(래퍼가 `Main`) |
 
-- 함수 이름으로 받지 않는 이름: 읽기·쓰기 함수 16개, `args`, `primecode`로 시작하는 이름(대소문자·앞 밑줄 무시, 래퍼 안 다른 이름의 접두어)입니다(`HarnessGenerator.isReservedName`). 같으면 학생 함수 대신 래퍼 이름이 먼저 불리기 때문입니다. 기본 정보 저장도 같은 검사로 400입니다([problems.md](problems.md)). 언어 예약어(`lambda`·`class` 등)는 아직 거르지 않습니다.
+- 함수 이름으로 받지 않는 이름: 읽기·쓰기 함수 16개, `args`, Kotlin 래퍼 진입점 `main`(글자 그대로 비교라 `Main`은 받음), `primecode`로 시작하는 이름(대소문자·앞 밑줄 무시, 래퍼 안 다른 이름의 접두어)입니다(`HarnessGenerator.isReservedName`, 언어와 관계없이 같은 검사, `main`은 server `06575a2`). 같으면 학생 함수 대신 래퍼 이름이 먼저 불리거나, `main`은 Kotlin 래퍼의 최상위 `fun main()`과 겹쳐 학생이 고칠 수 없는 컴파일 오류가 학생 코드 줄로 보이기 때문입니다. 기본 정보 저장도 같은 검사로 400입니다([problems.md](problems.md)). 언어 예약어(`lambda`·`class` 등)는 아직 거르지 않습니다.
 
 **오류 줄 기준**(JUDGE-13)
 
@@ -256,7 +256,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 **테스트**(실제 엔진 테스트는 로컬 전용, 관제 결정(11/9))
 
 - 엔진 없이 도는 테스트(`GoJudgeEngineTest`: 가짜 HTTP 엔진으로 요청 모양·결과 변환·캐시 삭제·엔진 오류, `HarnessGeneratorTest`: DB의 실제 R__ 래퍼로 소스 모양, `RunLimitsTest`)는 기본 `./gradlew test`와 CI에서 돕니다.
-- 실제 go-judge 엔진 테스트(`GoJudgeEngineLiveTest`, 태그 `engine`)는 `./gradlew engineTest`로 로컬에서만 돌고 CI에서는 건너뜁니다. 세 언어 래퍼 왕복, 여러 클래스 Java, 오류 줄, 시간·메모리·출력·프로세스 제한, 네트워크 차단, 캐시 삭제, 틀린 토큰을 봅니다. 엔진은 judgement 폴더에서 `ENGINE=go-judge scripts/start-engine.sh`로 띄웁니다.
+- 실제 go-judge 엔진 테스트(`GoJudgeEngineLiveTest`, 태그 `engine`)는 `./gradlew engineTest`로 로컬에서만 돌고 CI에서는 건너뜁니다. 세 언어 래퍼 왕복, 래퍼 안 이름과 같은 학생 함수 이름, STDIO 여러 줄 입력과 컴파일 한 번으로 입력 여러 개, 여러 클래스 Java, 오류 줄, 시간·메모리·출력·프로세스 제한, 네트워크 차단, 캐시 삭제, 틀린 토큰을 봅니다(13개). 엔진·DB 래퍼·엔진 주소가 Gradle 입력이 아니라 최신 상태 검사 없이 늘 다시 돕니다. 엔진은 judgement 폴더에서 `ENGINE=go-judge scripts/start-engine.sh`로 띄웁니다.
 
 ### 코드 변경 판정(내부, PRIMM-10·AI-03의 '시도')
 
