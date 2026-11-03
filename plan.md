@@ -54,7 +54,7 @@
 
 명세서의 '확인이 필요한 사항'에 권장안을 붙였습니다. 이대로 가면 표시만 하면 됩니다.
 
-- [ ] **지원 언어:** Python·Kotlin·Java 유지. Java는 Kotlin과 같은 JVM 래퍼를 쓰므로 추가 비용이 작습니다. 일정이 밀리면 Java를 먼저 뺍니다.
+- [ ] **지원 언어:** Python·Kotlin·Java 유지. Java는 Kotlin과 같은 JVM 래퍼를 쓰므로 추가 비용이 작습니다. 일정이 밀리면 Java를 먼저 뺍니다. (11/9: 채점 래퍼는 언어마다 따로 두었고 세 언어 모두 채웠습니다. db-artifacts `47687fe`)
 - [x] **실행 엔진:** go-judge로 정했습니다(11/2, [ADR-001](adr/001-execution-engine.md)). S1에서 Piston과 같은 기준으로 비교했고 둘 다 맥 Docker(arm64)에서 통과했습니다. Piston 구성은 되돌릴 대안으로 남기고, Judge0는 arm64·cgroup v2를 지원하지 않아 제외합니다. 실행 VM은 OCI Ampere A1(arm64) 1대이고(`judgement/vm/README.md`), OCI 실기 재확인이 남았습니다.
 - [ ] **AI 피드백:** 4주차 첫 번째 추가 항목으로 둡니다. 하게 되면 Claude API를 쓰고, 기본 모델은 비용이 낮은 Claude Haiku 5.5, 힌트 품질이 부족할 때만 Sonnet 5.5로 올립니다. 월 비용 상한은 그때 정합니다.
 - [ ] **뱃지의 속도 경쟁 요소:** 넣지 않습니다. 보고서의 문제의식(디지털 리터러시 격차)과 반대 방향이고, '제출을 위한 제출'을 부추깁니다.
@@ -145,6 +145,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 - db-artifacts: `npm run check`(schema_check), 빈 PostgreSQL에 `migrate.sh` 적용
 - server: `./gradlew test`(Testcontainers 대신 GitHub Actions 서비스 컨테이너 PostgreSQL·Redis에 db-artifacts 저장소의 `main`을 받아 `migrate.sh`로 스키마 적용, 11/2 결정. db-artifacts가 비공개라 server 저장소에 읽기 전용 토큰 secret `DB_ARTIFACTS_READ_TOKEN`이 필요), semgrep(문자열 결합 쿼리)
   - 11/7: 테스트 전에 S3 호환 저장소 SeaweedFS(`chrislusf/seaweedfs:4.51`, infra와 같은 이미지·command)를 `docker run`으로 띄우고 준비될 때까지 기다립니다. 서비스 컨테이너는 command를 받지 못해서이고, 키는 CI 전용 버린 테스트 키입니다(ADM-03 일괄 생성 정리본 저장).
+  - 11/9: 실제 go-judge 엔진이 필요한 server 테스트(태그 `engine`, `./gradlew engineTest`)는 CI에서 건너뛰고 로컬에서만 돌립니다(관제 결정 11/9). CI의 `./gradlew test`는 가짜 HTTP 엔진으로 하는 어댑터 테스트와 DB의 실제 채점 래퍼로 하는 래퍼 생성기 테스트까지 돌립니다.
 - web: lint(`===`만 허용, `dangerouslySetInnerHTML` 금지 규칙), typecheck, 테스트
 - 모든 저장소: gitleaks(비밀 정보)
 - 4주차: Schemathesis(OpenAPI 기반 퍼징) 짧은 실행
@@ -252,6 +253,8 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 | 11/14 토 | 병합 | 탈출 시도 테스트를 CI 또는 실행 VM 점검 스크립트로 | 학생 홈(과제 목록·진행률), 상태 3종 | PRIMM-09: 현재 단계 서버 기록, activity_response |
 | 11/15 일 | **게이트**, `/security-review` | 미완료 마무리 | 미완료 마무리 | 미완료 마무리 |
 
+11/12 세션 A의 'Kotlin·Java 래퍼'는 11/9에 Python 래퍼와 함께 만들고 실제 엔진으로 왕복을 확인했습니다(db-artifacts `47687fe`·`5f62301`, server `009d9c3`).
+
 이 주가 가장 무겁습니다. 수요일 중간 점검에서 Python 제출이 끝까지 가지 않으면 세션 C를 채점 파이프라인 지원으로 돌리고, PRIMM-08·09를 3주차 월요일로 넘깁니다.
 
 ### 3주차 (11/16~11/22): 실시간 수업, 대시보드, 게시판
@@ -285,7 +288,7 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 | 1 | 플랫폼 관리자가 학교를 등록하고 교사 계정을 발급 | ADM-01·02 |
 | 2 | 교사 첫 로그인 → 비밀번호 변경 → 과목·분반 개설 → CSV로 학생 30명 생성(오류 2행 표시) → 수강 배정 → 조교 지정 | AUTH-06, ADM-03·06~09 |
 | 3 | 교사가 Python 문제 출제, 모범 답안 검증 실패 → 수정 → 공개, PRIMM 활동·조사 지점 구성, 분반에 배정 | JUDGE-01~05, PRIMM-01·05·08 |
-| 4 | 학생 로그인, 다른 브라우저에서 같은 계정 로그인 거부, 탭 두 개가 같은 화면 | AUTH-01·02·05 |
+| 4 | 학생 로그인, 다른 브라우저에서 같은 계정으로 두 번째 로그인하면 거부하지 않고 경고(`login_history`에 동시 세션 기록), 탭 두 개가 같은 화면 | AUTH-01·02·05 |
 | 5 | 수업 시작 → 자료 모드(PDF, 잠금) → 페이지 이동이 학생 화면에 반영 | LIVE-01~03 |
 | 6 | 과제 원격 열기 → 예측 → 실행해서 비교 → 조사(디버거, 조사 지점 질문) | LIVE-04, PRIMM-02~05 |
 | 7 | 수정·제작 제출: 대기 순번, 한국어 오류 힌트, 케이스별 결과, Kotlin 제출 | JUDGE-11~14, PRIMM-07 |
