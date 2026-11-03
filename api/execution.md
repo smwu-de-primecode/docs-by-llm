@@ -22,11 +22,11 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/assignments/{assignmentId}/browser-runs` | 브라우저 실행 결과 기록(채점 아님) | 분반 학생 | JUDGE-07·09, PRIMM-03 | 2주 |
-| POST | `/api/assignments/{assignmentId}/server-runs` | 서버 실행 접수(202) | 분반 학생 | JUDGE-07·11·12 | 2주 |
-| GET | `/api/server-runs/{serverRunId}` | 서버 실행 상태·순번·결과 | 본인 | JUDGE-07·11·13 | 2주 |
-| POST | `/api/assignments/{assignmentId}/submissions` | 제출 접수(202, 같은 멱등 키면 200) | 분반 학생 | JUDGE-09·11·12·15, PRIMM-07 | 2주 |
-| GET | `/api/submissions/{submissionId}` | 제출 상세와 케이스별 결과 | 본인 · `CLASS_RECORD_VIEW` @ 분반 운영 | JUDGE-13·14, DASH-02, SEC-08 | 2주 |
+| POST | `/api/assignments/{assignmentId}/browser-runs` | 브라우저 실행 결과 기록(채점 아님) | 분반 학생 | JUDGE-07·09, PRIMM-03 | 구현됨 |
+| POST | `/api/assignments/{assignmentId}/server-runs` | 서버 실행 접수(202) | 분반 학생 | JUDGE-07·11·12 | 구현됨 |
+| GET | `/api/server-runs/{serverRunId}` | 서버 실행 상태·순번·결과 | 본인 | JUDGE-07·11·13 | 구현됨 |
+| POST | `/api/assignments/{assignmentId}/submissions` | 제출 접수(202, 같은 멱등 키면 200) | 분반 학생 | JUDGE-09·11·12·15, PRIMM-07 | 구현됨 |
+| GET | `/api/submissions/{submissionId}` | 제출 상세와 케이스별 결과 | 본인 · `CLASS_RECORD_VIEW` @ 분반 운영 | JUDGE-13·14, DASH-02, SEC-08 | 구현됨 |
 | GET | `/api/me/submissions` | 내 제출 목록(과제별) | 본인 | JUDGE-14, PRIMM-07 | 2주 |
 | GET | `/api/sections/{sectionId}/submissions` | 분반 제출 목록(학생별·과제별) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02 | 3주 |
 
@@ -181,7 +181,7 @@
 
 ### 엔진 어댑터와 채점 래퍼(내부, 구현에서 정함(11/9))
 
-server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래퍼 생성기)입니다. 대기열·채점과는 아직 잇지 않았고(11/10~), 공개 엔드포인트가 없어 위 엔드포인트 상태는 그대로입니다.
+server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래퍼 생성기)입니다. 11/10에 대기열·채점·검증과 이었습니다(아래 '대기열·채점 구현').
 
 **엔진 인터페이스**
 
@@ -223,7 +223,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 - 출력 초과를 시간 초과보다 먼저 봅니다. 무한 출력하는 JVM 코드는 쓰기 오류를 무시하고 CPU 시간 상한까지 돌기 때문입니다.
 - 컴파일 요청은 `Accepted`이고 캐시 파일 ID가 있으면 실행으로 넘어갑니다. `Accepted`인데 캐시 파일 ID가 없거나 `Internal Error`·`File Error`·모르는 상태면 `EngineError`, 그 밖(0이 아닌 종료 코드, 컴파일 시간·메모리 초과 등)은 `CompileError`입니다.
 - 엔진 응답은 어댑터 전용 JSON 읽기 설정으로 읽습니다. 앱 설정의 NUL 문자 거부·모르는 필드 거부가 학생 출력과 엔진 필드에 걸리지 않게 하기 위해서입니다.
-- 출력 비교, `TestResultStatus`·`RunOutcome`·`errorType`·`errorLine` 만들기, 응답 길이 자르기는 채점(11/11)이 합니다.
+- 출력 비교, `TestResultStatus`·`RunOutcome`·`errorType`·`errorLine` 만들기, 응답 길이 자르기는 채점이 합니다(11/10, `CaseJudge`·`ErrorDetails`, 아래 '대기열·채점 구현').
 
 **채점 래퍼와 학생 함수 관례**(JUDGE-10, SEC-05)
 
@@ -251,7 +251,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 **오류 줄 기준**(JUDGE-13)
 
 - 학생 코드가 래퍼 파일 맨 앞이라, 엔진이 알려 준 줄 번호가 그대로 학생 코드 기준 줄입니다.
-- 생성기는 학생 코드 줄 수(`solutionLineCount`, CRLF·LF·CR을 세고 마지막 줄바꿈 뒤는 세지 않음)를 함께 줍니다. 이보다 큰 줄은 래퍼 줄이라 `errorLine`은 null입니다. 런타임 오류와 Kotlin·Java 컴파일 오류의 줄이 이 기준과 맞는 것을 실제 엔진으로 확인했습니다. stderr에서 줄 번호를 읽는 것은 채점(11/11)입니다.
+- 생성기는 학생 코드 줄 수(`solutionLineCount`, CRLF·LF·CR을 세고 마지막 줄바꿈 뒤는 세지 않음)를 함께 줍니다. 이보다 큰 줄은 래퍼 줄이라 `errorLine`은 null입니다. 런타임 오류와 Kotlin·Java 컴파일 오류의 줄이 이 기준과 맞는 것을 실제 엔진으로 확인했습니다. stderr에서 줄 번호를 읽는 것은 채점의 `ErrorDetails`입니다(11/10).
 
 **테스트**(실제 엔진 테스트는 로컬 전용, 관제 결정(11/9))
 
@@ -313,6 +313,26 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | PRIMM-02·03(관련) | 예측과 실행 결과 나란히, 템플릿 코드의 실행 결과 표시 | Kotlin·Java FUNCTION도 `server-runs`가 채점 래퍼로 실행, PREDICT `input`은 `stage = RUN` |
 | PRIMM-10·AI-03(관련) | 코드가 같은 재제출은 시도로 세지 않음 | '코드 변경 판정'의 `codeChanged`, `attempts` 서비스 |
 
+### 대기열·채점 구현(구현에서 정함(11/10))
+
+위 설계를 server `execution`에 만들면서 정한 것입니다. 이 절과 다르면 이 절이 지금 구현입니다.
+
+| 항목 | 구현 |
+| --- | --- |
+| 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
+| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 멈출 때는 처리 중인 작업을 끝까지 합니다 |
+| 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`입니다 |
+| 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua) |
+| 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
+| 오류 이름·줄 | `ErrorDetails`. 언어 이름으로 나누지 않고 소스 파일 이름으로 찾습니다. 컴파일: 첫 `파일:줄(:칸): error: 문구`의 문구(100자)와 줄. 실행: `Exception in thread "…" 예외`면 예외 단순 이름과 첫 `(파일:줄)` 학생 코드 줄, 아니면 `File "…/파일", line N`이 있을 때 마지막 줄의 이름(`이름:` 앞)과 마지막 학생 코드 줄. Python `SyntaxError`·`IndentationError`·`TabError`는 `COMPILE_ERROR`로 셉니다. 세 언어 모두 실제 엔진으로 확인했습니다(`CaseJudgeLiveTest`) |
+| 제출 채점 | `SubmissionGrader`. `QUEUED`일 때만 `JUDGING`과 케이스 `PENDING` 행(`executor_ref` = `{submissionId}:{testCaseId}`)을 만들고, 끝나면 `JUDGING`일 때만 `PENDING` 행을 채우고 최종 상태를 씁니다. 두 단계 모두 낙관적 락(`lock_version`)·고유 제약에 걸리면 다른 작업자가 먼저 한 것으로 보고 버립니다. 같은 제출을 두 번 꺼내도 엔진은 한 번입니다 |
+| 제출 접수 | 고유 제약 위반이 트랜잭션을 망가뜨려 저장만 따로(`TransactionTemplate`) 하고, 위반이면 같은 키를 다시 찾습니다. 응답 202·200을 OpenAPI에 함께 적었습니다(operationId `createSubmission`) |
+| 학생 과제 범위 | assignment `StudentAssignments.requireSolvable`(공통 접수 조건 1~4). 진로(도전·연습) 대상 버전은 PRIMM-10과 함께 넣고, 지금은 과제의 기본 버전만 풉니다(409 `PROBLEM_VERSION_NOT_AVAILABLE`은 아직 쓰지 않음). 차시는 lesson `ActiveLessons.findActiveLessonId` |
+| 서버 내부 이벤트 | `SubmissionAccepted`·`SubmissionJudged`·`CodeRunRecorded`와 `codeChanged` 판정은 아직 내지 않습니다. 받는 곳(learning 진행률 PRIMM-09, dashboard)을 만들 때 함께 넣습니다 |
+| 모범 답안 검증 | `VerificationRunner`가 problems `startVerification` → 답안마다 `CaseJudge` → `finishVerification`을 부릅니다(설계의 `ReferenceSolutionsVerified` 이벤트 대신 직접 호출) |
+| 케이스 결과 응답 | `SubmissionResultResponse`에 `kind`·`seq`를 더했습니다. `errorLine`·`errorMessage`는 DB 컬럼 결정 대기라 아직 없습니다(채점 결과 `CaseResult`에는 있음, 모범 답안 검증 응답은 Redis라 둘 다 줌) |
+| 테스트 | API 테스트는 작업자·주기 작업을 끄고(`workers=0`, `scheduled=false`) 가짜 엔진(`ScriptedEngine`)으로 `runOnce`·`QueueMaintenance`를 직접 부릅니다. 시작 전에 대기열 두 키를 비웁니다(같은 Redis를 쓰는 지난 테스트의 작업) |
+
 ## 실시간 메시지
 
 | 방향 | 대상 | type | 필드 | 요구사항 |
@@ -325,6 +345,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 - `QUEUE_POSITION`은 이미 받은 값보다 작을 때만 반영하고, `*_UPDATED`는 상태가 뒤로 가면 버립니다(`QUEUED` < `JUDGING`·`RUNNING` < 최종).
 - 다시 연결되면 GET으로 현재 상태를 받습니다. 클라이언트가 보내는 메시지는 없습니다.
 - 분반 운영에게 가는 제출 현황은 dashboard.md의 대시보드 메시지(2초 묶음)입니다.
+- 구현(11/10) 뒤 기준은 [`../contracts/stomp/executions.schema.json`](../contracts/stomp/executions.schema.json)입니다. 연결·구독 규칙은 README '실시간 메시지'와 server `shared/StompRules`입니다.
 
 ## 새로 만들거나 바꿀 DTO
 
