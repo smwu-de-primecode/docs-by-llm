@@ -7,7 +7,7 @@
 | 요구사항 | PRIMM-02~05·07~10 (PRIMM-01은 학생 화면 표시만, 출제는 [problems.md](problems.md). PRIMM-09 전송은 [dashboard.md](dashboard.md)) |
 | server 패키지 | `assignment` |
 | 관련 테이블 | 쓰기: `assignment`, `assignment_branch_rule`, `assignment_progress`, `activity_response` / 읽기(problems 서비스 `findUsableVersion`·`solveContent`·`activities`·`problemSummaries` 경유): `problem`, `problem_version`, `problem_activity`, `test_case`, `programming_language` |
-| 스키마 변경 | **DB 변경 필요(결정 대기):** `activity_response.assignment_id` 추가와 고유 제약 변경. learning 구현 전에 db-artifacts V1을 고쳐야 합니다('새로 만들거나 바꿀 DTO') |
+| 스키마 변경 | `activity_response.assignment_id` 추가와 고유 제약 변경 - 11/11 결정으로 db-artifacts `V2__activity_answer_assignment_and_result_errors.sql`(V1 수정 대신 새 파일)에 넣었습니다 |
 | 주차 | 2주 (PRIMM-10은 4주 조건부) |
 
 ## 개요
@@ -27,9 +27,9 @@
 | PUT | `/api/sections/{sectionId}/assignment-order` | 과제 순서 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 2주 |
 | DELETE | `/api/assignments/{assignmentId}` | 배정 해제 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 2주 |
 | GET | `/api/me/assignments` | 학생 홈 과제 목록·상태 | 본인 | PRIMM-08·10 | 2주 |
-| POST | `/api/assignments/{assignmentId}/open` | 처음 연 시각 기록 | 분반 학생 | PRIMM-08·10 | 2주 |
-| GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 2주 |
-| POST | `/api/assignments/{assignmentId}/activity-answers` | 예측·조사 질문 응답 | 분반 학생 | PRIMM-02·05 | 2주 |
+| POST | `/api/assignments/{assignmentId}/open` | 처음 연 시각 기록 | 분반 학생 | PRIMM-08·10 | 구현됨 |
+| GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 구현됨 |
+| POST | `/api/assignments/{assignmentId}/activity-answers` | 예측·조사 질문 응답 | 분반 학생 | PRIMM-02·05 | 구현됨 |
 | GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 2주 |
 | PUT | `/api/assignments/{assignmentId}/branch-rules` | 심화·보충 규칙 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
 | GET | `/api/assignments/{assignmentId}/student-tracks` | 학생별 진행·진로 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-10 | 4주 조건부 |
@@ -122,7 +122,7 @@
 
 - `codeStart`(PRIMM-07): 활동에 `MODIFY`가 있으면 `STARTER`(템플릿 코드로 시작), `MAKE`만 있으면 `EMPTY`(빈 코드). 코드 문서가 문제 버전당 하나라서 버전 단위로 정합니다. 문서를 만들거나 템플릿으로 초기화할 때 [workspace.md](workspace.md)가 이 값을 씁니다.
 - 예측·실행·조사 단계(PRIMM-02~04)의 코드는 `starterCode`를 읽기 전용으로 보여 줍니다. 실행은 `languages[].browserEngine`이 있으면 브라우저에서 하고 `browser-runs`로 기록, 없으면(Kotlin·Java) `server-runs`로 서버에서 합니다([execution.md](execution.md)). PREDICT `input` 실행은 `stage = RUN`으로 보냅니다(실행 기록에 PREDICT 단계가 없음). 조사 추적만 INVESTIGATE `language`(`liveTrace` 언어)로 한정합니다.
-- **결정 대기:** Python FUNCTION 문제를 브라우저(Pyodide)에서 실행하려면(PRIMM-02·03 템플릿 실행, INVESTIGATE `input`) 함수 호출 래퍼가 필요합니다. `solve-view`가 래퍼 정보(`harness_template`·`type_map`)를 줄지, web이 언어별 래퍼를 가질지 정해야 합니다.
+- Python FUNCTION 문제의 브라우저 실행(PRIMM-02·03 템플릿 실행, INVESTIGATE `input`)은 web이 Python 래퍼를 가집니다(구현에서 정함(11/11)). web `src/run/runner.py`의 `run_code`가 인자 JSON 배열로 `functionSignature.name` 함수를 불러 반환값을 공백 없는 JSON으로 돌려줍니다. 브라우저 실행 언어가 Python 하나라 `solve-view`에 `harness_template`을 싣지 않습니다.
 - 예측 전 실행 잠금은 **server가 보장하지 않습니다.** Python은 브라우저에서 실행되어 막을 수 없기 때문입니다. 웹이 PREDICT 활동의 `latestAnswer`가 null이면 실행 버튼을 잠급니다.
 - 코드 문서 ID·연결 토큰은 [workspace.md](workspace.md), 내 제출 기록은 [execution.md](execution.md)를 따로 부릅니다.
 
@@ -252,6 +252,18 @@
 | JUDGE-02 | 학생 응답에 숨김 테스트케이스 없음 | `solve-view`의 `sampleTests`는 `SAMPLE`만 |
 | DASH-09 | 학생 화면에 신호 없음 | 학생 응답·메시지에 신호 필드 없음 |
 
+### 학생 학습 구현(구현에서 정함(11/11))
+
+| 항목 | 구현 |
+| --- | --- |
+| 범위 | assignment `StudentAssignments.requireStudent`(분반 학생·공개일), 실행·제출의 `requireSolvable`도 이것을 거칩니다. 진로(`track` `CHALLENGE`·`PRACTICE`)는 PRIMM-10과 함께 넣고 지금은 404입니다 |
+| 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제, 활동 원본). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
+| 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
+| 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다. 응답에 정답 원문은 없습니다 |
+| 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 판정 시각을 씁니다. 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
+| 아직 없는 것 | 교사 목록·배정·순서·해제(PRIMM-08, 11/12), 학생 홈 `/api/me/assignments`(11/14), 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
+| web | 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
+
 ## 실시간 메시지
 
 | 방향 | 대상 | type | 필드 | 요구사항 |
@@ -264,7 +276,7 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-**스키마·엔티티(바뀜)** **DB 변경 필요(결정 대기):** V1에 없어 learning 구현 전에 db-artifacts V1을 고쳐야 합니다(배포 전이라 직접 수정 + `schema_check.mjs` 검사 추가).
+**스키마·엔티티(바뀜)** 11/11에 db-artifacts V2로 넣었습니다(V1을 고치면 로컬 개발 DB를 다시 만들어야 해서 새 파일로, `schema_check.mjs` 검사 추가).
 
 | 대상 | 바뀌는 점 | 이유 |
 | --- | --- | --- |
