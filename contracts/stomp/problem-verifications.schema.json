@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/problem-verifications.schema.json",
+  "title": "/user/queue/problem-verifications - 모범 답안 검증 끝(server → 검증 요청 교사, JUDGE-03)",
+  "description": "케이스별 결과는 싣지 않고 GET /api/problem-versions/{versionId}/verification 으로 받습니다(api/problems.md '실시간 메시지'). 받는 쪽은 모르는 type 과 필드를 무시합니다.",
+  "type": "object",
+  "required": ["type", "problemVersionId", "status", "finishedAt"],
+  "properties": {
+    "type": { "const": "PROBLEM_VERIFICATION_FINISHED" },
+    "problemVersionId": { "type": "integer" },
+    "status": { "enum": ["PASSED", "FAILED", "OUTDATED", "ERROR"] },
+    "finishedAt": { "type": "string", "format": "date-time" }
+  }
+}

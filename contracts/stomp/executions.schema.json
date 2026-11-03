@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/executions.schema.json",
+  "title": "/user/queue/executions - 실행·제출 알림(server → 학생)",
+  "description": "결과 상세는 싣지 않고 받으면 GET 으로 가져옵니다(api/execution.md '실시간 메시지'). 받는 쪽은 모르는 type 과 필드를 무시합니다.",
+  "oneOf": [
+    {
+      "title": "QUEUE_POSITION - 앞에서 기다리는 수(1초마다, JUDGE-11). web 은 받은 값 중 가장 작은 값만 표시",
+      "type": "object",
+      "required": ["type", "kind", "id", "ahead"],
+      "properties": {
+        "type": { "const": "QUEUE_POSITION" },
+        "kind": { "enum": ["SUBMISSION", "SERVER_RUN"] },
+        "id": { "type": "integer" },
+        "ahead": { "type": "integer", "minimum": 0 }
+      }
+    },
+    {
+      "title": "SUBMISSION_UPDATED - 제출 상태가 바뀜(JUDGING, 최종 판정, 복구의 SYSTEM_ERROR)",
+      "type": "object",
+      "required": ["type", "submissionId", "status"],
+      "properties": {
+        "type": { "const": "SUBMISSION_UPDATED" },
+        "submissionId": { "type": "integer" },
+        "assignmentId": { "type": ["integer", "null"] },
+        "status": {
+          "enum": ["QUEUED", "JUDGING", "ACCEPTED", "WRONG_ANSWER", "RUNTIME_ERROR", "TIME_LIMIT_EXCEEDED", "MEMORY_LIMIT_EXCEEDED", "COMPILE_ERROR", "SYSTEM_ERROR"]
+        },
+        "passedCount": { "type": ["integer", "null"] },
+        "totalCount": { "type": ["integer", "null"] }
+      }
+    },
+    {
+      "title": "SERVER_RUN_UPDATED - 서버 실행 상태가 바뀜(RUNNING, FINISHED, FAILED, JUDGE-07)",
+      "type": "object",
+      "required": ["type", "serverRunId", "status"],
+      "properties": {
+        "type": { "const": "SERVER_RUN_UPDATED" },
+        "serverRunId": { "type": "integer" },
+        "status": { "enum": ["QUEUED", "RUNNING", "FINISHED", "FAILED"] },
+        "outcome": { "enum": ["OK", "COMPILE_ERROR", "RUNTIME_ERROR", "TIMEOUT", "MEMORY_LIMIT", null] }
+      }
+    }
+  ]
+}
