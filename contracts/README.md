@@ -11,4 +11,4 @@
 | `activity-content/task.schema.json` | RUN·MODIFY·MAKE 활동 `content`(할 일) | web 출제 화면 → server(PRIMM-03·07) |
 
 - STOMP 연결·구독 규칙은 server `shared/StompRules`(본인 대상 `/user/queue/{이름}`만 구독, 보내기 거부)이고 수업 채널(`/topic/...`)은 3주차에 더합니다.
-- 활동 `content` 는 server 가 JSON Schema 라이브러리 대신 같은 규칙을 코드(`problem/service/ActivityRules`)로 검사합니다(11/11, 칸마다 요청 JSON 경로로 400). 규칙을 바꾸면 이 파일과 `ActivityRules`·`ProblemActivityApiTest` 를 함께 고칩니다.
+- 활동 `content` 는 server 가 JSON Schema 라이브러리 대신 같은 규칙을 코드(`problem/service/ActivityRules`)로 검사합니다(11/11, 칸마다 요청 JSON 경로로 400). web 도 스키마에서 타입을 만들지 않고 같은 모양을 손으로 둡니다(출제 `src/problems/activityDraft.ts`, 학생 `src/learning/solveText.ts`). 규칙을 바꾸면 이 파일과 server `ActivityRules`·`ProblemActivityApiTest`, web `activityDraft.ts`·`solveText.ts` 를 함께 고칩니다.

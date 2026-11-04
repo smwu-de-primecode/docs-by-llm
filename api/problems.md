@@ -398,7 +398,7 @@
 {"language":"python","input":"[[3,8,5,2]]","checkpoints":[{"key":"c1","line":4,"hit":3,"description":"세 번째 반복입니다.","watch":["total"],"question":"지금 total은?","fields":[{"key":"v","label":null,"answer":"16"}]}]}
 ```
 
-스키마 파일은 구현할 때 `../contracts/activity-content/{stage}.schema.json`에 두고, server는 같은 파일을 리소스로 넣어 검증하며 web은 이 파일로 타입을 만듭니다. V1 COMMENT의 예와 키 이름(`questions`·`fields`·`answer`, `checkpoints`·`line`·`hit`·`watch`·`question`, `task`)은 같고, 조사 지점에 `key`·`description`·`fields`, 활동에 `language`·`input`을 더했습니다.
+스키마 파일은 `../contracts/activity-content/{stage}.schema.json`에 둡니다. 구현에서 정함(11/11): server는 같은 규칙을 코드(`ActivityRules`)로 검사하고, web은 같은 모양을 손으로 쓴 타입으로 둡니다(출제 `src/problems/activityDraft.ts`, 학생 `src/learning/solveText.ts`). 스키마에서 타입을 만드는 단계가 없으므로 계약 파일을 바꾸면 이 파일들을 함께 고칩니다(목록은 [contracts/README](../contracts/README.md)). V1 COMMENT의 예와 키 이름(`questions`·`fields`·`answer`, `checkpoints`·`line`·`hit`·`watch`·`question`, `task`)은 같고, 조사 지점에 `key`·`description`·`fields`, 활동에 `language`·`input`을 더했습니다.
 
 ## 오류 코드
 
@@ -433,6 +433,6 @@
 | 저장 응답 = 출제 화면 묶음 | 검증 무효화·공개 조건을 server가 계산하므로 web이 상태를 맞추지 않고 통째로 바꿔 끼움. 교사 화면이고 크기 제한 안 |
 | 검증 결과는 Redis, DB에는 `verified_at`만 | 스키마를 바꾸지 않음. 결과가 사라져도 다시 검증하면 됨 |
 | 공개 조건 실패는 코드 하나 + `publishBlockers` | 조건이 늘어도 오류 코드가 늘지 않고, 열거형 값 추가는 호환되는 변경 |
-| 활동 content는 Map + 단계별 JSON Schema | SEC-06 요구 그대로. 스키마 파일 하나를 server 검증과 web 타입에 함께 씀 |
+| 활동 content는 Map + 단계별 JSON Schema | SEC-06 요구 그대로. 스키마 파일 하나를 server 검사(`ActivityRules`)와 web 타입(손으로 씀)의 기준으로 두고, 바꾸면 함께 고침 |
 | `editor`, `verification`은 단수형 | README '경로와 메서드'의 예외(부모마다 하나뿐인 하위 자원) |
 | 같은 초안을 두 탭에서 저장하면 마지막 저장이 이김 | 교사 한 명이 쓰는 화면. 낙관적 락 컬럼을 더하지 않음 |
