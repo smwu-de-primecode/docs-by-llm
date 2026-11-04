@@ -82,6 +82,7 @@ Python 조사 단계(PRIMM-04·05)는 **브라우저에서 한 번 끝까지 추
 | 학생 코드가 `sys.monitoring.set_events`를 직접 부르면 단계 상한이 꺼짐. `builtins`를 바꾸면 같은 Worker의 다음 실행까지 영향이 남음 | 시간 상한(5초)이 마지막 안전장치. 브라우저 결과는 채점에 쓰지 않으므로(JUDGE-09) 안전 문제는 아님. 이상하면 Worker를 다시 만듦 |
 | Worker 안 학생 코드가 Pyodide `js` 모듈의 `fetch`로 학생 쿠키를 실은 같은 출처 GET을 보낼 수 있음 | 학생 자신의 권한. Worker에는 `document.cookie`가 없어 CSRF 헤더를 만들 수 없으므로 상태를 바꾸는 요청은 막힘 |
 | 추적 중에는 추적기 함수가 호출 깊이를 함께 써서, 추적 없는 실행(CPython 998단계 깊이)보다 몇 단계 일찍 `RecursionError` | 오류 종류·줄·출력은 같음 |
+| 실행(`PythonRunner`)과 추적(`TraceRunner`)이 Worker·Pyodide를 따로 띄워, 한 화면에서 둘 다 쓰면 두 번째 준비(약 1.1~1.6초)와 Pyodide 인스턴스 메모리가 한 번 더 듦(구현에서 정함 11/10) | 받는 파일은 같은 출처 `/pyodide/`라 브라우저 캐시를 타서 두 배가 되지 않음. `runner.py`와 `tracer.py`는 출력 상한·학생 줄 찾기·함수 호출 코드가 같으므로 한쪽을 고치면 다른 쪽도 함께 고침. 메모리가 문제면 `tracer.py`에 추적 끄기 인자를 두고 하나로 합침 |
 | 변수가 많고 긴 코드는 기록이 커짐(상한 추가 전 1만 단계 결과 13.8 MB, Node 추적 2.3~4.3초, 일회성) | 기록 크기 상한 2,000,000자로 2,480단계에서 멈춤(3.4 MB, 약 0.5~0.7초) |
 
 아직 확인하지 않은 것입니다.
@@ -97,7 +98,7 @@ Python 조사 단계(PRIMM-04·05)는 **브라우저에서 한 번 끝까지 추
 - requirements.md: 기술 결정 요약에 디버거 행
 - design.md: 조사 단계 디버거 절(Python은 브라우저 추적 후 재생, 서버 사전 생성은 Python 외 언어)
 - plan.md: S3 결과
-- web(2주차 PRIMM-04, 11/12): `src/debugger/`의 `TraceRunner`와 `trace.ts` 함수(`findHitStep`, `nextBreakpointStep`, `outputAt`)를 그대로 씀. 시간 초과 뒤 다시 준비를 `TraceRunner` 안으로 옮김. JUDGE-07(11/10) 일반 실행도 같은 Worker에서 함
+- web(2주차 PRIMM-04, 11/12): `src/debugger/`의 `TraceRunner`와 `trace.ts` 함수(`findHitStep`, `nextBreakpointStep`, `outputAt`)를 그대로 씀. 시간 초과 뒤 다시 준비를 `TraceRunner` 안으로 옮김. JUDGE-07(11/10) 일반 실행은 구현에서 따로 둠: `src/run/run.worker.ts` + `runner.py`(`PythonRunner`). 실행과 추적이 Worker·Pyodide를 하나씩 띄움(대가는 위 표). `web/docs/spike-s3.md` 9절 3번('같은 Worker')은 스파이크 때 계획이고 구현은 이 줄을 따름
 - db-artifacts: 바꿀 것 없음. 결과 종류가 `code_run.outcome` 값과 같고, `execution_trace`는 PRIMM-06용으로 그대로 둠
 
 ## 남은 결정
