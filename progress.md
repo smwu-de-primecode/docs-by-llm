@@ -184,3 +184,8 @@
 | 11/15 | 관제 | 2주차 보안 검토(server·db-artifacts·web·judgement의 2주차 변경분, 찾기 2 + 검증 1): 확신도 8 이상 발견 없음. 검증에서 실제로 확인된 1건(STOMP `MESSAGE` 프레임으로 'SEND 거부'를 우회해 다른 사용자 개인 큐에 위조 알림, `STOMP` 별칭의 CSRF 건너뜀 - 지금 피해는 작지만 3주차 `/topic` 수업 채널에서 커짐)을 고침. 참고로 남김: web Worker의 학생 코드·교사 템플릿이 같은 출처 GET을 쿠키와 함께 보낼 수 있어 화면 CSP에 `connect-src 'self'`를 둘 것(SEC-01·10, Nginx 설정 때) |
 | 11/15 | server | STOMP 규칙을 메시지 종류로, 원시 프레임 테스트 |
 | 11/15 | docs-by-llm | 게이트·보안 검토 결과, STOMP 규칙 구현 메모, 2주차 리뷰로 올린 요구사항 |
+| 11/15 | 관제 | 2주차 코드 검토(server·web·judgement·docs-by-llm의 2주차 변경분): 확인된 발견을 저장소별로 고침. 남은 결정은 결정 대기 표에 1건(풀이 화면 PRIMM 단계 표시 '끝냄'의 뜻). web `docs/spike-s3.md` 9절 3번('같은 Worker')은 web 저장소라 그대로 두고 ADR-003을 구현 기준으로 고침 |
+| 11/15 | server | 코드 검토 수정 커밋 16개(출력 NUL 치환, 대기열 순번·복구·디스패처 멈춤·작업자 예외, 통과 시각, 정답 포함 활동 원본 분리, 검증 통과 여부, 학습 테스트 보강, 저장소 안내 c76ac17). 전체 419건 통과 |
+| 11/15 | web | 코드 검토 수정 커밋 20개(실행·추적 직렬화, 출력 잘림 안내, `runner.py` 판정 테스트, 풀이·출제 화면 초점과 다시 받기, `useApiData` 다시 받기가 실패해도 지난 data 유지·error 함께, 저장소 안내 5baa243). 테스트 567건·린트·빌드 통과 |
+| 11/15 | judgement | 정기 점검 cron 줄(`work/` 먼저 만들기, UTC 18:30 = KST 03:30)과 나가는 길 점검 HTTP 80. `bash -n` 통과(shellcheck 없음) |
+| 11/15 | docs-by-llm | 코드 검토로 찾은 문서 차이 정리: learning 결정 대기·2주 표시, organization 서비스 표, problems '분반 과제 문제' 일정·계약 파일과 web 손 타입, 설계서·안내의 V1 기준, execution 순번·복구·디스패처·NUL·OpenAPI 문장, 서버 한 대 전제, 계획 11/20·11/27 |
