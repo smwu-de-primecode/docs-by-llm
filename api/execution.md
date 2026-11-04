@@ -374,7 +374,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | `outcome` | RunOutcome? | `FINISHED`일 때 |
 | `stdout` | String? | 앞 16,000자(제안값), NUL(U+0000)은 U+FFFD |
 | `stderr` | String? | 앞 4,000자(제안값), NUL(U+0000)은 U+FFFD. 컴파일러 메시지 포함 |
-| `outputTruncated` | Boolean | 상한에서 잘렸는지 |
+| `outputTruncated` | Boolean | 상한에서 잘렸는지. web은 true이면 함수형이어도 `stdout` 마지막 줄을 반환값으로 떼지 않고(마지막 줄이 학생 출력 조각일 수 있음) 실행 결과에 출력이 길어 앞부분만 보인다고 안내합니다 |
 | `errorType` | String? | 원래 오류 이름 |
 | `errorLine` | Int? | 학생 코드 기준 줄 |
 | `durationMs` | Int? | |
