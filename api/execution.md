@@ -153,7 +153,7 @@
 - **`ahead`** = 같은 대기열의 `ZRANK`(앞에서 기다리는 작업 수, 처리 중인 작업 제외). 앞의 모범 답안 검증 작업도 셉니다. 접수 202·GET·1초 알림이 같은 값입니다. 학생당 대기 1건이라 '앞에 N명'과 같습니다(검증 작업이 있으면 그 수만큼 큼).
 - **1초 알림(NFR-03):** 1초마다 `exec:tick-lock`을 잡은 서버가 두 대기열의 학생 작업(`run`·`submission` 멤버) 주인에게 `QUEUE_POSITION`을 보냅니다. 순번은 `ZRANK` 그대로입니다(검증 멤버는 알림만 보내지 않고 앞사람으로는 셈). 멤버에 `userId`가 있어 DB를 읽지 않습니다. web은 받은 값 중 가장 작은 값만 표시합니다. 지금은 서버 한 대 전제입니다: 서버 사이 STOMP 전달이 없어(README '실시간 메시지'의 '아직 없는 것'), 서버가 2대면 순번 알림은 잠금을 잡은 서버에 연결된 학생에게만, `SUBMISSION_UPDATED`·`SERVER_RUN_UPDATED`는 작업을 꺼낸 서버에 연결된 학생에게만 갑니다. 11/27 서버 2대 구성 전에 서버 사이 전달을 넣습니다.
 - **재시도는 대기열에 다시 넣지 않습니다.** 앞에 다시 끼워 넣으면 다른 학생의 순번이 늘어나기 때문입니다.
-- **복구(NFR-05):** 30초마다 DB의 `QUEUED` 제출 중 대기열에 없는 것(커밋 뒤 서버 중단, Redis 재시작)을 새 순서 번호로 맨 뒤에 넣습니다(`ZADD NX`라 서버 2대가 해도 한 번). 접수 10분이 지나도 `QUEUED`·`JUDGING`인 제출은 `SYSTEM_ERROR`로 끝내 학생의 대기 1건을 풉니다. 서버 실행과 검증 작업은 복구하지 않습니다(서버 실행은 TTL, 검증은 problems의 5분 `ERROR`로 정리).
+- **복구(NFR-05):** 30초마다 DB의 `QUEUED` 제출 중 대기열에 없는 것(커밋 뒤 서버 중단, Redis 재시작)을 접수 순서(`submitted_at`, `id`)대로 새 순서 번호로 맨 뒤에 넣습니다(`ZADD NX`라 서버 2대가 해도 한 번). 접수 10분이 지나도 `QUEUED`·`JUDGING`인 제출은 `SYSTEM_ERROR`로 끝내 학생의 대기 1건을 풉니다. 대기열에 남은 멤버도 `ZREM`합니다(뒷사람 순번에 세지지 않게). 서버 실행과 검증 작업은 복구하지 않습니다(서버 실행은 TTL, 검증은 problems의 5분 `ERROR`로 정리).
 
 ### 채점 처리(내부, JUDGE-09·12·14·15)
 
@@ -322,7 +322,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | --- | --- |
 | 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
 | 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 멈출 때는 처리 중인 작업을 끝까지 합니다 |
-| 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`입니다 |
+| 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게, 접수 순서대로), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`와 대기열 멤버 `ZREM`입니다 |
 | 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua) |
 | 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
 | 오류 이름·줄 | `ErrorDetails`. 언어 이름으로 나누지 않고 소스 파일 이름으로 찾습니다. 컴파일: 첫 `파일:줄(:칸): error: 문구`의 문구(100자)와 줄. 실행: `Exception in thread "…" 예외`면 예외 단순 이름과 첫 `(파일:줄)` 학생 코드 줄, 아니면 `File "…/파일", line N`이 있을 때 마지막 줄의 이름(`이름:` 앞)과 마지막 학생 코드 줄. Python `SyntaxError`·`IndentationError`·`TabError`는 `COMPILE_ERROR`로 셉니다. 세 언어 모두 실제 엔진으로 확인했습니다(`CaseJudgeLiveTest`) |
