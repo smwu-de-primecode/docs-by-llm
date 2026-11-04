@@ -288,7 +288,7 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | 세션이 사라짐 | 연결마다 HTTP 세션 ID를 기억하고, 해제·만료되면 1분 안에 연결을 닫습니다(제안값). STOMP 메시지는 세션을 연장하지 않습니다 |
 | 분반에서 빠짐 | `SectionMembershipChanged(REMOVED)`를 받으면 그 사용자의 연결을 닫습니다. 다시 연결하면 그 분반 구독은 거부됩니다 |
 
-- 구현(11/10): server `shared/WebSocketConfig`·`StompRules`. 연결(로그인·비밀번호 변경 검사는 `/api/**`와 같은 `SecurityConfig` 규칙, `Origin`은 `primecode.websocket.allowed-origins`(환경 변수 `WEB_ORIGINS`, 기본 개발 web `http://localhost:5173`), CONNECT의 `X-XSRF-TOKEN`은 핸드셰이크 때의 `XSRF-TOKEN` 쿠키 값과 비교), SEND는 등록한 `/app` 대상이 아직 없어 모두 거부, SUBSCRIBE는 `/user/queue/{이름}`만, 클라이언트 메시지 16KB입니다. 연결 사용자 이름은 `userId`입니다. 어기면 ERROR 프레임 뒤 연결이 닫힙니다.
+- 구현(11/10): server `shared/WebSocketConfig`·`StompRules`. 연결(로그인·비밀번호 변경 검사는 `/api/**`와 같은 `SecurityConfig` 규칙, `Origin`은 `primecode.websocket.allowed-origins`(환경 변수 `WEB_ORIGINS`, 기본 개발 web `http://localhost:5173`), CONNECT의 `X-XSRF-TOKEN`은 핸드셰이크 때의 `XSRF-TOKEN` 쿠키 값과 비교), SEND는 등록한 `/app` 대상이 아직 없어 모두 거부(11/15: 명령 이름 대신 메시지 종류로 검사 - 클라이언트가 보낸 서버 명령 `MESSAGE` 프레임으로 다른 사용자의 `/user/{id}/queue/...`에 알림을 넣던 우회와 CSRF 토큰 없는 `STOMP` 별칭 연결을 막음), SUBSCRIBE는 `/user/queue/{이름}`만, 클라이언트 메시지 16KB입니다. 연결 사용자 이름은 `userId`입니다. 어기면 ERROR 프레임 뒤 연결이 닫힙니다.
 - 아직 없는 것: 사용자별 연결 5개, 세션이 사라지면 1분 안에 닫기, 분반에서 빠지면 닫기, 등록한 `/topic` 대상 템플릿 구독은 수업 채널(3주차)과 함께 넣습니다. 핸드셰이크는 HTTP 세션을 Tomcat에 넘기지 않습니다(Tomcat이 연결 객체를 세션 속성에 넣으면 Redis 세션(JSON)에 저장됐다 맵으로 읽혀 다음 연결이 끊김) - 세션 만료 때 닫기는 server가 따로 합니다.
 
 ### 내부 API(collab → server)

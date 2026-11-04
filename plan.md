@@ -265,6 +265,8 @@ PrimeCode/                      ← 작업 폴더 (git 아님)
 
 11/14: 세션 A의 탈출 시도 테스트는 CI가 아니라 실행 VM 점검 스크립트로 넣었습니다(judgement `scripts/vm-check.sh` - 저장소가 비공개라 GitHub arm64 러너를 쓸 수 없고 엔진 이미지가 aarch64 JDK를 넣음, 매일 cron). 세션 B는 학생 홈(과제 목록·진행률·상태 3종) API와 화면을 넣었습니다. 세션 C의 PRIMM-09 서버 기록은 기록할 곳(`activity_event_summary`)이 차시에 매여 있어 3주차 11/18 세션 B의 DASH-01과 함께 하기로 했습니다(관제 결정 11/14). 학생 응답 기록(activity_response)은 11/11·11/13에 들어갔습니다.
 
+11/15 게이트: 다섯 기준(Python 한 문제로 PRIMM 전 과정, Kotlin·Java 제출 채점, 동시 제출 30건 순번, 탈출 시도 차단, iPad Safari 입력)을 로컬 server·web과 iOS 27 iPad 시뮬레이터로 모두 확인했습니다. 보안 검토에서 STOMP 보내기 규칙 우회 1건을 찾아 고쳤습니다(server `StompRules`). 남은 것은 OCI 실행 VM에서의 확인(SEC-05)과 iPadOS 18 Pyodide 결정이고, 3주차는 PRIMM-09 서버 기록을 11/18에 더해 계획대로 시작합니다.
+
 이 주가 가장 무겁습니다. 수요일 중간 점검에서 Python 제출이 끝까지 가지 않으면 세션 C를 채점 파이프라인 지원으로 돌리고, PRIMM-08·09를 3주차 월요일로 넘깁니다.
 
 ### 3주차 (11/16~11/22): 실시간 수업, 대시보드, 게시판
