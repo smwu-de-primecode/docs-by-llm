@@ -8,7 +8,7 @@
 | server 패키지 | `aifeedback` (제공사 연동은 `aifeedback/provider`) |
 | 관련 테이블 | 쓰기 `ai_conversation`, `ai_message`, `ai_feedback_rule` / 읽기(다른 패키지 서비스로) `assignment`, `problem_version`, `test_case`, `code_document`, `code_run`, `submission`, `submission_result`, `section_member`, `lesson_session` |
 | Redis | `rate:ai-ask:{userId}`·`rate:ai-rule:{userId}`(README '빈도 제한'), `ai:quota:{userId}:{yyyyMMdd}`(하루 질문 수) |
-| 스키마 변경 | **DB 변경 필요(결정 대기)**: V1 `ai_conversation.assignment_id` 추가('새로 만들거나 바꿀 DTO') |
+| 스키마 변경 | **DB 변경 필요(결정 대기)**: 다음 번호 V 파일로 `ai_conversation.assignment_id` 추가('새로 만들거나 바꿀 DTO') |
 | 주차 | 4주 조건부(3주차 게이트 통과 시). AI-01을 내보내면 AI-02~06도 같은 배포에 넣습니다 |
 
 ## 개요
@@ -287,7 +287,7 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-**스키마·엔티티(바뀜).** **DB 변경 필요(결정 대기)**: db-artifacts에 먼저 넣습니다(배포 전이라 V1 직접 수정 + `schema_check.mjs` 검사 추가).
+**스키마·엔티티(바뀜).** **DB 변경 필요(결정 대기)**: db-artifacts에 다음 번호 V 파일로 먼저 넣습니다(11/11 결정 - 적용된 V1은 고치지 않음, `schema_check.mjs` 검사 추가).
 
 | 대상 | 바뀌는 점 | 이유 |
 | --- | --- | --- |
