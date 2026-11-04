@@ -73,6 +73,7 @@
 | `schoolInfo(schoolId)` | 학교 `name`·`schoolLevel`과 학교급의 학년 범위 `grades`(초등·기타 1~6, 중·고 1~3, 구현에서 정함(11/7)), 없으면 `null` | identity(ADM-02 학교 존재 확인, ADM-03 학년 범위) |
 | `sectionInfo(sectionId)` | `schoolId`·`subjectId`·`subjectOwnerId`(`subject.created_by`)·`schoolYear`·`teacherUserId`(현재 담당 교사)·`archivedAt` | lesson(자료 과목, 과목 책임 교사), community(원 분반 학교·담당 교사), identity(일괄 생성 분반의 학교·학년도, 교사 탈퇴의 마감 여부) |
 | `sectionIdsOf(userId, roles)` | 그 사용자가 현재 구성원이고 역할이 `roles`인 분반 ID(마감 분반 포함) | workspace(문서의 분반 운영, 잠금을 볼 분반), community(`TEACHER` 공개 범위), identity(교사 탈퇴 409, `manageable`), lesson(자료 과목의 분반 운영, 그 자료를 수업에서 본 분반 학생) |
+| `openSectionIdsOf(userId, role)` | 그 사용자가 현재 구성원이고 역할이 `role`인 마감되지 않은 분반 ID(`/api/me/sections`와 같은 기준, 구현에서 정함(11/14)) | learning(학생 홈 `GET /api/me/assignments`) |
 | `sectionIdsOfSchool(schoolId)` | 학교의 분반 ID | community(`SCHOOL` 공개 범위) |
 | `wasStudent(sectionId, userId)` | 그 분반에 학생으로 속했던 적이 있는지(`left_at` 무관) | learning(활동 응답 조회), monitoring(학생 상세) |
 | `currentStudentIds(sectionId)` | 현재 수강 학생 ID | lesson(AUTH-04 일괄 해제), monitoring, identity(`manageable`) |
