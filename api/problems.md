@@ -364,7 +364,7 @@
 | `solutions[]` | | 언어별 결과 |
 | `solutions[].language` | `String` | |
 | `solutions[].passed` | `Boolean?` | 끝나기 전 null |
-| `solutions[].cases[]` | | `testCaseId: Long`, `seq: Short`, `kind: TestCaseKind`, `status: TestResultStatus`, `timeMs: Int?`, `memoryKb: Int?`, `errorType: String?`, `errorLine: Int?`, `outputExcerpt: String?`(실제 출력 발췌, HIDDEN 포함, 길이는 execution 발췌와 같음), `errorMessage: String?`(오류 원문 앞 2,000자 - 컴파일러 메시지·stderr. 교사 화면의 검증 실패 풀이용, 구현에서 정함(11/10)) |
+| `solutions[].cases[]` | | `testCaseId: Long`, `seq: Short`, `kind: TestCaseKind`, `status: TestResultStatus`, `timeMs: Int?`, `memoryKb: Int?`, `errorType: String?`, `errorLine: Int?`, `outputExcerpt: String?`(실제 출력 발췌, HIDDEN 포함, 길이는 execution 발췌와 같음), `errorMessage: String?`(오류 원문 앞 2,000자 - 컴파일러 메시지·stderr. 교사 화면의 검증 실패 풀이용, 구현에서 정함(11/10)). `outputExcerpt`·`errorMessage`의 NUL(U+0000)은 U+FFFD로 바꾼 값입니다(검증 기록 JSON을 앱 JSON 설정으로 읽으므로) |
 
 **열거형**(web은 모르는 값을 기본 처리)
 

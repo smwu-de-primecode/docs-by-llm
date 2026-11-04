@@ -172,7 +172,7 @@
 | 엔진 호출 실패(`EngineError`, 1회 재시도 뒤) | `SYSTEM_ERROR` | `FAILED`(작업 상태) |
 
 4. 출력 비교(제안값): FUNCTION은 반환값 JSON을 값으로 비교, STDIO는 줄 끝 공백과 마지막 줄바꿈을 무시합니다.
-5. 저장: `outputExcerpt`는 실제 출력 앞 1,000자, `errorMessage`는 오류 원문(컴파일러 메시지·stderr) 앞 2,000자입니다(`errorLine`·`errorMessage`는 11/11 V2 컬럼). SAMPLE·HIDDEN 모두 저장하고, 학생에게 HIDDEN은 상태만 줍니다.
+5. 저장: `outputExcerpt`는 실제 출력 앞 1,000자, `errorMessage`는 오류 원문(컴파일러 메시지·stderr) 앞 2,000자입니다(`errorLine`·`errorMessage`는 11/11 V2 컬럼). SAMPLE·HIDDEN 모두 저장하고, 학생에게 HIDDEN은 상태만 줍니다. 발췌·오류 원문(컴파일러 출력 포함)의 NUL(U+0000)은 U+FFFD로 바꿔 저장합니다(PostgreSQL text가 받지 못함). 출력 비교는 바꾸기 전 원래 출력으로 합니다.
 6. **`errorType`·`errorLine`(JUDGE-13):** `errorType`은 원래 오류 이름입니다(Python 예외 이름, Java·Kotlin 예외 단순 이름, 컴파일 오류는 첫 오류 문구에서 파일 위치와 `error:`를 뺀 것, 100자 이내). `errorLine`은 학생 코드 기준 줄입니다. 래퍼 안에 학생 코드가 들어가면 래퍼에서 학생 코드가 시작하는 줄만큼 빼고, 학생 코드 밖의 줄이면 null입니다(11/9: 학생 코드가 래퍼 맨 앞이라 빼는 줄은 0, 아래 '오류 줄 기준'). 한국어 이름·힌트는 web의 언어별 사전이 찾습니다. 예외는 이름으로, 컴파일 오류는 문구에 식별자가 섞이므로 언어별 문구 패턴(대소문자 무시, 예: Kotlin `Unresolved reference`·`Type mismatch`, Java `cannot find symbol`·`incompatible types`·`';' expected`)으로 찾습니다. server는 원문을 바꾸지 않고 분류 코드를 만들지 않습니다. 사전에 없으면 `errorMessage`(서버 실행은 `stderr`) 원문만 보입니다.
 7. 최종 상태: 모두 `PASSED`면 `ACCEPTED`, 컴파일 실패면 `COMPILE_ERROR`, `SYSTEM_ERROR` 케이스가 있으면 `SYSTEM_ERROR`, 그 밖에는 `seq` 순서로 처음 실패한 케이스의 상태입니다. `passedCount`는 통과 케이스 수이고 `weight`는 4주에 쓰지 않습니다.
 8. **한 번만 반영(JUDGE-15):** 케이스 결과는 엔진 작업 ID(`executor_ref`, 고유)로 행을 찾아 `PENDING`일 때만 바꿉니다. 최종 상태는 `JUDGING`일 때만 낙관적 락(`lock_version`)으로 한 번 반영하고, 늦게 온 중복 결과는 버립니다.
@@ -223,7 +223,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 
 - 출력 초과를 시간 초과보다 먼저 봅니다. 무한 출력하는 JVM 코드는 쓰기 오류를 무시하고 CPU 시간 상한까지 돌기 때문입니다.
 - 컴파일 요청은 `Accepted`이고 캐시 파일 ID가 있으면 실행으로 넘어갑니다. `Accepted`인데 캐시 파일 ID가 없거나 `Internal Error`·`File Error`·모르는 상태면 `EngineError`, 그 밖(0이 아닌 종료 코드, 컴파일 시간·메모리 초과 등)은 `CompileError`입니다.
-- 엔진 응답은 어댑터 전용 JSON 읽기 설정으로 읽습니다. 앱 설정의 NUL 문자 거부·모르는 필드 거부가 학생 출력과 엔진 필드에 걸리지 않게 하기 위해서입니다.
+- 엔진 응답은 어댑터 전용 JSON 읽기 설정으로 읽습니다. 앱 설정의 NUL 문자 거부·모르는 필드 거부가 학생 출력과 엔진 필드에 걸리지 않게 하기 위해서입니다. 그래서 학생 출력에 NUL이 올 수 있어, 저장하거나 Redis에 넣기 전에 `CaseJudge.replaceNul`이 U+FFFD로 바꿉니다.
 - 출력 비교, `TestResultStatus`·`RunOutcome`·`errorType`·`errorLine` 만들기, 응답 길이 자르기는 채점이 합니다(11/10, `CaseJudge`·`ErrorDetails`, 아래 '대기열·채점 구현').
 
 **채점 래퍼와 학생 함수 관례**(JUDGE-10, SEC-05)
@@ -323,10 +323,10 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
 | 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(엔진 응답 제한과 같게) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 컨테이너로 띄울 때는 stop 유예 시간을 이보다 길게(예: 35초 이상, Docker 기본 10초면 그 전에 SIGKILL) 둡니다(infra 배포와 함께) |
 | 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게, 접수 순서대로), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`와 대기열 멤버 `ZREM`입니다 |
-| 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua) |
+| 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua). 출력의 NUL은 U+FFFD로 바꿔 넣습니다(앱 JSON 설정이 NUL을 거부해 읽지 못하므로) |
 | 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
 | 오류 이름·줄 | `ErrorDetails`. 언어 이름으로 나누지 않고 소스 파일 이름으로 찾습니다. 컴파일: 첫 `파일:줄(:칸): error: 문구`의 문구(100자)와 줄. 실행: `Exception in thread "…" 예외`면 예외 단순 이름과 첫 `(파일:줄)` 학생 코드 줄, 아니면 `File "…/파일", line N`이 있을 때 마지막 줄의 이름(`이름:` 앞)과 마지막 학생 코드 줄. Python `SyntaxError`·`IndentationError`·`TabError`는 `COMPILE_ERROR`로 셉니다. 세 언어 모두 실제 엔진으로 확인했습니다(`CaseJudgeLiveTest`) |
-| 제출 채점 | `SubmissionGrader`. `QUEUED`일 때만 `JUDGING`과 케이스 `PENDING` 행(`executor_ref` = `{submissionId}:{testCaseId}`)을 만들고, 끝나면 `JUDGING`일 때만 `PENDING` 행을 채우고 최종 상태를 씁니다. 두 단계 모두 낙관적 락(`lock_version`)·고유 제약에 걸리면 다른 작업자가 먼저 한 것으로 보고 버립니다. 같은 제출을 두 번 꺼내도 엔진은 한 번입니다 |
+| 제출 채점 | `SubmissionGrader`. `QUEUED`일 때만 `JUDGING`과 케이스 `PENDING` 행(`executor_ref` = `{submissionId}:{testCaseId}`)을 만들고, 끝나면 `JUDGING`일 때만 `PENDING` 행을 채우고 최종 상태를 씁니다. 두 단계 모두 낙관적 락(`lock_version`)·고유 제약(SQLSTATE 23505)에 걸리면 다른 작업자가 먼저 한 것으로 보고 버립니다. 그 밖 데이터 오류는 오류 로그를 남기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 같은 제출을 두 번 꺼내도 엔진은 한 번입니다 |
 | 제출 접수 | 고유 제약 위반이 트랜잭션을 망가뜨려 저장만 따로(`TransactionTemplate`) 하고, 위반이면 같은 키를 다시 찾습니다. 응답은 202(새 접수)·200(같은 멱등 키)이지만 컨트롤러에 `@ApiResponse`가 없어 OpenAPI(operationId `createSubmission`)에는 200만 나옵니다. 202를 명세에 넣으려면 `createProblemVersion`처럼 `@ApiResponse` 두 개를 붙이고 web 스냅숏·클라이언트를 다시 만듭니다(4주차 Schemathesis 전) |
 | 학생 과제 범위 | assignment `StudentAssignments.requireSolvable`(공통 접수 조건 1~4). 진로(도전·연습) 대상 버전은 PRIMM-10과 함께 넣고, 지금은 과제의 기본 버전만 풉니다(409 `PROBLEM_VERSION_NOT_AVAILABLE`은 아직 쓰지 않음). 차시는 lesson `ActiveLessons.findActiveLessonId` |
 | 서버 내부 이벤트 | `SubmissionJudged`는 11/11부터 최종 판정을 반영하는 트랜잭션에서 냅니다(필드는 `submissionId`·`userId`·`assignmentId`·`problemVersionId`·`status`·`passedCount`·`totalCount`·`submittedAt`·`judgedAt`, 받는 곳은 learning 첫 통과 시각 - `submittedAt`을 씀). `SubmissionAccepted`·`CodeRunRecorded`·`codeChanged`는 받는 곳(dashboard, 시도 수)과 함께 넣습니다 |
@@ -372,8 +372,8 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | `status` | ServerRunStatus | `QUEUED`·`RUNNING`·`FINISHED`·`FAILED`(엔진 호출 실패) |
 | `ahead` | Int? | `QUEUED`일 때 앞에서 기다리는 수, 그 밖 null |
 | `outcome` | RunOutcome? | `FINISHED`일 때 |
-| `stdout` | String? | 앞 16,000자(제안값) |
-| `stderr` | String? | 앞 4,000자(제안값). 컴파일러 메시지 포함 |
+| `stdout` | String? | 앞 16,000자(제안값), NUL(U+0000)은 U+FFFD |
+| `stderr` | String? | 앞 4,000자(제안값), NUL(U+0000)은 U+FFFD. 컴파일러 메시지 포함 |
 | `outputTruncated` | Boolean | 상한에서 잘렸는지 |
 | `errorType` | String? | 원래 오류 이름 |
 | `errorLine` | Int? | 학생 코드 기준 줄 |
