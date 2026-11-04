@@ -8,7 +8,7 @@
 | server 패키지 | `assignment` |
 | 관련 테이블 | 쓰기: `assignment`, `assignment_branch_rule`, `assignment_progress`, `activity_response` / 읽기(problems 서비스 `findUsableVersion`·`solveContent`·`activities`·`problemSummaries` 경유): `problem`, `problem_version`, `problem_activity`, `test_case`, `programming_language` |
 | 스키마 변경 | `activity_response.assignment_id` 추가와 고유 제약 변경 - 11/11 결정으로 db-artifacts `V2__activity_answer_assignment_and_result_errors.sql`(V1 수정 대신 새 파일)에 넣었습니다 |
-| 주차 | 2주 (PRIMM-10은 4주 조건부) |
+| 주차 | 2주 (교사의 응답 열람은 3주 DASH-02와 함께, PRIMM-10은 4주 조건부) |
 
 ## 개요
 
@@ -26,11 +26,11 @@
 | PUT | `/api/assignments/{assignmentId}` | 기간·게시판 공개 기준 변경 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08, BOARD-04 | 구현됨 |
 | PUT | `/api/sections/{sectionId}/assignment-order` | 과제 순서 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 구현됨 |
 | DELETE | `/api/assignments/{assignmentId}` | 배정 해제 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 구현됨 |
-| GET | `/api/me/assignments` | 학생 홈 과제 목록·상태 | 본인 | PRIMM-08·10 | 2주 |
+| GET | `/api/me/assignments` | 학생 홈 과제 목록·상태 | 본인 | PRIMM-08·10 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/open` | 처음 연 시각 기록 | 분반 학생 | PRIMM-08·10 | 구현됨 |
 | GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/activity-answers` | 예측·조사 질문 응답 | 분반 학생 | PRIMM-02·05 | 구현됨 |
-| GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 2주 |
+| GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 3주(DASH-02와 함께) |
 | PUT | `/api/assignments/{assignmentId}/branch-rules` | 심화·보충 규칙 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
 | GET | `/api/assignments/{assignmentId}/student-tracks` | 학생별 진행·진로 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-10 | 4주 조건부 |
 | POST | `/api/assignments/{assignmentId}/student-tracks` | 진로 직접 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
