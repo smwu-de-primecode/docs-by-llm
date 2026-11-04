@@ -263,7 +263,9 @@
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 판정 시각을 씁니다. 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
 | 아직 없는 것 | 학생 홈 `/api/me/assignments`(11/14), 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
 | web | 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
-| 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문(PRIMM-05 학생 쪽)은 11/13 |
+| 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문은 아래 11/13 |
+| 조사 지점(11/13, PRIMM-05) | 추적 기록에서 조사 지점마다 `line` 줄의 `hit`번째 줄 실행 단계를 찾고(함수 반환 단계는 세지 않음), 그 단계에 오면 설명·질문·답안 칸과 `watch` 변수의 '그 줄을 지날 때마다' 값 표를 보입니다. '다음 중단점까지'는 조사 지점에서도 멈춥니다. 답 내기는 그 조사 지점 하나만 보내는 시도 한 번이고(정답 있는 칸만 맞음 여부), 답하지 않아도 다음 단계로 갑니다. 입력으로 지나지 않는 조사 지점은 끝에서 알립니다. 앞서 낸 답의 값은 마지막 시도 것만 채웁니다(`latestAnswer`) |
+| 수정·제작 화면(11/13, PRIMM-07) | 수정·제작 활동이 같은 코드(언어별)와 같은 제출 상태를 씁니다. 처음 코드는 `codeStart`(템플릿·빈 코드)이고, 실행(`stage` MODIFY·MAKE)은 채점과 무관합니다. 제출 → QueueStatus(대기 순번, 채점 중, 채점 서버 오류) → 통과 수, 실패한 공개 예제(입력·기대·내 출력), 숨김 테스트 묶음(통과 수만), 첫 오류 풀이. 통과하면 `solve-view`를 다시 받아 통과 배지가 됩니다. 코드는 아직 저장하지 않아 새로 고치면 처음 코드입니다(코드 문서는 workspace, LIVE-05와 함께) |
 
 ### 과제 배정 구현(구현에서 정함(11/12))
 

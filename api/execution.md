@@ -148,6 +148,7 @@
 | `exec:tick-lock` | 문자열(TTL 900ms) | 1초 순번 알림을 서버 한 대만 보내게 하는 잠금 |
 
 - **점수는 시각이 아니라 `INCR` 순서 번호입니다.** 새 작업은 항상 맨 뒤에 붙으므로 앞사람 수는 줄기만 합니다. 같은 밀리초 동점이면 멤버 이름순으로 정렬돼 남의 앞에 끼어들 수 있어 시각을 쓰지 않습니다.
+- **번호 받기·넣기·순번은 Lua 스크립트 하나입니다(11/13).** `INCR`·`ZADD NX`·`ZRANK`를 나눠 보내면 동시 접수에서 번호가 빠른 작업이 늦게 들어가, 먼저 들어가 순번을 받은 학생의 앞사람 수가 1 늘어납니다(30명 동시 제출 테스트가 21번 중 2번 잡음).
 - **디스패처:** 실행 대기열에서 먼저 `ZPOPMIN`하고, 비었을 때 채점 대기열에서 꺼냅니다. 엔진에 동시에 보내는 수는 엔진 동시 실행 수와 같게 둡니다(시작 2, judgement ADR-001). `ZPOPMIN`은 원자적이라 서버 2대가 같은 작업을 꺼내지 않습니다.
 - **`ahead`** = 같은 대기열의 `ZRANK`(앞에서 기다리는 작업 수, 처리 중인 작업 제외). 학생당 대기 1건이라 '앞에 N명'과 같습니다.
 - **1초 알림(NFR-03):** 1초마다 `exec:tick-lock`을 잡은 서버가 두 대기열의 학생 작업(`run`·`submission` 멤버) 주인에게 `QUEUE_POSITION`을 보냅니다. 멤버에 `userId`가 있어 DB를 읽지 않습니다. web은 받은 값 중 가장 작은 값만 표시합니다.
@@ -302,7 +303,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | --- | --- | --- |
 | JUDGE-07 | Python 실행은 서버 요청 없이 결과 표시, Kotlin 실행은 서버 결과 표시 | web이 Pyodide 결과를 먼저 표시하고 `browser-runs`는 기록만. Kotlin은 `server-runs` → `SERVER_RUN_UPDATED` → `GET /api/server-runs/{id}` |
 | JUDGE-09 | 브라우저에서 조작한 결과로는 통과 처리되지 않음 | `browser-runs`는 `code_run`만 쓰고 통과 개념이 없음. 통과는 서버 채점의 `SubmissionJudged`에서만 |
-| JUDGE-11 | 30건 동시 제출 시 순번이 줄어드는 방향으로만 갱신 | `INCR` 점수 + `ZRANK`, 재시도 재삽입 없음, 복구는 맨 뒤, web은 최솟값만 표시 |
+| JUDGE-11 | 30건 동시 제출 시 순번이 줄어드는 방향으로만 갱신 | `INCR` 점수 + `ZRANK`(넣기와 한 Lua), 재시도 재삽입 없음, 복구는 맨 뒤, web은 최솟값만 표시. 확인은 `SubmissionApiTest`의 30명 동시 제출(접수 각 1건, 두 번째 409, 학생별 순번 감소, 모두 채점) |
 | JUDGE-11 | 학생당 대기 제출 2건 이상 불가 | `submission_one_pending_per_user` → 409 `SUBMISSION_ALREADY_PENDING` |
 | JUDGE-12 | 무한 루프·무한 출력·프로세스 대량 생성 코드가 제한 안에서 끝나고 다른 학생 채점에 영향 없음 | 케이스마다 `time_limit_ms × time_factor`·메모리·엔진 상한, 디스패처 동시 수 = 엔진 동시 실행 수 |
 | JUDGE-13 | 목록의 오류마다 한국어 이름·힌트, 사전에 없는 오류는 원문만 | `errorType`·`errorLine` + `errorMessage`·`stderr` 원문(사전은 web, 컴파일 오류는 문구 패턴) |
@@ -347,6 +348,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 - 다시 연결되면 GET으로 현재 상태를 받습니다. 클라이언트가 보내는 메시지는 없습니다.
 - 분반 운영에게 가는 제출 현황은 dashboard.md의 대시보드 메시지(2초 묶음)입니다.
 - 구현(11/10) 뒤 기준은 [`../contracts/stomp/executions.schema.json`](../contracts/stomp/executions.schema.json)입니다. 연결·구독 규칙은 README '실시간 메시지'와 server `shared/StompRules`입니다.
+- web(11/13): `realtime/userQueue`가 구독합니다(`@stomp/stompjs` 7.3.0, 같은 출처 `/ws`, CONNECT마다 CSRF 토큰, 끊기면 3초 뒤 다시). 제출은 `learning/useSubmission`이 202 응답의 `ahead` → `QUEUE_POSITION`(작아질 때만) → `SUBMISSION_UPDATED`를 받으면 GET으로 결과를 받고, 연결될 때마다와 5초마다 GET으로 놓친 알림을 메웁니다. 교사 출제 화면의 검증 결과는 아직 3초마다 다시 받습니다.
 
 ## 새로 만들거나 바꿀 DTO
 
