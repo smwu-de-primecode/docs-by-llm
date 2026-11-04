@@ -234,7 +234,7 @@
 | --- | --- |
 | 접수 | 초안 → 모범 답안·테스트케이스 각 1개 이상(409) → 빈도 제한(429) 순으로 봅니다(구현에서 정함(11/10)). Redis `problem:verify:{versionId}`(JSON, TTL 24시간 제안)에 작업 ID(`jobId`, UUID), 요청자 `userId`, 상태 `QUEUED`, 채점 입력 해시, 접수 시각을 둡니다. 같은 해시로 `QUEUED`·`RUNNING`인 작업이 있으면 새로 만들지 않고 그 작업을 202로 돌려줍니다. 새 작업이면 execution `enqueueVerification(problemVersionId, jobId)`를 부릅니다 |
 | 실행 | execution이 채점 대기열 `exec:queue:grade` 맨 뒤에 `verification:{problemVersionId}:{jobId}`로 넣고, 꺼낼 때 `startVerification`으로 상태를 `RUNNING`으로 바꾸며 입력을 받아 모든 모범 답안 × 모든 테스트케이스(SAMPLE·HIDDEN)를 같은 래퍼·엔진으로 돌립니다. `submission` 행을 만들지 않고 학생당 대기 제한에 들지 않습니다 |
-| 반영 | execution이 결과를 problems `finishVerification(problemVersionId, jobId, solutions[])`로 넘기면(설계의 이벤트 `ReferenceSolutionsVerified` 대신 시작과 같은 방향의 직접 호출, 구현에서 정함(11/10)) `jobId`가 Redis의 작업 ID와 같을 때만(다르면 더 새 작업이 있어 버림) 버전 행을 잠그고 해시를 다시 계산합니다. 같고 모두 통과면 `PASSED`와 모든 답안 `verified_at` = 지금, 하나라도 실패면 `FAILED`(`verified_at`은 NULL 그대로). 다르면(검증 중에 저장함) `OUTDATED`로 두고 `verified_at`을 쓰지 않습니다. 케이스 결과는 Redis 기록에 둡니다 |
+| 반영 | execution이 결과를 problems `finishVerification(problemVersionId, jobId, solutions[])`로 넘기면(설계의 이벤트 `ReferenceSolutionsVerified` 대신 시작과 같은 방향의 직접 호출, 구현에서 정함(11/10)) `jobId`가 Redis의 작업 ID와 같을 때만(다르면 더 새 작업이 있어 버림) 버전 행을 잠그고 해시를 다시 계산합니다. 같고 모두 통과면 `PASSED`와 모든 답안 `verified_at` = 지금, 하나라도 실패면 `FAILED`(`verified_at`은 NULL 그대로). 다르면(검증 중에 저장함) `OUTDATED`로 두고 `verified_at`을 쓰지 않습니다. 케이스 결과는 Redis 기록에 둡니다. 답안별 `passed`는 그 기록의 케이스로 정하고, 응답 `cases`는 지금 테스트케이스 ID로 잇습니다 - 엔진이 도는 동안 테스트를 다시 저장하면(ID가 바뀜) `cases`가 비어 보일 수 있습니다(다시 검증하면 채워짐) |
 | 실패 | 케이스에 `SYSTEM_ERROR`가 있거나(엔진 오류) 접수 후 5분(제안값)이 지나도 끝나지 않으면 `ERROR`입니다. 시간 초과는 조회가 이 시각으로 판정하므로 따로 쓰지 않습니다 |
 | 알림 | Redis 기록의 요청자에게 STOMP `PROBLEM_VERIFICATION_FINISHED` |
 
