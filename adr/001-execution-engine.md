@@ -87,7 +87,7 @@ server 어댑터(11/9)는 이 표를 엔진 오류 → 출력 초과 → 시간 
 
 ## 되돌리기
 
-Piston 구성(judgement 저장소의 `piston/`, `docs/spike-s1.md`)은 S1을 통과한 대안으로 남깁니다. 검사 스크립트는 `ENGINE=piston`으로 같은 기준을 돌립니다. OCI에서 go-judge가 시작되지 않거나 `escape-test.sh`를 통과하지 못하고 설정으로 해결되지 않으면 Piston으로 돌아갑니다. 이때 server 어댑터만 바꾸면 되도록, 엔진 호출은 `execution` 패키지의 엔진 인터페이스 한 곳에서만 합니다.
+Piston 구성(judgement 저장소의 `piston/`, `docs/spike-s1.md`)은 S1을 통과한 대안으로 남깁니다. 검사 스크립트(`scripts/`·`tests/`)는 11/16부터 go-judge 전용이고, Piston으로 돌아갈 때는 두 엔진 분기가 있던 마지막 커밋(judgement `491d54f`)의 `scripts`·`tests`를 꺼내 같은 기준을 돌립니다(judgement README). OCI에서 go-judge가 시작되지 않거나 `escape-test.sh`를 통과하지 못하고 설정으로 해결되지 않으면 Piston으로 돌아갑니다. 이때 server 어댑터만 바꾸면 되도록, 엔진 호출은 `execution` 패키지의 엔진 인터페이스 한 곳에서만 합니다.
 
 ## 영향
 
