@@ -77,7 +77,7 @@
 - 오류: 409 `SERVER_RUN_ALREADY_QUEUED`, 429 `RATE_LIMITED`
 - 규칙
   - 브라우저 실행 엔진이 없는 언어만 받습니다(4주는 Kotlin·Java). 브라우저 실행 엔진이 있는 언어(Python)면 400(`language`).
-  - 학생당 대기·실행 중인 서버 실행은 1건입니다(`SET NX`). 409를 받은 web은 진행 중인 실행의 STOMP 알림을 그대로 받아 씁니다.
+  - 학생당 대기·실행 중인 서버 실행은 1건입니다(`SET NX`). 4주 범위의 web은 409를 받으면 server 안내 문구('앞에 누른 실행이 아직 끝나지 않았어요.')만 보이고, 결과는 STOMP 대신 1초마다 `GET /api/server-runs/{id}`로 받습니다(60초 넘으면 다시 실행 안내). 진행 중인 실행 이어 받기는 web의 서버 실행 결과 받기를 STOMP(`SERVER_RUN_UPDATED`)로 바꿀 때 넣습니다. 앞 작업이 끝나면(또는 자리 TTL 3분) 자리가 풀려 다시 실행됩니다.
   - 대기열에서 꺼내면 `RUNNING`, 끝나면 `FINISHED`·`FAILED`로 바꾸고 그때마다 `SERVER_RUN_UPDATED`를 보냅니다.
   - 입력 방식은 채점과 같습니다. STDIO는 소스 그대로 돌리고 `stdinData`를 표준 입력으로 줍니다. FUNCTION은 채점과 같은 래퍼(`harness_template` + `type_map`)로 감싸고, `stdinData`를 테스트케이스 `inputData` 형식(인자 JSON 배열)으로 검사해(problems `validateInput(problemVersionId, input)`, 아니면 400 `stdinData`) 표준 입력으로 줍니다. 래퍼가 반환값을 JSON 한 줄로 `stdout`에 출력합니다(PRIMM-02·03).
   - 제한 시간은 `time_limit_ms × time_factor`, 메모리는 `memory_limit_kb`, 출력·프로세스 수는 엔진 상한입니다(JUDGE-12).
@@ -301,7 +301,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 
 | ID | 수용 기준 | 만족하는 곳 |
 | --- | --- | --- |
-| JUDGE-07 | Python 실행은 서버 요청 없이 결과 표시, Kotlin 실행은 서버 결과 표시 | web이 Pyodide 결과를 먼저 표시하고 `browser-runs`는 기록만. Kotlin은 `server-runs` → `SERVER_RUN_UPDATED` → `GET /api/server-runs/{id}` |
+| JUDGE-07 | Python 실행은 서버 요청 없이 결과 표시, Kotlin 실행은 서버 결과 표시 | web이 Pyodide 결과를 먼저 표시하고 `browser-runs`는 기록만. Kotlin은 `server-runs` → `SERVER_RUN_UPDATED` → `GET /api/server-runs/{id}`(web은 STOMP 전이라 1초 폴링) |
 | JUDGE-09 | 브라우저에서 조작한 결과로는 통과 처리되지 않음 | `browser-runs`는 `code_run`만 쓰고 통과 개념이 없음. 통과는 서버 채점의 `SubmissionJudged`에서만 |
 | JUDGE-11 | 30건 동시 제출 시 순번이 줄어드는 방향으로만 갱신 | `INCR` 점수 + `ZRANK`(넣기와 한 Lua), 재시도 재삽입 없음, 복구는 맨 뒤, web은 최솟값만 표시. 확인은 `SubmissionApiTest`의 30명 동시 제출(접수 각 1건, 두 번째 409, 학생별 순번 감소, 모두 채점) |
 | JUDGE-11 | 학생당 대기 제출 2건 이상 불가 | `submission_one_pending_per_user` → 409 `SUBMISSION_ALREADY_PENDING` |
