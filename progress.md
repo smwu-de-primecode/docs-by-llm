@@ -189,3 +189,10 @@
 | 11/15 | web | 코드 검토 수정 커밋 29개(실행·추적 직렬화와 실패 뒤 대기 이어짐 테스트, 출력 잘림 안내(stdout 잘림만), `runner.py` 판정 테스트, 풀이·출제 화면 초점과 다시 받기, 예측 실패 띠 초점, 검증 타이머 분리, `useApiData` 다시 받기가 실패해도 지난 data 유지·error 함께, API 스냅숏 202, 저장소 안내는 각 커밋과 5baa243·04e1c2e). 테스트 572건·린트·빌드 통과 |
 | 11/15 | judgement | 정기 점검 cron 줄(`work/` 먼저 만들기, UTC 18:30 = KST 03:30)과 나가는 길 점검 HTTP 80. `bash -n` 통과(shellcheck 없음) |
 | 11/15 | docs-by-llm | 코드 검토로 찾은 문서 차이 정리: learning 결정 대기·2주 표시, organization 서비스 표, problems '분반 과제 문제' 일정·계약 파일과 web 손 타입, 설계서·안내의 V1 기준, execution 순번·복구·디스패처·NUL·OpenAPI 문장, 서버 한 대 전제, 계획 11/20·11/27. 독립 검토 뒤 명세서·ai·community의 V1 직접 수정 문장을 새 V 파일 규칙으로(11/11 결정에 맞춤), 출력 잘림·멈춤 유예·이벤트 필드·검증 경합 문장 |
+| 11/16 | 전체 | 프로젝트 코드 품질 검토(server·web·collab·judgement·db-artifacts·infra): 높음 없음, 중간·낮음 전부 수정해 마이크로 커밋 60개 push. server 419건·web 581건·collab 29건·스키마 검사 106건·린트·빌드 통과 |
+| 11/16 | server | 컴파일 경고 7건 제거(`!!`·테스트 이름 `%`), 조회 결과 `!!`를 메시지 있는 `checkNotNull`로, 실명 일괄 저장·세션 키 일괄 DEL, 테스트 고정 대기 11곳을 조건 대기(`awaitUntil`·`awaitSubscribed`)로, `createdOrOk`·정렬 기준·문구 상수 중복 정리, 명단 엑셀 처리기 `BulkXlsxReader.kt` 분리 |
+| 11/16 | web | 영역별 lazy 분할(index 1,081→313kB), `ErrorBoundary`(앱 전체·영역 레이아웃), 쓰기 요청 훅 `useRequest`(20곳 적용, 칸 오류 양식 등 12곳은 그대로), pages/teacher·admin의 부품 22개를 기능 폴더로(규칙: 페이지는 라우트 하나), 풀이 화면을 떠나면 실행·추적 Worker 종료, `useApiData` reload 함수형 갱신, AuthProvider 늦은 응답 버림, ActivitiesForm·InvestigateActivity 파일 분리 |
+| 11/16 | collab | Redis 재접속 뒤 다시 구독·연결 중인 학생 잠금 다시 읽기, 저장 1·2·4초 3번 재시도(끝내 실패는 로그만), 포트 검증, 내부 토큰 오류 로그 구분. `Promise.reject()`를 Error로 바꾸면 Hocuspocus가 프로세스를 죽여 그대로 둠 |
+| 11/16 | judgement | 검사 스크립트·테스트의 Piston 분기 제거(되돌리기는 `491d54f`의 scripts·tests), 엔진 컨테이너 `read_only`·`no-new-privileges`(VM 미확인 - `start-engine.sh`·`escape-test.sh`로 확인 필요), `config.sh` 실패 `return 1`, 지연 측정의 재시작 실패 표시 |
+| 11/16 | db-artifacts·infra | V3 인덱스 7개(activity_response activity_id·session_id, submission session_id, session_participant user_id, problem origin·school, submission_result test_case_id)와 검사 106건. Redis 7.4.12-alpine 고정, Redis·SeaweedFS healthcheck |
+| 11/16 | docs-by-llm | 이 표, 명세서 인덱스 수, ADR-001 Piston 되돌리기 방법, workspace 저장 재시도·Redis 재접속 구현, 결정 대기(collab 저장 실패 뒤 문서 보관) |
