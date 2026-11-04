@@ -8,7 +8,7 @@
 | server 패키지 | `execution` |
 | 테이블 | 쓰기 `code_run`, `submission`, `submission_result` / 읽기(다른 패키지 서비스로) `programming_language`, `problem_version`, `test_case`, `reference_solution`, `assignment`, `section_member`, `lesson_session` |
 | Redis | `exec:*` ('대기열과 순번'), 빈도 제한 `rate:run:{userId}`·`rate:submit:{userId}`(README '빈도 제한') |
-| 주차 | 2주 (분반 제출 목록은 3주, DASH-02) |
+| 주차 | 2주 (내 제출 목록·분반 제출 목록은 3주, DASH-02와 함께) |
 
 ## 개요
 
@@ -27,7 +27,7 @@
 | GET | `/api/server-runs/{serverRunId}` | 서버 실행 상태·순번·결과 | 본인 | JUDGE-07·11·13 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/submissions` | 제출 접수(202, 같은 멱등 키면 200) | 분반 학생 | JUDGE-09·11·12·15, PRIMM-07 | 구현됨 |
 | GET | `/api/submissions/{submissionId}` | 제출 상세와 케이스별 결과 | 본인 · `CLASS_RECORD_VIEW` @ 분반 운영 | JUDGE-13·14, DASH-02, SEC-08 | 구현됨 |
-| GET | `/api/me/submissions` | 내 제출 목록(과제별) | 본인 | JUDGE-14, PRIMM-07 | 2주 |
+| GET | `/api/me/submissions` | 내 제출 목록(과제별) | 본인 | JUDGE-14, PRIMM-07 | 3주(분반 제출 목록과 함께, DASH-02) |
 | GET | `/api/sections/{sectionId}/submissions` | 분반 제출 목록(학생별·과제별) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02 | 3주 |
 
 ## 엔드포인트 상세
