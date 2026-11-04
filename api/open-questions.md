@@ -49,6 +49,7 @@
 | 예측 정답 비교 | 앞뒤 공백만 지우고 비교, 맞았는지는 바로 보여 주고 정답 원문은 보내지 않음 | [learning.md](learning.md) |
 | 기록이 있는 과제 치우기 | 해제 불가(409). 숨김이 필요하면 `assignment.archived_at` 추가(db-artifacts) | [learning.md](learning.md) |
 | 심화·보충 조건이 겹칠 때 | 둘 다 열릴 수 있게 둠(저장 때 막지 않음) | [learning.md](learning.md) |
+| 풀이 화면 PRIMM 단계 표시의 '끝냄'(PRIMM-01) | 탭 위치 표시: 지금 고른 활동보다 앞 활동의 단계를 모두 '끝냄'으로, 예측 전 잠긴 실행·조사도 잠김 표시 없이(web `SolvePage`가 `PrimmStepper`에 `done`만 넘기고 `locked`는 안 넘김 - 디자인 시스템에서 옮긴 부품의 기본값도 '지금 단계 앞은 모두 끝냄'). 대안은 응답 기준: 끝낸 것을 알 수 있는 단계(응답이 있는 예측·조사)만 '끝냄', 예측 전 실행·조사는 `locked`. 디자인 시스템 Artifact의 '끝냄' 의미를 확인해 정함. 지금 구현대로 둠(11/15 코드 검토), 결정 대기 | [learning.md](learning.md), [../design-system.md](../design-system.md) |
 | **3주** | | |
 | 차시 시작 때 화면 | 코딩 모드, 잠금 해제 | [lesson.md](lesson.md) |
 | 조교의 차시 시작·종료 | 허용. 학생 세션 일괄 해제는 담당 교사만 | [lesson.md](lesson.md) |
