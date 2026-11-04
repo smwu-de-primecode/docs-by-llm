@@ -12,7 +12,7 @@
         "type": { "const": "QUEUE_POSITION" },
         "kind": { "enum": ["SUBMISSION", "SERVER_RUN"] },
         "id": { "type": "integer" },
-        "ahead": { "type": "integer", "minimum": 0 }
+        "ahead": { "type": "integer", "minimum": 0, "description": "같은 대기열의 ZRANK, 앞의 모범 답안 검증 작업 포함(접수 202·GET 과 같은 값)" }
       }
     },
     {
