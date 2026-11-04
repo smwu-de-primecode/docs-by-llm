@@ -197,6 +197,7 @@
 - execution `SubmissionJudged`(`AFTER_COMMIT`)를 받아, 제출의 문제 버전이 과제 버전이면 MAIN 행, 진로 대상 버전이면 그 진로 행을 고릅니다. 행이 없으면 만듭니다(`firstOpenedAt`은 null로 둠).
 - 그 행의 `attemptCount`·`passedAt`을 execution `attempts(userId, problemVersionId, includeRuns = false)`의 `attempts`·`firstAcceptedAt`으로 **다시 계산해 저장**합니다(정의는 아래 표의 '시도'·'통과 시각'). 더하지 않으므로 같은 이벤트를 두 번 받아도 같은 값입니다. 같은 학생 처리는 행을 `SELECT … FOR UPDATE`로 잡아 차례로 합니다. 커밋 뒤 `AssignmentProgressChanged`를 냅니다(아래 서비스 표).
 - 2주에는 여기까지(홈 상태·진행률·`AFTER_SOLVE`)이고, 4주에 PRIMM-10을 하면 저장 직후 아래 판정 함수를 부릅니다.
+- 2주 구현은 `passed_at`만 채웁니다(아래 '학생 학습 구현'의 진행 갱신 행, 값은 위와 같은 첫 `ACCEPTED`의 `submittedAt`). 시도 수 다시 계산·`FOR UPDATE`·`AssignmentProgressChanged`는 PRIMM-09·10과 함께 넣습니다.
 
 ### 맞춤 진로 판정(server 작업, 4주 조건부)
 
@@ -260,7 +261,7 @@
 | 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제, 활동 원본). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
 | 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
 | 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다. 응답에 정답 원문은 없습니다 |
-| 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 판정 시각을 씁니다. 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
+| 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 아래 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
 | 학생 홈(11/14, PRIMM-08) | `MyAssignmentController`의 `GET /api/me/assignments`. 분반은 organization `SectionMembers.openSectionIdsOf`(현재 학생이고 마감되지 않은 분반 - `/api/me/sections`와 같은 기준), 과제는 공개일이 지났거나 없는 것만 분반 → 순서 → ID 순, 상태는 풀이 화면과 같은 규칙입니다. 학생이 아니면 빈 목록입니다. 열린 진로 `tracks`는 아직 응답에 없고 PRIMM-10과 함께 더합니다(필드 추가라 하위 호환) |
 | 아직 없는 것 | 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
 | web | 학생 홈 `/s`(11/14: 해야 할 과제·끝낸 과제·전체 탭, 과제마다 오늘 마감·마감 지남·통과 배지와 시작하기·이어서 하기·다시 보기 링크, 진행률 = 통과 수 ÷ 과제 수, 받은 과제 없음과 탭 결과 없음을 나눈 빈 상태). 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
