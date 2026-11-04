@@ -110,7 +110,7 @@
 | 언어별 템플릿 코드 | problems `solveContent`(허용 언어만) | — |
 | 공개 예제 | problems `solveContent`(`SAMPLE`만) → 학생용 `SampleTestResponse` | `HIDDEN` 케이스 전부(JUDGE-02), `weight` |
 | 활동(`seq` 순) | problems `activities`(정답 포함 원본) | 아래 허용 목록 밖의 키(정답 `answer` 포함) |
-| 내 활동 응답 요약 | `activity_response`(이 과제 것만, **DB 변경 필요(결정 대기)**) | 다른 학생 응답 |
+| 내 활동 응답 요약 | `activity_response`(이 과제 것만, db-artifacts V2(11/11)) | 다른 학생 응답 |
 
 활동 `content`는 **허용 목록에 있는 키만 복사**합니다. 정답이나 problems.md가 나중에 더하는 키는 이 표에 넣기 전까지 학생에게 가지 않습니다.
 
@@ -145,15 +145,15 @@
 | --- | --- | --- | --- |
 | `activity-answer` | 학생당 30회 | 60초 | 429 `RATE_LIMITED` |
 
-- `attemptNo`: 이 과제에서 내 같은 활동 응답의 최대 + 1. 고유 제약(`assignment_id, activity_id, user_id, attempt_no`, **DB 변경 필요(결정 대기)**) 충돌이면 한 번 다시 매깁니다(PRIMM-02 시도 번호). 멱등 키는 두지 않고, 웹이 응답을 받을 때까지 보내기 버튼을 잠급니다.
+- `attemptNo`: 이 과제에서 내 같은 활동 응답의 최대 + 1. 고유 제약(`assignment_id, activity_id, user_id, attempt_no`, db-artifacts V2(11/11)) 충돌이면 한 번 다시 매깁니다(PRIMM-02 시도 번호). 멱등 키는 두지 않고, 웹이 응답을 받을 때까지 보내기 버튼을 잠급니다.
 - `isCorrect`: problems `activities`의 정답이 있는 필드만 앞뒤 공백을 지우고 그대로 비교해 모두 같으면 true. 보낸 필드 중 정답이 있는 것이 없으면 null. 응답에 정답 원문은 넣지 않습니다.
-- `assignment_id`(**DB 변경 필요(결정 대기)**)는 경로 과제로, `lessonId`(DB `session_id`)는 요청에서 받지 않고 분반의 진행 중 차시가 있으면 server가 채웁니다(lesson `findActiveLessonId(sectionId)`).
+- `assignment_id`(db-artifacts V2(11/11))는 경로 과제로, `lessonId`(DB `session_id`)는 요청에서 받지 않고 분반의 진행 중 차시가 있으면 server가 채웁니다(lesson `findActiveLessonId(sectionId)`).
 - 마감 뒤에도 받습니다(제안값, 제출과 같은 규칙).
 
 #### GET `/api/assignments/{assignmentId}/activity-answers?userId={userId}&page=0&size=20`
 
 - 응답: 200 `PageResponse<ActivityAnswerResponse>`, `createdAt` 내림차순. `userId` 필수.
-- `assignment_id`가 이 과제인 응답(과제 버전과 진로 대상 버전의 활동)만 줍니다(**DB 변경 필요(결정 대기)**). 같은 버전을 배정한 다른 분반의 응답은 섞지 않습니다(SEC-08). 활동 제목·정답은 problems `GET /api/problems/{problemId}/editor?versionId=`('분반 과제 문제' 범위, [problems.md](problems.md))로 잇습니다.
+- `assignment_id`가 이 과제인 응답(과제 버전과 진로 대상 버전의 활동)만 줍니다(db-artifacts V2(11/11)). 같은 버전을 배정한 다른 분반의 응답은 섞지 않습니다(SEC-08). 활동 제목·정답은 problems `GET /api/problems/{problemId}/editor?versionId=`('분반 과제 문제' 범위, [problems.md](problems.md))로 잇습니다.
 - `userId`는 이 분반에 학생으로 속했던 사람(organization `wasStudent(sectionId, userId)`)이면 탈퇴·이동 뒤에도 됩니다(ADM-09 기록 유지). 아니면 404.
 - 대시보드 학생 상세([dashboard.md](dashboard.md))가 예측·조사 응답을 보여 줄 때 이 엔드포인트를 가리킵니다.
 
@@ -435,7 +435,7 @@
 | 처음 연 시각은 `POST open`으로 따로 | GET은 상태를 바꾸지 않음(SEC-02). PRIMM-10 시간 기준이라 서버 시각으로 한 번만 기록 |
 | 풀이 화면은 `solve-view` 묶음 하나 | 지문·예제·템플릿·언어·활동·내 응답을 한 번에. 코드 문서·제출은 영역이 달라 따로 |
 | 활동 `content`는 허용 목록 복사, 예제는 학생용 `SampleTestResponse` | 정답 키를 빠뜨려 새는 실수를 막고, problems.md가 키·필드를 더해도 학생에게 자동으로 가지 않음 |
-| 활동 응답은 과제 아래, `assignment_id` 저장(**DB 변경 필요(결정 대기)**), 차시는 server가 채움 | 과제가 권한 범위를 정하는 부모. 같은 버전을 배정한 다른 분반 응답과 섞이지 않음. 클라이언트가 보낸 차시 ID를 믿지 않음 |
+| 활동 응답은 과제 아래, `assignment_id` 저장(db-artifacts V2(11/11)), 차시는 server가 채움 | 과제가 권한 범위를 정하는 부모. 같은 버전을 배정한 다른 분반 응답과 섞이지 않음. 클라이언트가 보낸 차시 ID를 믿지 않음 |
 | 과제는 배정한 문제 버전에 고정 | 새 버전(JUDGE-04)을 쓰려면 새로 배정하고, 이전 과제는 기록이 없으면 해제, 있으면 공개일을 미뤄 숨김. 진행·제출이 버전 사이에 섞이지 않음 |
 | 예측 전 실행 잠금은 웹 몫 | 브라우저 실행은 server가 막을 수 없고, 학습 순서 안내이지 보안 통제가 아님 |
 | 순서는 `assignment-order` PUT 하나로 | 바꾸는 길이 둘이면 동시 수정 때 엇갈림. `seq` 중복은 정렬에서 `id`로 풀어 고유 제약 없이 단순하게 |
