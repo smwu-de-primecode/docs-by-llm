@@ -9,7 +9,7 @@
 | 관련 테이블 | 쓰기: `activity_event_summary`, `alert`, `session_participant` / 다른 영역 서비스로 읽기: `lesson_session`, `section`, `section_member`, `assignment`, `assignment_progress` |
 | Redis 키 | 아래 'Redis 키' 표 |
 | 주차 | 3주(11/18~11/20). PRIMM-09의 단계 계산은 2주 web 학생 화면과 함께, 전송·기록은 차시가 생기는 3주(11/18, DASH-01과 함께) |
-| 계획 조정 | **계획 조정 필요(결정 대기)**: plan.md 2주차 11/14 세션 C의 PRIMM-09(서버 기록)를 3주차 11/18 세션 B로. `activity_event_summary.session_id`가 NOT NULL이라 차시(LIVE-01, 3주) 없이는 기록할 곳이 없음 |
+| 계획 조정 | 11/14 결정: 제안대로 plan.md 2주차 11/14 세션 C의 PRIMM-09(서버 기록)를 3주차 11/18 세션 B로 옮김. `activity_event_summary.session_id`가 NOT NULL이라 차시(LIVE-01, 3주) 없이는 기록할 곳이 없음. web의 지금 단계는 풀이 화면에서 고른 활동의 단계(`PrimmStepper` current)이고, 보고는 11/18에 붙임 |
 
 차시 ID 이름은 README '데이터 형식'을 따릅니다.
 

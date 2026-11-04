@@ -13,7 +13,6 @@
 | iPadOS 18에서 Python 브라우저 실행 | 11/12 iPad 시뮬레이터 확인: iOS 18.2 Safari는 Pyodide 314.0.7이 준비 중 실패(`RuntimeError: Out of bounds memory access`·`call_indirect to a null table entry`), iOS 27.0은 정상. 실기기 확인 뒤 (가) 지원 iPadOS를 26 이상으로 (나) 브라우저 준비가 실패하면 Python도 서버 실행으로 돌림(조사 추적은 안 됨) (다) iOS 18에서 도는 이전 Pyodide로 고정(서버 엔진과 Python 버전이 달라짐) 중 정함 | web `src/run`·`src/debugger`, ADR-003, requirements.md NFR-07 | [learning.md](learning.md), [../adr/003-browser-debugger.md](../adr/003-browser-debugger.md) | 2주 |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
-| PRIMM-09 단계 기록 일정 | 2주에는 web 단계 계산만, 서버 전송·기록은 3주(DASH-01과 함께). 기록이 차시에 기대기 때문 | plan.md 2·3주차 표, progress.md | [dashboard.md](dashboard.md) | 2주 |
 | 차단된 붙여넣기 수(DASH-04) | `activity_event_summary.blocked_paste_count` 추가 | db-artifacts | [dashboard.md](dashboard.md) | 3주 |
 | 선정 코드의 원 분반 | `curation.section_id` 추가 | db-artifacts | [community.md](community.md) | 3주 |
 | 익명 글을 교사에게 보이는 방식(BOARD-02) | 교사에게도 익명으로 보이고, '작성자 확인'(POST)을 누를 때만 실명을 보이며 확인마다 감사. 명세 문구('교사에게 실명으로 보이며')와 `question.is_anonymous` 주석을 함께 고침 | requirements.md, db-artifacts | [community.md](community.md) | 3주 |
