@@ -21,11 +21,11 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/sections/{sectionId}/assignments` | 분반 과제 목록(교사) | 분반 운영 | PRIMM-08 | 2주 |
-| POST | `/api/sections/{sectionId}/assignments` | 과제 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 2주 |
-| PUT | `/api/assignments/{assignmentId}` | 기간·게시판 공개 기준 변경 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08, BOARD-04 | 2주 |
-| PUT | `/api/sections/{sectionId}/assignment-order` | 과제 순서 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 2주 |
-| DELETE | `/api/assignments/{assignmentId}` | 배정 해제 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 2주 |
+| GET | `/api/sections/{sectionId}/assignments` | 분반 과제 목록(교사) | 분반 운영 | PRIMM-08 | 구현됨 |
+| POST | `/api/sections/{sectionId}/assignments` | 과제 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 구현됨 |
+| PUT | `/api/assignments/{assignmentId}` | 기간·게시판 공개 기준 변경 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08, BOARD-04 | 구현됨 |
+| PUT | `/api/sections/{sectionId}/assignment-order` | 과제 순서 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 구현됨 |
+| DELETE | `/api/assignments/{assignmentId}` | 배정 해제 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-08 | 구현됨 |
 | GET | `/api/me/assignments` | 학생 홈 과제 목록·상태 | 본인 | PRIMM-08·10 | 2주 |
 | POST | `/api/assignments/{assignmentId}/open` | 처음 연 시각 기록 | 분반 학생 | PRIMM-08·10 | 구현됨 |
 | GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 구현됨 |
@@ -74,8 +74,8 @@
 
 #### DELETE `/api/assignments/{assignmentId}`
 
-- 204. 학생 진행 행, 활동 응답(`activity_response.assignment_id`, **DB 변경 필요(결정 대기)**), 제출(execution `hasSubmissions(assignmentId)`), 수업 기록(`lesson_state_log.assignment_id`, LIVE-04 원격 열기) 중 하나라도 있으면 409 `ASSIGNMENT_IN_USE`. 수업 기록은 lesson 서비스가 없어 외래 키 위반으로 알아내고, 외래 키 위반은 모두 같은 코드로 바꿉니다.
-- 함께 지우는 것(학생 기록이 아닌 설정): 이 과제의 `assignment_branch_rule`, 과제별 AI 힌트 규칙(ai 서비스 `deleteAssignmentRules(assignmentId)` 호출, [ai.md](ai.md)).
+- 204. 학생 진행 행, 활동 응답(`activity_response.assignment_id`, db-artifacts V2), 제출(execution `hasSubmissions(assignmentId)`), 수업 기록(`lesson_state_log.assignment_id`, LIVE-04 원격 열기) 중 하나라도 있으면 409 `ASSIGNMENT_IN_USE`. 수업 기록은 lesson 서비스가 없어 외래 키 위반으로 알아내고, 외래 키 위반은 모두 같은 코드로 바꿉니다.
+- 함께 지우는 것(학생 기록이 아닌 설정): 이 과제의 `assignment_branch_rule`, 과제별 AI 힌트 규칙(ai 서비스 `deleteAssignmentRules(assignmentId)` 호출, [ai.md](ai.md) - AI 영역과 함께 넣음, 11/12 구현에는 아직 없음).
 - 학생 기록이 있는 과제를 학생 화면에서 치우려면 공개일을 미룹니다(숨김 컬럼은 '확장 지점').
 
 ### 학생 학습
@@ -261,8 +261,20 @@
 | 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
 | 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다. 응답에 정답 원문은 없습니다 |
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 판정 시각을 씁니다. 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
-| 아직 없는 것 | 교사 목록·배정·순서·해제(PRIMM-08, 11/12), 학생 홈 `/api/me/assignments`(11/14), 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
-| web | 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
+| 아직 없는 것 | 학생 홈 `/api/me/assignments`(11/14), 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
+| web | 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
+| 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 조사 지점 질문(PRIMM-05 학생 쪽)은 11/13 |
+
+### 과제 배정 구현(구현에서 정함(11/12))
+
+| 항목 | 구현 |
+| --- | --- |
+| 범위 | 목록은 분반 운영과 모든 분반을 보는 관리자(`SectionAccess.requireRole(..., withManager = true)` - 명단 조회와 같음), 바꾸기는 `ASSIGNMENT_MANAGE`(담당 교사, 관리자는 키가 없어 403) |
+| 배정할 버전 | problems `AssignableVersions.requireAssignable`(위 `findUsableVersion`): 볼 수 없는 버전(남의 초안·범위 밖)은 404, 볼 수 있지만 공개 전(본인 초안)이면 409 `PROBLEM_NOT_PUBLISHED`. 목록의 제목·버전 번호는 `summaries`(위 `problemSummaries`) |
+| 순서 | 분반 과제 행을 잠그고(`SELECT … FOR UPDATE`) 목록 순서대로 1부터 다시 매깁니다. 배정의 `seq`가 null이면 그때의 가장 큰 `seq` + 1 |
+| 해제 | 진로 규칙을 지운 뒤 과제 행을 지우고, 외래 키 위반(진행·활동 응답·제출·수업 기록)은 모두 409 `ASSIGNMENT_IN_USE` |
+| 응답 | `SectionAssignmentResponse`에 `branchRules`는 아직 없습니다(PRIMM-10과 함께 더함 - 응답 필드 추가는 호환) |
+| web | 교사 분반 과제 화면 `/t/sections/:sectionId/assignments`(순서·기간·연 학생·통과 학생 수, 위아래 옮기면 바로 순서 저장, 과제 배정 창은 문제 목록 API의 `publishedVersionId`로 고름, 기간 바꾸기, 배정 해제). 조교·관리자는 보기만 |
 
 ## 실시간 메시지
 
