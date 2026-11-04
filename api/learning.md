@@ -70,7 +70,7 @@
 #### PUT `/api/sections/{sectionId}/assignment-order`
 
 - 요청 `SaveAssignmentOrderRequest` → 204. 목록 순서대로 `seq`를 1부터 한 트랜잭션에서 다시 매깁니다.
-- 목록 안에 같은 ID가 두 번 있으면 400 `VALIDATION_FAILED`. 목록이 분반의 지금 과제 ID 집합과 다르면(그 사이 추가·해제됨) 409 `ASSIGNMENT_ORDER_MISMATCH`이고, 웹은 목록을 다시 받습니다.
+- 목록 안에 같은 ID가 두 번 있으면 400 `VALIDATION_FAILED`. 목록이 분반의 지금 과제 ID 집합과 다르면(그 사이 추가·해제됨) 409 `ASSIGNMENT_ORDER_MISMATCH`이고, 웹은 목록을 다시 받습니다. 웹은 순서를 보낸 뒤 다시 받은 새 목록이 올 때까지 다음 옮기기를 막습니다(11/15 코드 검토).
 
 #### DELETE `/api/assignments/{assignmentId}`
 
@@ -94,7 +94,7 @@
 - 그 진로의 행이 없으면 만들고(`INSERT … ON CONFLICT DO NOTHING`), `firstOpenedAt`이 null이면 서버 시각으로 채웁니다. 두 번째부터는 아무것도 바꾸지 않습니다(멱등).
 - 이 시각이 PRIMM-10 시간 조건의 기준입니다. 상태를 바꾸므로 GET(`solve-view`)과 나눴습니다(SEC-02).
 - `CHALLENGE`·`PRACTICE`는 배정되어 있고 취소되지 않았을 때만 됩니다. 배정된 적 없으면 404, 취소됐으면 409 `PROBLEM_VERSION_NOT_AVAILABLE`(`canSolve`와 같은 규칙).
-- 웹 순서: 풀이 화면에 들어올 때 `open` → `solve-view`. 교사 원격 열기(LIVE-04)로 들어와도 같습니다.
+- 웹 순서: 풀이 화면에 들어올 때 `open` → `solve-view`(`open`이 끝난 뒤, 실패해도 풀이는 보임). 응답·통과 뒤 다시 받을 때는 `open` 없이 `solve-view`만 받습니다. 교사 원격 열기(LIVE-04)로 들어와도 같습니다.
 
 #### GET `/api/assignments/{assignmentId}/solve-view?track=MAIN`
 
@@ -149,6 +149,7 @@
 - `isCorrect`: problems `activities`의 정답이 있는 필드만 앞뒤 공백을 지우고 그대로 비교해 모두 같으면 true. 보낸 필드 중 정답이 있는 것이 없으면 null. 응답에 정답 원문은 넣지 않습니다.
 - `assignment_id`(db-artifacts V2(11/11))는 경로 과제로, `lessonId`(DB `session_id`)는 요청에서 받지 않고 분반의 진행 중 차시가 있으면 server가 채웁니다(lesson `findActiveLessonId(sectionId)`).
 - 마감 뒤에도 받습니다(제안값, 제출과 같은 규칙).
+- 웹은 PREDICT·INVESTIGATE 응답 뒤 `solve-view`를 다시 받아 `latestAnswer`·`answeredKeys`로 답한 상태를 맞춥니다(다른 탭에 갔다 와도 유지, 11/15 코드 검토).
 
 #### GET `/api/assignments/{assignmentId}/activity-answers?userId={userId}&page=0&size=20`
 
