@@ -7,7 +7,7 @@ PrimeCode의 기준 문서 저장소.
 ## 문서
 
 - `requirements.md`: 요구사항 명세서. 다른 문서와 다르면 이 문서를 따른다.
-- `design.md`: 시스템 설계서(구성도, ERD, 실행 엔진, DDL 설계 결정). 데이터 모델은 db-artifacts의 V1이 기준이다.
+- `design.md`: 시스템 설계서(구성도, ERD, 실행 엔진, DDL 설계 결정). 데이터 모델은 db-artifacts `migrations/`의 V 파일(`V1__init_schema.sql`과 그 뒤 변경 `V2__…`부터)이 기준이다.
 - `plan.md`: 4주 구현 계획(2026-11-02 ~ 11-29), 세션 운영, 다음 단계로 미루는 항목.
 - `progress.md`: 요구사항 ID별 진행 표.
 - `design-system.md`: 디자인 시스템과 기능별 화면 Artifact 링크, 디자인 결정.
