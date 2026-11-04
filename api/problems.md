@@ -363,7 +363,7 @@
 | `requestedAt`, `finishedAt` | `Instant?` | |
 | `solutions[]` | | 언어별 결과 |
 | `solutions[].language` | `String` | |
-| `solutions[].passed` | `Boolean?` | 끝나기 전 null |
+| `solutions[].passed` | `Boolean?` | 끝나기 전 null. 끝나면 그 답안의 원래 케이스 결과가 모두 통과인지(검증 중 테스트를 다시 저장해 `cases`에서 빠진 케이스도 셈, 결과가 비면 false, 11/15 코드 검토) |
 | `solutions[].cases[]` | | `testCaseId: Long`, `seq: Short`, `kind: TestCaseKind`, `status: TestResultStatus`, `timeMs: Int?`, `memoryKb: Int?`, `errorType: String?`, `errorLine: Int?`, `outputExcerpt: String?`(실제 출력 발췌, HIDDEN 포함, 길이는 execution 발췌와 같음), `errorMessage: String?`(오류 원문 앞 2,000자 - 컴파일러 메시지·stderr. 교사 화면의 검증 실패 풀이용, 구현에서 정함(11/10)). `outputExcerpt`·`errorMessage`의 NUL(U+0000)은 U+FFFD로 바꾼 값입니다(검증 기록 JSON을 앱 JSON 설정으로 읽으므로) |
 
 **열거형**(web은 모르는 값을 기본 처리)
