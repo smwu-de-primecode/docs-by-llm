@@ -168,6 +168,8 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | 403 | `FORBIDDEN`, `CSRF_INVALID`, `PASSWORD_CHANGE_REQUIRED` + 영역별 코드(예: `ACCOUNT_LOCKED`) |
 | 404 | `RESOURCE_NOT_FOUND`(없거나 볼 수 없는 자원), `NOT_FOUND`(없는 경로) |
 | 409 | 상태 때문에 할 수 없는 요청. 영역별 코드(예: `LESSON_ALREADY_RUNNING`) |
+| 411 | `LENGTH_REQUIRED` - 길이를 알 수 없는 본문(chunked, SEC-13) |
+| 413 | `REQUEST_TOO_LARGE` - 본문이 4 MiB를 넘음(읽기 전에 거부, SEC-13). 파일 올리기(multipart)는 영역별 상한 |
 | 429 | `RATE_LIMITED` + 영역별 코드(예: `LOGIN_TEMPORARILY_LOCKED`). 코드와 상관없이 `Retry-After` 헤더(초)를 붙입니다 |
 | 503 | 외부 서비스 장애. 영역별 코드(예: `AI_UNAVAILABLE`), 아무것도 저장하지 않으므로 다시 보내도 안전 |
 
@@ -184,6 +186,8 @@ web이 이미 쓰거나 web의 생성 클라이언트(orval)에 들어가 있으
 | --- | --- | --- |
 | `RESOURCE_NOT_FOUND` | 404 | 찾는 내용이 없거나 볼 수 없어요. |
 | `RATE_LIMITED` | 429 | 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요. |
+| `LENGTH_REQUIRED` | 411 | 요청 길이를 알 수 없어요. 다시 시도해 주세요. |
+| `REQUEST_TOO_LARGE` | 413 | 보낸 내용이 너무 커요. 줄여서 다시 보내 주세요. |
 
 ### 데이터 형식
 
