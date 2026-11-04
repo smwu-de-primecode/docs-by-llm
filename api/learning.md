@@ -258,7 +258,7 @@
 | 항목 | 구현 |
 | --- | --- |
 | 범위 | assignment `StudentAssignments.requireStudent`(분반 학생·공개일), 실행·제출의 `requireSolvable`도 이것을 거칩니다. 진로(`track` `CHALLENGE`·`PRACTICE`)는 PRIMM-10과 함께 넣고 지금은 404입니다 |
-| 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제, 활동 원본). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
+| 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제 - 학생에게 보내도 되는 값만)와 활동 원본 `SolveContents.activities`(공개 버전만, ⚠️ 정답 포함, learning만 - 11/15 코드 검토로 나눔). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
 | 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
 | 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다. 응답에 정답 원문은 없습니다 |
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 아래 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |

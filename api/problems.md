@@ -101,7 +101,7 @@
 | --- | --- | --- |
 | `findUsableVersion(userId, problemVersionId)` | learning(과제·진로 대상 지정) | 볼 수 있는 문제의 버전인지, 공개됐는지 |
 | `solveContent(problemVersionId)` | learning(`solve-view`), workspace(템플릿), ai(맥락) | 공개 버전의 학생에게 보내도 되는 값만: 지문, 입력 방식, 시그니처, 제한, 허용∩활성 언어(순서 유지), 언어별 템플릿, SAMPLE 케이스 |
-| `activities(problemVersionId)` | learning만(`solve-view` 허용 목록 복사, 활동 응답 채점) | 활동 원본(`seq` 순, 정답 포함) |
+| `activities(problemVersionId)` | learning만(`solve-view` 허용 목록 복사, 활동 응답 채점) | 활동 원본(`seq` 순, 정답 포함). 구현 이름은 `SolveContents.solveContent`·`SolveContents.activities`이고 공개 전이면 각각 null·빈 목록(11/15 코드 검토로 나눔) |
 | `problemSummaries(problemVersionIds)` | learning·dashboard·community(제목, 버전 → 문제 ID) | 버전별 `problemId`, `title`, `versionNo`. 문제 ID만 있으면(질문 연결) `problemTitles(problemIds)` |
 | `lineageRootId(problemIds)` | community(선정 코드 `codeLocked`) | 문제별 계보 루트: `origin_problem_id`를 null이 될 때까지 따라간 문제 ID |
 | `gradingInput(problemVersionId)` | execution(채점·서버 실행) | 채점 입력 전체(HIDDEN 케이스, 모범 답안 ID·언어·코드 포함) |
