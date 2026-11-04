@@ -10,6 +10,7 @@
 
 | 항목 | 제안 | 바꿀 곳 | 문서 | 필요한 주 |
 | --- | --- | --- | --- | --- |
+| iPadOS 18에서 Python 브라우저 실행 | 11/12 iPad 시뮬레이터 확인: iOS 18.2 Safari는 Pyodide 314.0.7이 준비 중 실패(`RuntimeError: Out of bounds memory access`·`call_indirect to a null table entry`), iOS 27.0은 정상. 실기기 확인 뒤 (가) 지원 iPadOS를 26 이상으로 (나) 브라우저 준비가 실패하면 Python도 서버 실행으로 돌림(조사 추적은 안 됨) (다) iOS 18에서 도는 이전 Pyodide로 고정(서버 엔진과 Python 버전이 달라짐) 중 정함 | web `src/run`·`src/debugger`, ADR-003, requirements.md NFR-07 | [learning.md](learning.md), [../adr/003-browser-debugger.md](../adr/003-browser-debugger.md) | 2주 |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
 | PRIMM-09 단계 기록 일정 | 2주에는 web 단계 계산만, 서버 전송·기록은 3주(DASH-01과 함께). 기록이 차시에 기대기 때문 | plan.md 2·3주차 표, progress.md | [dashboard.md](dashboard.md) | 2주 |
@@ -44,6 +45,7 @@
 | 시도 판정 | 직전 시도와 코드가 다를 때만 셈. 실행과 제출을 따로 비교하면 같은 코드로 실행 뒤 제출이 2회가 됨(AI 힌트 단계에 영향) | [execution.md](execution.md), [ai.md](ai.md) |
 | 숨김 케이스의 오류 정보 | 학생에게 상태만 보이고 오류 이름·줄·시간·메모리는 숨김 | [execution.md](execution.md) |
 | 출력 초과 | 새 상태 없이 `RUNTIME_ERROR` + `errorType = OutputLimitExceeded` | [execution.md](execution.md) |
+| 예측 전 조사 활동 잠금 | 지금은 예측 전에 실행 활동만 잠기고 조사(디버거) 활동은 바로 따라갈 수 있음. 조사도 템플릿을 실행해 출력이 보이므로 같이 잠글지 정함(server는 둘 다 막지 않음) | [learning.md](learning.md) |
 | Python 함수형 문제의 브라우저 실행 | (가) solve-view가 래퍼를 줌 (나) web이 언어별 래퍼를 가짐. 11/11 실행(`runner.py`)·11/12 조사 추적(`tracer.py`) 모두 (나)로 구현, 확인 대기 | [learning.md](learning.md) |
 | MAKE 활동의 시작 코드 | 빈 코드. 한 버전에 MODIFY와 MAKE가 함께 있으면 코드 문서가 하나라 템플릿으로 시작 | [learning.md](learning.md) |
 | 예측 정답 비교 | 앞뒤 공백만 지우고 비교, 맞았는지는 바로 보여 주고 정답 원문은 보내지 않음 | [learning.md](learning.md) |
