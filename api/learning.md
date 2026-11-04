@@ -123,7 +123,7 @@
 - `codeStart`(PRIMM-07): 활동에 `MODIFY`가 있으면 `STARTER`(템플릿 코드로 시작), `MAKE`만 있으면 `EMPTY`(빈 코드). 코드 문서가 문제 버전당 하나라서 버전 단위로 정합니다. 문서를 만들거나 템플릿으로 초기화할 때 [workspace.md](workspace.md)가 이 값을 씁니다.
 - 예측·실행·조사 단계(PRIMM-02~04)의 코드는 `starterCode`를 읽기 전용으로 보여 줍니다. 실행은 `languages[].browserEngine`이 있으면 브라우저에서 하고 `browser-runs`로 기록, 없으면(Kotlin·Java) `server-runs`로 서버에서 합니다([execution.md](execution.md)). PREDICT `input` 실행은 `stage = RUN`으로 보냅니다(실행 기록에 PREDICT 단계가 없음). 조사 추적만 INVESTIGATE `language`(`liveTrace` 언어)로 한정합니다.
 - Python FUNCTION 문제의 브라우저 실행(PRIMM-02·03 템플릿 실행, INVESTIGATE `input`)은 web이 Python 래퍼를 가집니다(구현에서 정함(11/11)). web `src/run/runner.py`의 `run_code`가 인자 JSON 배열로 `functionSignature.name` 함수를 불러 반환값을 공백 없는 JSON으로 돌려줍니다. 브라우저 실행 언어가 Python 하나라 `solve-view`에 `harness_template`을 싣지 않습니다.
-- 예측 전 실행 잠금은 **server가 보장하지 않습니다.** Python은 브라우저에서 실행되어 막을 수 없기 때문입니다. 웹이 PREDICT 활동의 `latestAnswer`가 null이면 실행 버튼을 잠급니다.
+- 예측 전 실행 잠금은 **server가 보장하지 않습니다.** Python은 브라우저에서 실행되어 막을 수 없기 때문입니다. 웹이 앞의 PREDICT 활동의 `latestAnswer`가 null이면 실행 활동의 실행 버튼과 조사 활동의 따라가기 버튼을 잠급니다(조사 잠금은 11/12 결정 - 추적도 템플릿을 실행해 출력이 보이므로).
 - 코드 문서 ID·연결 토큰은 [workspace.md](workspace.md), 내 제출 기록은 [execution.md](execution.md)를 따로 부릅니다.
 
 #### POST `/api/assignments/{assignmentId}/activity-answers`
@@ -263,7 +263,7 @@
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 판정 시각을 씁니다. 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
 | 아직 없는 것 | 학생 홈 `/api/me/assignments`(11/14), 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
 | web | 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
-| 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 조사 지점 질문(PRIMM-05 학생 쪽)은 11/13 |
+| 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문(PRIMM-05 학생 쪽)은 11/13 |
 
 ### 과제 배정 구현(구현에서 정함(11/12))
 
