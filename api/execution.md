@@ -321,7 +321,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 항목 | 구현 |
 | --- | --- |
 | 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
-| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 멈출 때는 처리 중인 작업을 끝까지 합니다 |
+| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(엔진 응답 제한과 같게) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 컨테이너로 띄울 때는 stop 유예 시간을 이보다 길게(예: 35초 이상, Docker 기본 10초면 그 전에 SIGKILL) 둡니다(infra 배포와 함께) |
 | 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게, 접수 순서대로), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`와 대기열 멤버 `ZREM`입니다 |
 | 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua) |
 | 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
