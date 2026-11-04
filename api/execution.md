@@ -151,7 +151,7 @@
 - **번호 받기·넣기·순번은 Lua 스크립트 하나입니다(11/13).** `INCR`·`ZADD NX`·`ZRANK`를 나눠 보내면 동시 접수에서 번호가 빠른 작업이 늦게 들어가, 먼저 들어가 순번을 받은 학생의 앞사람 수가 1 늘어납니다(30명 동시 제출 테스트가 21번 중 2번 잡음).
 - **디스패처:** 실행 대기열에서 먼저 `ZPOPMIN`하고, 비었을 때 채점 대기열에서 꺼냅니다. 엔진에 동시에 보내는 수는 엔진 동시 실행 수와 같게 둡니다(시작 2, judgement ADR-001). `ZPOPMIN`은 원자적이라 서버 2대가 같은 작업을 꺼내지 않습니다.
 - **`ahead`** = 같은 대기열의 `ZRANK`(앞에서 기다리는 작업 수, 처리 중인 작업 제외). 앞의 모범 답안 검증 작업도 셉니다. 접수 202·GET·1초 알림이 같은 값입니다. 학생당 대기 1건이라 '앞에 N명'과 같습니다(검증 작업이 있으면 그 수만큼 큼).
-- **1초 알림(NFR-03):** 1초마다 `exec:tick-lock`을 잡은 서버가 두 대기열의 학생 작업(`run`·`submission` 멤버) 주인에게 `QUEUE_POSITION`을 보냅니다. 순번은 `ZRANK` 그대로입니다(검증 멤버는 알림만 보내지 않고 앞사람으로는 셈). 멤버에 `userId`가 있어 DB를 읽지 않습니다. web은 받은 값 중 가장 작은 값만 표시합니다. 지금은 서버 한 대 전제입니다: 서버 사이 STOMP 전달이 없어(README '실시간 메시지'의 '아직 없는 것'), 서버가 2대면 순번 알림은 잠금을 잡은 서버에 연결된 학생에게만, `SUBMISSION_UPDATED`·`SERVER_RUN_UPDATED`는 작업을 꺼낸 서버에 연결된 학생에게만 갑니다. 11/27 서버 2대 구성 전에 서버 사이 전달을 넣습니다.
+- **1초 알림(NFR-03):** 1초마다 `exec:tick-lock`을 잡은 서버가 두 대기열의 학생 작업(`run`·`submission` 멤버) 주인에게 `QUEUE_POSITION`을 보냅니다. 순번은 `ZRANK` 그대로입니다(검증 멤버는 알림만 보내지 않고 앞사람으로는 셈). 멤버에 `userId`가 있어 DB를 읽지 않습니다. web은 받은 값 중 가장 작은 값만 표시합니다. 지금은 서버 한 대 전제입니다: 서버 사이 STOMP 전달이 없어(README '실시간 메시지'의 '아직 없는 것'), 서버가 2대면 사용자 대상 알림은 모두 보낸 서버에 연결된 사용자에게만 갑니다 - 순번 알림은 잠금을 잡은 서버, `SUBMISSION_UPDATED`·`SERVER_RUN_UPDATED`·검증 완료(`problem-verifications`)는 작업을 꺼낸 서버, 복구의 `SUBMISSION_UPDATED`는 복구를 돌린 서버. 11/27 서버 2대 구성 때 서버 사이 전달을 먼저 넣습니다(plan.md 11/27).
 - **재시도는 대기열에 다시 넣지 않습니다.** 앞에 다시 끼워 넣으면 다른 학생의 순번이 늘어나기 때문입니다.
 - **복구(NFR-05):** 30초마다 DB의 `QUEUED` 제출 중 대기열에 없는 것(커밋 뒤 서버 중단, Redis 재시작)을 접수 순서(`submitted_at`, `id`)대로 새 순서 번호로 맨 뒤에 넣습니다(`ZADD NX`라 서버 2대가 해도 한 번). 접수 10분이 지나도 `QUEUED`·`JUDGING`인 제출은 `SYSTEM_ERROR`로 끝내 학생의 대기 1건을 풉니다. 대기열에 남은 멤버도 `ZREM`합니다(뒷사람 순번에 세지지 않게). 서버 실행과 검증 작업은 복구하지 않습니다(서버 실행은 TTL, 검증은 problems의 5분 `ERROR`로 정리).
 
@@ -291,7 +291,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 이벤트 | 언제 | 필드 | 받는 곳 |
 | --- | --- | --- | --- |
 | `SubmissionAccepted` | 제출 저장 커밋 뒤 | `submissionId`, `userId`, `sectionId`, `assignmentId`, `problemVersionId`, `lessonId?`, `codeChanged`, `submittedAt` | dashboard.md: `submit:rate:{userId}` 갱신, `FREQUENT_SUBMISSION` 판정, `submit_count` |
-| `SubmissionJudged` | 최종 상태 반영 뒤 | 위 필드 + `status`, `passedCount`, `totalCount`, `judgedAt` | learning.md: 통과 시각·시도 수·진행률·맞춤 진로 판정. community.md: 뱃지 판정(BOARD-09, 4주 조건부) |
+| `SubmissionJudged` | 최종 상태 반영 뒤 | `submissionId`, `userId`, `assignmentId`, `problemVersionId`, `status`, `passedCount`, `totalCount`, `submittedAt`, `judgedAt`(`sectionId`·`lessonId`·`codeChanged`는 받는 곳과 함께) | learning.md: 통과 시각·시도 수·진행률·맞춤 진로 판정. community.md: 뱃지 판정(BOARD-09, 4주 조건부) |
 | `CodeRunRecorded` | `code_run` 기록 뒤(브라우저·서버) | `codeRunId`, `userId`, `sectionId`, `assignmentId`, `problemVersionId`, `lessonId?`, `stage`, `engine`, `outcome`, `errorType`, `codeChanged`, `executedAt` | dashboard.md: `run_count` |
 | `ReferenceSolutionsVerified` | 모범 답안 검증 작업 끝 | `problemVersionId`, `jobId`, `solutions[]`(`referenceSolutionId`, `cases[]`: `testCaseId`, `status`, `timeMs`, `memoryKb`, `errorType`, `errorLine`, `outputExcerpt`) | problems.md: 작업 ID·해시 비교 뒤 반영, 요청자에게 STOMP |
 
@@ -321,13 +321,13 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 항목 | 구현 |
 | --- | --- |
 | 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
-| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(엔진 응답 제한과 같게) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 컨테이너로 띄울 때는 stop 유예 시간을 이보다 길게(예: 35초 이상, Docker 기본 10초면 그 전에 SIGKILL) 둡니다(infra 배포와 함께) |
+| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(엔진 요청 하나의 응답 제한과 같은 값 - 보통 작업은 몇 초) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 그 뒤 웹 요청 graceful 종료 단계(Spring 기본 최대 30초)가 이어지므로, 컨테이너 stop 유예 시간은 이 둘을 합친 것보다 길게(예: 60초 이상, Docker 기본 10초면 그 전에 SIGKILL) infra 배포 때 정합니다 |
 | 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 30초마다 복구(`QueueMaintenance`)를 부릅니다. 복구의 재삽입은 접수 30초가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게, 접수 순서대로), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`와 대기열 멤버 `ZREM`입니다 |
 | 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua). 출력의 NUL은 U+FFFD로 바꿔 넣습니다(앱 JSON 설정이 NUL을 거부해 읽지 못하므로) |
 | 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
 | 오류 이름·줄 | `ErrorDetails`. 언어 이름으로 나누지 않고 소스 파일 이름으로 찾습니다. 컴파일: 첫 `파일:줄(:칸): error: 문구`의 문구(100자)와 줄. 실행: `Exception in thread "…" 예외`면 예외 단순 이름과 첫 `(파일:줄)` 학생 코드 줄, 아니면 `File "…/파일", line N`이 있을 때 마지막 줄의 이름(`이름:` 앞)과 마지막 학생 코드 줄. Python `SyntaxError`·`IndentationError`·`TabError`는 `COMPILE_ERROR`로 셉니다. 세 언어 모두 실제 엔진으로 확인했습니다(`CaseJudgeLiveTest`) |
 | 제출 채점 | `SubmissionGrader`. `QUEUED`일 때만 `JUDGING`과 케이스 `PENDING` 행(`executor_ref` = `{submissionId}:{testCaseId}`)을 만들고, 끝나면 `JUDGING`일 때만 `PENDING` 행을 채우고 최종 상태를 씁니다. 두 단계 모두 낙관적 락(`lock_version`)·고유 제약(SQLSTATE 23505)에 걸리면 다른 작업자가 먼저 한 것으로 보고 버립니다. 그 밖 데이터 오류는 오류 로그를 남기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 같은 제출을 두 번 꺼내도 엔진은 한 번입니다 |
-| 제출 접수 | 고유 제약 위반이 트랜잭션을 망가뜨려 저장만 따로(`TransactionTemplate`) 하고, 위반이면 같은 키를 다시 찾습니다. 응답은 202(새 접수)·200(같은 멱등 키)이지만 컨트롤러에 `@ApiResponse`가 없어 OpenAPI(operationId `createSubmission`)에는 200만 나옵니다. 202를 명세에 넣으려면 `createProblemVersion`처럼 `@ApiResponse` 두 개를 붙이고 web 스냅숏·클라이언트를 다시 만듭니다(4주차 Schemathesis 전) |
+| 제출 접수 | 고유 제약 위반이 트랜잭션을 망가뜨려 저장만 따로(`TransactionTemplate`) 하고, 위반이면 같은 키를 다시 찾습니다. 응답은 202(새 접수)·200(같은 멱등 키)이고, `createProblemVersion`처럼 `@ApiResponse` 두 개로 OpenAPI(operationId `createSubmission`)에도 둘 다 나옵니다(11/15 코드 검토 뒤 붙임, web 스냅숏 반영) |
 | 학생 과제 범위 | assignment `StudentAssignments.requireSolvable`(공통 접수 조건 1~4). 진로(도전·연습) 대상 버전은 PRIMM-10과 함께 넣고, 지금은 과제의 기본 버전만 풉니다(409 `PROBLEM_VERSION_NOT_AVAILABLE`은 아직 쓰지 않음). 차시는 lesson `ActiveLessons.findActiveLessonId` |
 | 서버 내부 이벤트 | `SubmissionJudged`는 11/11부터 최종 판정을 반영하는 트랜잭션에서 냅니다(필드는 `submissionId`·`userId`·`assignmentId`·`problemVersionId`·`status`·`passedCount`·`totalCount`·`submittedAt`·`judgedAt`, 받는 곳은 learning 첫 통과 시각 - `submittedAt`을 씀). `SubmissionAccepted`·`CodeRunRecorded`·`codeChanged`는 받는 곳(dashboard, 시도 수)과 함께 넣습니다 |
 | 모범 답안 검증 | `VerificationRunner`가 problems `startVerification` → 답안마다 `CaseJudge` → `finishVerification`을 부릅니다(설계의 `ReferenceSolutionsVerified` 이벤트 대신 직접 호출) |
@@ -374,7 +374,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | `outcome` | RunOutcome? | `FINISHED`일 때 |
 | `stdout` | String? | 앞 16,000자(제안값), NUL(U+0000)은 U+FFFD |
 | `stderr` | String? | 앞 4,000자(제안값), NUL(U+0000)은 U+FFFD. 컴파일러 메시지 포함 |
-| `outputTruncated` | Boolean | 상한에서 잘렸는지. web은 true이면 함수형이어도 `stdout` 마지막 줄을 반환값으로 떼지 않고(마지막 줄이 학생 출력 조각일 수 있음) 실행 결과에 출력이 길어 앞부분만 보인다고 안내합니다 |
+| `outputTruncated` | Boolean | 상한에서 잘렸는지(`stdout` 16,000자 또는 `stderr` 4,000자 - 둘 중 하나만 잘려도 true). web은 true이고 `stdout`이 상한 길이(16,000자)일 때만 `stdout` 잘림으로 보아, 함수형이어도 마지막 줄을 반환값으로 떼지 않고(마지막 줄이 학생 출력 조각일 수 있음) 출력이 길어 앞부분만 보인다고 안내합니다. `stderr`만 잘린 경우는 반환값을 그대로 떼고 안내하지 않습니다 |
 | `errorType` | String? | 원래 오류 이름 |
 | `errorLine` | Int? | 학생 코드 기준 줄 |
 | `durationMs` | Int? | |
