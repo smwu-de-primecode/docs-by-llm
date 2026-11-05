@@ -54,7 +54,7 @@
 | POST | `/api/bulk-jobs/{jobId}/cancel` | 미리보기 취소 | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03 | 구현됨 |
 | POST | `/api/bulk-jobs/{jobId}/reissue-passwords` | 안내문 다시 만들기(비밀번호 새로 발급) | `STUDENT_ACCOUNT_CREATE` @ 본인(작업 요청자) | ADM-03·05 | 구현됨 |
 
-로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 11/4에 더했습니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가). 일괄 생성(ADM-03) 여섯 경로는 11/7에 구현했습니다.
+로그인·로그아웃·비밀번호 변경에 AUTH-02·07 동작을 11/4에 더했습니다(경로·요청 그대로, `UserResponse`에 `otherSessionCount` 하나 추가). 본인 화면의 실명 표시(NFR-06)로 `UserResponse`에 `realName`을 더했습니다(필드 추가). 일괄 생성(ADM-03) 여섯 경로는 11/7에 구현했습니다.
 
 ## 엔드포인트 상세
 
@@ -96,13 +96,14 @@
 | 분반 운영(교사·조교), 플랫폼 관리자(`ROSTER_MANAGE` 전체 범위로 명단을 봄, 구현에서 정함(11/6)) | 그 분반 구성원(명단 `includeLeft=true`면 나간 구성원 포함) | 분반 명단(→ [organization.md](organization.md)) | `ROSTER` |
 | 일괄 작업 요청자 | 비밀번호를 다시 발급한 학생 | 안내문 다시 만들기 | `CREDENTIAL_SHEET` |
 | 분반 교사(신고된 글은 관리자) | 익명 글 작성자 | 익명 작성자 확인(→ [community.md](community.md), BOARD-02) | `ANONYMOUS_AUTHOR_REVEALED` 동작 |
+| 본인 | 자기 실명(실명이 없는 계정은 `null`) | 로그인·`/api/auth/me`·비밀번호 변경 응답 `UserResponse.realName`(NFR-06) | 감사 없음(본인 정보, 사용자 결정) |
 | 분반 구성원 | 실명 공개를 고른 학생 질문·답변 작성자. 교사·조교 답변 작성자는 분반 운영 조회자에게만 실명이고, 학생에게는 이름 없이(`name` null, web은 '선생님') | 질문·답변(→ [community.md](community.md), BOARD-02) | 감사 없음(작성자의 선택) |
 | 선정 코드를 볼 수 있는 같은 학교 계정 | `showAuthor = true` 선정 코드 작성자(분반 교사가 고름). 다른 학교 조회자는 별명 | 선정 코드 목록·상세(→ [community.md](community.md), BOARD-05) | 감사 없음(공개 결정은 `curation.selected_by`에 남음) |
 
-- 학생은 마지막 두 행의 학생 작성자 말고는 다른 사람의 실명을 받지 않습니다. 학생에게 가는 응답에는 교사 실명을 넣지 않습니다(화면 표시는 '선생님').
-- 감사하지 않는 경우: 요청자가 방금 보낸 이름을 그대로 돌려줄 때(교사 발급 응답, 일괄 생성의 업로드·반영 응답. pii를 읽지 않음), 서버 안에서 비교만 하고 내보내지 않을 때(일괄 생성의 이름 대조, `RealNames.matchingNames`), 작성자나 분반 교사가 공개를 고른 게시판 이름(위 표 마지막 두 행. 공개 결정이 게시물·선정 행에 남고, 조회마다 남기면 감사 로그가 넘침).
+- 학생은 마지막 두 행의 학생 작성자 말고는 다른 사람의 실명을 받지 않습니다(본인 실명은 받음). 학생에게 가는 응답에는 교사 실명을 넣지 않습니다(화면 표시는 '선생님').
+- 감사하지 않는 경우: 본인이 자기 실명을 받을 때(`UserResponse.realName`, `RealNames.own`. 화면을 열 때마다 남기면 감사 로그가 넘침), 요청자가 방금 보낸 이름을 그대로 돌려줄 때(교사 발급 응답, 일괄 생성의 업로드·반영 응답. pii를 읽지 않음), 서버 안에서 비교만 하고 내보내지 않을 때(일괄 생성의 이름 대조, `RealNames.matchingNames`), 작성자나 분반 교사가 공개를 고른 게시판 이름(위 표 마지막 두 행. 공개 결정이 게시물·선정 행에 남고, 조회마다 남기면 감사 로그가 넘침).
 - 대시보드, 제출 목록, AI 대화 열람처럼 자주 오는 응답은 실명 대신 `userId`(필요하면 `loginId`)만 담고, web이 분반 명단에서 받은 이름을 붙여 보여 줍니다. 실명을 넣는 경로를 늘리려면 이 표에 `purpose`와 함께 추가합니다.
-- 별명(`nickname`)은 실명·계정 ID와 한 응답에 싣지 않습니다. 별명이 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다(→ community.md '작성자 표시'). 예외는 본인 계정인 `UserResponse`뿐이고, 서비스도 별명은 `Accounts.nicknames`로만 따로 줍니다.
+- 별명(`nickname`)은 실명·계정 ID와 한 응답에 싣지 않습니다. 별명이 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다(→ community.md '작성자 표시'). 예외는 본인 계정인 `UserResponse`(`nickname`과 본인 `realName`)뿐이고, 서비스도 별명은 `Accounts.nicknames`로만 따로 줍니다.
 - `UserIdentityResponse.email`은 플랫폼 관리자에게만 채우고 그 밖에는 `null`입니다. 로그·오류 메시지에는 실명을 남기지 않습니다(SEC-14).
 
 #### 동시 세션 경고 (AUTH-02)
@@ -196,6 +197,7 @@
 | 이벤트 `SessionsReleased(userIds)` | `release`의 커밋 뒤(`AFTER_COMMIT`), 대상 전체 | workspace(collab `ACCESS_REVOKED`) |
 | `RealNames.find(viewer, userIds, action, sectionId, detail)` | 실명 조회와 감사 정확히 1행(`action`·`detail`은 호출자가 넘김, 위 '감사 칸' 표) | organization(명단, `IDENTITY_VIEWED`), community(익명 작성자 확인, `ANONYMOUS_AUTHOR_REVEALED`. 감사를 따로 쓰지 않음) |
 | `RealNames.display(userIds)` | 감사 없는 실명. 실명 표의 게시판 두 행(실명 공개 글, `showAuthor = true` 선정 코드)에만 | community |
+| `RealNames.own(userId)` | 감사 없는 본인 실명(없으면 `null`). `UserResponse.realName`에만 | identity(인증) |
 | `Consents.has(userId, type)` | 취소되지 않은 동의가 있는지(`pii.consent_record`) | community(`PUBLIC` 선정의 `PUBLIC_CODE_SHARING`) |
 | `Accounts.summaries(userIds, schoolId, schoolYear)` | `loginId`·`accountType`·`schoolId`·`status`·`mustChangePassword`·`lastLoginAt`와 그 학교·학년도 학적(별명 없음). 전학한 학생은 한 학년도에 학적이 둘일 수 있어 학교로도 거름 | organization(명단), community(작성자 표시의 계정 유형) |
 | `Accounts.lockForAssignment(userId)` | 배정할 계정을 행 잠금(`SELECT … FOR UPDATE`)으로 읽은 요약(학적 없음). 같은 계정의 탈퇴와 차례로 처리 | organization(대상 계정 규칙) |
@@ -214,7 +216,7 @@
 | GET `/api/auth/csrf` | `XSRF-TOKEN` 쿠키가 없을 때만 발급하고 204(HttpOnly 아님, SameSite=Lax, Secure는 설정값). 로그인 전 첫 화면에서 부름 | — |
 | POST `/api/auth/login` | `LoginRequest` → 200 `UserResponse`. `X-XSRF-TOKEN` 필요. Argon2id로 비교하고, 없는 ID도 가짜 해시와 비교해 응답 시간을 맞춤. 없는 ID·틀린 비밀번호·탈퇴 계정은 401 `BAD_CREDENTIALS`, 비밀번호가 맞은 잠긴 계정은 403 `ACCOUNT_LOCKED`. 성공하면 `last_login_at` 갱신, 기존 세션 무효화 후 새 세션(속성은 `userId`만, AUTH-03·SEC-09), CSRF 토큰 새로 발급 | 실패 잠금(429), 해시 동시 실행 제한(429 `RATE_LIMITED`), 동시 세션 경고(`otherSessionCount`, 거부 없음), `login_history` 기록 |
 | POST `/api/auth/logout` | 세션 무효화, CSRF 토큰 새로 발급, 204. 로그인하지 않았으면 401 | `session:user` 집합에서 내 세션 ID 제거 |
-| GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | `otherSessionCount` 채움 |
+| GET `/api/auth/me` | 200 `UserResponse`. 임시 비밀번호 상태에서도 허용 | `otherSessionCount`·`realName` 채움 |
 | POST `/api/auth/password` | `ChangePasswordRequest` → 200 `UserResponse`. 현재 비밀번호 오류 400 `WRONG_CURRENT_PASSWORD`, 같은 비밀번호 400 `SAME_AS_CURRENT_PASSWORD`. 성공하면 `must_change_password = false`, 세션 유지 | 현재 비밀번호 오류를 실패 수에 더함, 잠겼으면 429(제안), 해시 동시 실행 제한. 저장 전에 계정 행을 잠그고 상태·해시를 다시 봄: 그사이 잠금·탈퇴면 401 `UNAUTHENTICATED`, 임시 비밀번호가 발급됐으면 400 `WRONG_CURRENT_PASSWORD`(발급을 덮어쓰지 않게, 구현에서 정함(11/7)) |
 
 - 요청마다 세션의 `userId`로 DB에서 계정을 읽습니다. `status`가 `ACTIVE`가 아니면(잠금·탈퇴) 로그인하지 않은 것으로 보고 401 `UNAUTHENTICATED`입니다.
@@ -392,13 +394,14 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-`LoginRequest`·`ChangePasswordRequest`는 동결이고, `UserResponse`에는 필드 하나만 더합니다(README '호환되는 변경'). 아래 다른 기존 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
+`LoginRequest`·`ChangePasswordRequest`는 동결이고, `UserResponse`에는 필드만 더합니다(README '호환되는 변경'). 아래 다른 기존 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
 
 **`UserResponse`** (필드 추가)
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `otherSessionCount` | Int | 이 계정의 다른 활성 세션 수(AUTH-02). 로그인·`/me`·비밀번호 변경 응답에서 채움. 0이면 경고 없음 |
+| `realName` | String? | 본인 실명(NFR-06). 로그인·`/me`·비밀번호 변경 응답에서 채움. `pii.user_identity`에 실명이 없는 계정(플랫폼 관리자 등)은 `null`이고 web은 `nickname`을 씀. 감사 없음('실명 조회 규칙') |
 
 **`LoginCodeRequest`** (새)
 
