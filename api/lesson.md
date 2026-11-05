@@ -57,9 +57,12 @@
   - '분반당 진행 중 1개'는 부분 고유 인덱스 `lesson_session_one_active`가 보장합니다. 위반 예외를 409로 바꾸므로 동시에 두 번 보내도 1개만 만들어집니다(SEC-04 병렬 테스트).
   - 409 본문에는 진행 중인 차시 ID가 없습니다(README 오류 형식). web은 현재 차시 조회로 ID를 얻어 '종료하고 새로 시작' 안내를 띄웁니다.
 
+- **구현 상태(LIVE-01):** 차시 행과 상태 버전 1을 넣는 데까지 구현했습니다. Redis 상태 키 채우기, `LESSON_STARTED` 방송, `LessonStartedEvent`는 상태 변경(LIVE-02)과 함께 더합니다.
+
 ### 현재 차시 `GET /api/sections/{sectionId}/lessons/current`
 
 - **응답:** 200 `CurrentLessonResponse`. 진행 중인 차시가 없으면 `{"lesson": null, "state": null}`입니다. 404는 '볼 수 없음'과 구분되지 않으므로 쓰지 않습니다.
+- **구현 상태(LIVE-01):** 지금은 상태를 `lesson_state_log`의 마지막 행에서 읽습니다(아래 '상태 저장과 복구'의 복구 경로와 같은 값). Redis에서 읽는 것은 LIVE-02와 함께입니다. 분반을 대신 여는 플랫폼 관리자도 조회할 수 있습니다(시작·종료는 403).
 - 학생과 교사가 같은 응답을 받습니다. 이 영역의 응답에는 학생에게 숨길 값이 없습니다(실명·신호·편집 잠금 대상은 싣지 않음).
 - 상태는 Redis에서 읽고, 키가 없으면 아래 '상태 저장과 복구'대로 다시 채웁니다. 캐시를 채우는 것이라 GET이 상태를 바꾸는 것은 아닙니다.
 - **부르는 때:** 화면을 처음 열 때, STOMP 재연결 직후(구독을 먼저 하고 그다음 조회), 대표 탭이 바뀐 직후(AUTH-05), `LESSON_STATE_CONFLICT`를 받은 뒤.
@@ -104,6 +107,7 @@
   3. 해제를 골랐으면 방송한 다음에 분반 학생(organization `currentStudentIds(sectionId)`)의 세션을 identity `SessionRelease.release(userIds, actorId, sectionId, detail)`로 해제합니다. 교사·조교 세션은 그대로 둡니다. 방송이 먼저라 학생 화면은 '수업이 끝나 로그아웃됐어요'를 띄울 수 있습니다.
   4. 해제는 학생마다 감사 로그 `SESSION_RELEASED`(`section_id`, `detail` `{"lessonId": 12}`)를 남깁니다(ADM-05와 같은 기록).
   5. 해제 중 오류가 나도 종료는 되돌리지 않습니다. `releasedStudentCount`가 실제로 해제한 학생 수이고, 남은 학생은 계정 관리의 세션 해제(→ [identity.md](identity.md))로 처리합니다.
+- **구현 상태(LIVE-01):** 종료와 해제를 트랜잭션 두 개로 나눴습니다. 해제는 분반 학생 전체를 한 트랜잭션에서 처리하므로 `releasedStudentCount`는 성공하면 분반 학생 수, 실패하면 0(경고 로그)입니다. Redis 상태 키 삭제, `LESSON_ENDED` 방송, `LessonEndedEvent`는 LIVE-02와 함께입니다.
 
 ### 자료 올리기 `POST /api/sections/{sectionId}/materials`
 
