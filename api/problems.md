@@ -212,7 +212,7 @@
 ### PUT `/api/problem-versions/{versionId}/activities`
 
 - 요청: `SaveProblemActivitiesRequest` → 200 `ProblemEditorResponse`. 초안만 됩니다.
-- 목록 순서가 `seq`이고 그대로 학생 화면 순서입니다(PRIMM-01). 0~20개이고, 같은 단계를 여러 번 둘 수 있으며 순서는 자유입니다.
+- 목록 순서가 `seq`이고 그대로 학생 화면 순서입니다(PRIMM-01). 0~20개이고, 같은 단계를 여러 번 둘 수 있으며 순서는 자유입니다. 다섯 단계를 모두 둘 필요는 없고, `MAKE`만 두면 제작 전용 문제입니다(PRIMM-01 명세 추가). 학생 화면은 `MAKE`만 있으면 `codeStart = EMPTY`(빈 코드)로 열리고, 그 외에는 템플릿으로 열립니다. 코드는 바뀌지 않았습니다.
 - `content`는 단계별 JSON Schema(→ DTO의 '활동 content')로 검사한 뒤 교차 검사를 합니다. 실패하면 400, 경로 예 `items[2].content.checkpoints[0].line`.
   - 교차 검사: 활동 안 `key` 중복, INVESTIGATE `language`(허용 언어이고 `live_trace` 언어이며 템플릿 코드가 있음), `line` ≤ 그 언어 템플릿 코드 줄 수, `input`이 테스트케이스 입력 형식에 맞음.
 - 활동은 채점 입력이 아니어서 검증 상태를 바꾸지 않습니다. 기본 정보를 나중에 바꿔 맞지 않게 되면 공개 조건 `ACTIVITY_INVALID`로 막습니다.
