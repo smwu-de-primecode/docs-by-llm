@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/redis/collab-control.schema.json",
+  "title": "Redis Pub/Sub collab:control - collab 에 알리기(server → 모든 collab 인스턴스, LIVE-05·SEC-08)",
+  "description": "값은 싣지 않고 사용자 ID 만 - collab 은 EDIT_LOCK_CHANGED 를 받으면 내부 API 로 잠금을 다시 읽고, ACCESS_REVOKED 면 그 사용자의 연결을 모두 닫습니다(api/workspace.md 'collab에 알리기'). 모르는 type 은 버립니다.",
+  "type": "object",
+  "required": ["type", "userId"],
+  "properties": {
+    "type": { "enum": ["EDIT_LOCK_CHANGED", "ACCESS_REVOKED"] },
+    "userId": { "type": "integer" }
+  }
+}

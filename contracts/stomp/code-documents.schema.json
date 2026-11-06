@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/code-documents.schema.json",
+  "title": "/user/queue/code-documents - 학생 편집 잠금 알림(server → 잠긴 학생 본인, LIVE-05)",
+  "description": "본인에게만 갑니다. 잠근 사람은 싣지 않고 버전도 없습니다 - 다시 연결하면 GET /api/code-documents/{id} 의 editLocked 로 맞춥니다(api/workspace.md '실시간 메시지'). 잠금을 받으면 web 은 Y.Doc 과 collab 연결을 새로 만듭니다(ADR-002).",
+  "type": "object",
+  "required": ["type", "lessonId", "locked"],
+  "properties": {
+    "type": { "const": "EDIT_LOCK_CHANGED" },
+    "lessonId": { "type": "integer" },
+    "locked": { "type": "boolean" }
+  }
+}
