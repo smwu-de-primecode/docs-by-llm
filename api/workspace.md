@@ -9,6 +9,7 @@
 | 관련 테이블 | 쓰기: `code_document` / audit 서비스로 쓰기: `audit_log`의 `CODE_LOCKED`·`CODE_UNLOCKED` / 다른 서비스로 읽기: `problem_version`, `programming_language`, `assignment`, `section_member`, `lesson_session` / `code_snapshot`은 다음 단계(LIVE-08·DASH-07) |
 | Redis | `lesson:{lessonId}:edit-lock`(집합, 설계서의 `lesson:{sessionId}:edit-lock`), `collab:token:{token}`(문자열, TTL), Pub/Sub 채널 `collab:control` |
 | 주차 | 3주차(11/16~11/17). 잠금을 강제하는 collab 쪽 방식은 1주차 스파이크 S2와 ADR-002를 따릅니다 |
+| 구현 상태 | 11/16: 엔드포인트 요약의 공개 API 7개·내부 API 4개, 편집 잠금·차시 종료 자동 해제·`ACCESS_REVOKED`, 학생 web 수정·제작 편집기(동시 편집·커서·내 변경만 실행 취소·잠기면 읽기 전용과 Y.Doc 새로 만들기·언어 바꾸기 확인). 교사 원격 편집 화면과 학생 '선생님이 고치는 중' 띠는 11/17. 메시지 형식은 `../contracts/stomp/code-documents.schema.json`·`../contracts/redis/collab-control.schema.json` |
 
 ## 개요
 
@@ -279,7 +280,7 @@
 - 학생 알림은 본인에게만 갑니다. 다른 학생이 누가 잠겼는지 알 필요가 없어 분반 수업 채널에 싣지 않습니다. 잠근 사람도 싣지 않습니다.
 - 버전을 붙이지 않습니다. 강제는 collab이 현재 값을 다시 읽어 순서와 무관하고, 학생 띠는 다시 연결할 때 문서 하나 조회의 `editLocked`로 바로잡습니다.
 - 교사 쪽에는 잠금 메시지를 보내지 않습니다. 교사 원격 편집 화면은 잠금·해제 응답 뒤나 화면을 다시 열 때 `CodeDocumentResponse.editLocked`(학생 문서 목록·문서 하나 조회)로 확인합니다.
-- 구현할 때 `../contracts/`에 STOMP 메시지와 `collab:control` 메시지를 JSON Schema로 옮깁니다(collab도 같은 파일로 검증).
+- 11/16 `../contracts/stomp/code-documents.schema.json`과 `../contracts/redis/collab-control.schema.json`으로 옮겼습니다. collab 은 지금 코드(`src/controlChannel.ts`)에서 같은 모양을 검사합니다.
 
 ## 새로 만들거나 바꿀 DTO
 
