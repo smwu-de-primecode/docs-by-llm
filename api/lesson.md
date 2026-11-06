@@ -112,6 +112,8 @@
 
 ### 자료 올리기 `POST /api/sections/{sectionId}/materials`
 
+- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버에서 true 로 켜려면 Nginx 에 `internal` `/_protected/materials/` 위치가 필요합니다(아직 infra 에 없음). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음)까지 있고, 학생 자료 모드 화면은 11/20 입니다.
+
 - **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
 - **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`
   - 크기 20MB 이하(제안값). Spring multipart 한도도 파일 20MB·요청 21MB로 두고, 한도를 넘는 예외도 같은 응답으로 바꿉니다.

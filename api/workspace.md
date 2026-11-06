@@ -9,7 +9,7 @@
 | 관련 테이블 | 쓰기: `code_document` / audit 서비스로 쓰기: `audit_log`의 `CODE_LOCKED`·`CODE_UNLOCKED` / 다른 서비스로 읽기: `problem_version`, `programming_language`, `assignment`, `section_member`, `lesson_session` / `code_snapshot`은 다음 단계(LIVE-08·DASH-07) |
 | Redis | `lesson:{lessonId}:edit-lock`(집합, 설계서의 `lesson:{sessionId}:edit-lock`), `collab:token:{token}`(문자열, TTL), Pub/Sub 채널 `collab:control` |
 | 주차 | 3주차(11/16~11/17). 잠금을 강제하는 collab 쪽 방식은 1주차 스파이크 S2와 ADR-002를 따릅니다 |
-| 구현 상태 | 11/16: 엔드포인트 요약의 공개 API 7개·내부 API 4개, 편집 잠금·차시 종료 자동 해제·`ACCESS_REVOKED`, 학생 web 수정·제작 편집기(동시 편집·커서·내 변경만 실행 취소·잠기면 읽기 전용과 Y.Doc 새로 만들기·언어 바꾸기 확인). 교사 원격 편집 화면과 학생 '선생님이 고치는 중' 띠는 11/17. 메시지 형식은 `../contracts/stomp/code-documents.schema.json`·`../contracts/redis/collab-control.schema.json` |
+| 구현 상태 | 11/16: 엔드포인트 요약의 공개 API 7개·내부 API 4개, 편집 잠금·차시 종료 자동 해제·`ACCESS_REVOKED`, 학생 web 수정·제작 편집기(동시 편집·커서·내 변경만 실행 취소·잠기면 읽기 전용과 Y.Doc 새로 만들기·언어 바꾸기 확인). 11/17: 교사 원격 편집 화면(web `RemoteEditPage` - 함께 고치기, 잠금·해제, 내 변경 되돌리기)과 학생 '선생님이 내 코드를 고치고 있어요' 띠. 디자인의 교사 실행 결과·학생 상태(접속·막은 입력 수)·학생에게 남길 메모는 API 가 없어 넣지 않았습니다. 메시지 형식은 `../contracts/stomp/code-documents.schema.json`·`../contracts/redis/collab-control.schema.json` |
 
 ## 개요
 
