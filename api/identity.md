@@ -85,7 +85,7 @@
 | `action` | 익명 작성자 확인이면 `ANONYMOUS_AUTHOR_REVEALED`, 그 밖에는 `IDENTITY_VIEWED` |
 | `target_user_id` | 한 명이면 그 사람, 여러 명이면 `null` |
 | `section_id` | 분반 화면이면 그 분반 |
-| `detail` | `IDENTITY_VIEWED`는 `{"purpose":"ROSTER","userIds":[101,102]}`, 익명 작성자 확인은 community.md가 정한 `{targetType, targetId, note}` |
+| `detail` | `IDENTITY_VIEWED`는 `{"purpose":"ROSTER","userIds":[101,102]}`, 익명 작성자 확인은 community.md가 정한 `{targetType, targetId, note}`, 질문 게시판은 `{"purpose":"QUESTION_BOARD","userIds":[…]}` |
 
 - 실명을 받는 사람과 경로(이 표에 없는 경로는 실명을 넣지 않음)
 
@@ -95,7 +95,7 @@
 | 같은 학교 교사 | 같은 학교 교사(이메일 제외)·학생 | 교사 목록(조교 후보), 학생 검색(계정 관리·수강 배정 후보) | `TEACHER_LIST`, `STUDENT_SEARCH` |
 | 분반 운영(교사·조교), 플랫폼 관리자(`ROSTER_MANAGE` 전체 범위로 명단을 봄, 구현에서 정함(11/6)) | 그 분반 구성원(명단 `includeLeft=true`면 나간 구성원 포함) | 분반 명단(→ [organization.md](organization.md)) | `ROSTER` |
 | 일괄 작업 요청자 | 비밀번호를 다시 발급한 학생 | 안내문 다시 만들기 | `CREDENTIAL_SHEET` |
-| 분반 교사(신고된 글은 관리자) | 익명 글 작성자 | 익명 작성자 확인(→ [community.md](community.md), BOARD-02) | `ANONYMOUS_AUTHOR_REVEALED` 동작 |
+| 분반 교사(신고된 선정 코드는 관리자) | 익명 질문·답변 작성자, 별명 표시 선정 코드 작성자 | 질문 목록·상세(응답 하나에 1행, 11/16 결정), 선정 코드 작성자 확인(→ [community.md](community.md), BOARD-02) | `ANONYMOUS_AUTHOR_REVEALED` 동작 |
 | 본인 | 자기 실명(실명이 없는 계정은 `null`) | 로그인·`/api/auth/me`·비밀번호 변경 응답 `UserResponse.realName`(NFR-06) | 감사 없음(본인 정보, 사용자 결정) |
 | 분반 구성원 | 실명 공개를 고른 학생 질문·답변 작성자. 교사·조교 답변 작성자는 분반 운영 조회자에게만 실명이고, 학생에게는 이름 없이(`name` null, web은 '선생님') | 질문·답변(→ [community.md](community.md), BOARD-02) | 감사 없음(작성자의 선택) |
 | 선정 코드를 볼 수 있는 같은 학교 계정 | `showAuthor = true` 선정 코드 작성자(분반 교사가 고름). 다른 학교 조회자는 별명 | 선정 코드 목록·상세(→ [community.md](community.md), BOARD-05) | 감사 없음(공개 결정은 `curation.selected_by`에 남음) |
