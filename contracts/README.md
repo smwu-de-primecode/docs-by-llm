@@ -6,9 +6,10 @@
 | --- | --- | --- |
 | `stomp/executions.schema.json` | `/user/queue/executions`: `QUEUE_POSITION`, `SUBMISSION_UPDATED`, `SERVER_RUN_UPDATED` | server → 학생 web(JUDGE-07·09·11) |
 | `stomp/problem-verifications.schema.json` | `/user/queue/problem-verifications`: `PROBLEM_VERIFICATION_FINISHED` | server → 교사 web(JUDGE-03) |
+| `stomp/lessons.schema.json` | `/topic/sections/{sectionId}/lesson`: `LESSON_STARTED`, `LESSON_STATE_CHANGED`, `LESSON_ENDED` | server → 분반 구성원 web(LIVE-01~04, AUTH-04) |
 | `activity-content/predict.schema.json` | PREDICT 활동 `content`(질문·입력·답안 칸) | web 출제 화면 → server(PRIMM-02) |
 | `activity-content/investigate.schema.json` | INVESTIGATE 활동 `content`(언어·입력·조사 지점) | web 출제 화면 → server(PRIMM-05) |
 | `activity-content/task.schema.json` | RUN·MODIFY·MAKE 활동 `content`(할 일) | web 출제 화면 → server(PRIMM-03·07) |
 
-- STOMP 연결·구독 규칙은 server `shared/StompRules`(본인 대상 `/user/queue/{이름}`만 구독, 보내기 거부)이고 수업 채널(`/topic/...`)은 3주차에 더합니다.
+- STOMP 연결·구독 규칙은 server `shared/StompRules`(본인 대상 `/user/queue/{이름}`과 현재 구성원인 분반의 수업 채널 `/topic/sections/{id}/lesson`만 구독, 보내기 거부)입니다.
 - 활동 `content` 는 server 가 JSON Schema 라이브러리 대신 같은 규칙을 코드(`problem/service/ActivityRules`)로 검사합니다(11/11, 칸마다 요청 JSON 경로로 400). web 도 스키마에서 타입을 만들지 않고 같은 모양을 손으로 둡니다(출제 `src/problems/activityDraft.ts`, 학생 `src/learning/solveText.ts`). 규칙을 바꾸면 이 파일과 server `ActivityRules`·`ProblemActivityApiTest`, web `activityDraft.ts`·`solveText.ts` 를 함께 고칩니다.

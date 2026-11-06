@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/lessons.schema.json",
+  "title": "/topic/sections/{sectionId}/lesson - 분반 수업 채널(server → 분반 구성원, LIVE-01~04·AUTH-04)",
+  "description": "학생도 구독하므로 분반 구성원 모두가 봐도 되는 값만 싣습니다(api/lesson.md '실시간 메시지'). 받는 쪽은 같은 lessonId 에서 이미 받은 것보다 낮은 version 을 버리고, 모르는 type 과 필드를 무시합니다.",
+  "$defs": {
+    "lesson": {
+      "type": "object",
+      "required": ["id", "sectionId", "startedBy", "startedAt"],
+      "properties": {
+        "id": { "type": "integer" },
+        "sectionId": { "type": "integer" },
+        "title": { "type": ["string", "null"] },
+        "startedBy": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": ["lessonId", "version", "screenMode", "controlLocked", "changedBy", "changedAt"],
+      "properties": {
+        "lessonId": { "type": "integer" },
+        "version": { "type": "integer", "minimum": 1 },
+        "screenMode": { "enum": ["MATERIAL", "CODING"] },
+        "controlLocked": { "type": "boolean" },
+        "materialId": { "type": ["integer", "null"] },
+        "materialPage": { "type": ["integer", "null"], "minimum": 1 },
+        "assignmentId": { "type": ["integer", "null"], "description": "원격으로 연 과제(LIVE-04)" },
+        "changedBy": { "type": "integer" },
+        "changedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "title": "LESSON_STARTED - 차시 시작(LIVE-01). 학생은 차시 ID를 몰라도 받음",
+      "type": "object",
+      "required": ["type", "lesson", "state"],
+      "properties": {
+        "type": { "const": "LESSON_STARTED" },
+        "lesson": { "$ref": "#/$defs/lesson" },
+        "state": { "$ref": "#/$defs/state" }
+      }
+    },
+    {
+      "title": "LESSON_STATE_CHANGED - 수업 상태 변경(LIVE-02~04). 상태 전체라 다시 조회하지 않음",
+      "type": "object",
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "LESSON_STATE_CHANGED" },
+        "state": { "$ref": "#/$defs/state" }
+      }
+    },
+    {
+      "title": "LESSON_ENDED - 차시 종료(LIVE-01, AUTH-04). 세션 해제보다 먼저 보냄",
+      "type": "object",
+      "required": ["type", "lessonId", "endedAt", "studentSessionsReleased"],
+      "properties": {
+        "type": { "const": "LESSON_ENDED" },
+        "lessonId": { "type": "integer" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "studentSessionsReleased": { "type": "boolean", "description": "교사가 학생 세션 일괄 해제를 골랐는지 - 곧 로그아웃될 학생 화면 안내용" }
+      }
+    }
+  ]
+}
