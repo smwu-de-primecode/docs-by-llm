@@ -13,7 +13,7 @@
     "keystrokeCount": { "type": "integer", "minimum": 0, "maximum": 5000, "description": "편집기·답안 칸의 키 입력 수" },
     "maxInsertChars": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "편집기 사용자 입력 트랜잭션 하나가 넣은 글자 수의 최댓값 - 교사 원격 편집·템플릿 초기화·실행 취소 제외(DASH-03)" },
     "pasteCount": { "type": "integer", "minimum": 0, "maximum": 100, "description": "편집기에 반영된 붙여넣기·끌어 놓기 수" },
-    "blockedPasteCount": { "type": "integer", "minimum": 0, "maximum": 100, "description": "분반 설정으로 막은 붙여넣기 수(DASH-04). 11/18 web 은 0, server 는 Redis 에만 모으고 기록 칸은 결정 대기" },
+    "blockedPasteCount": { "type": "integer", "minimum": 0, "maximum": 100, "description": "분반 설정 blockPaste 로 막은 붙여넣기·끌어 놓기 수(DASH-04). maxInsertChars 에 넣지 않음. server 가 10초 구간 activity_event_summary.blocked_paste_count 에 기록(11/19, db-artifacts V5)" },
     "focusLostSeconds": { "type": "integer", "minimum": 0, "maximum": 3600, "description": "화면 숨김·창 흐림으로 떠나 있던 초(DASH-08)" }
   }
 }

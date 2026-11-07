@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "primecode/stomp/lessons.schema.json",
-  "title": "/topic/sections/{sectionId}/lesson - 분반 수업 채널(server → 분반 구성원, LIVE-01~04·AUTH-04)",
+  "title": "/topic/sections/{sectionId}/lesson - 분반 수업 채널(server → 분반 구성원, LIVE-01~04·AUTH-04·DASH-04)",
   "description": "학생도 구독하므로 분반 구성원 모두가 봐도 되는 값만 싣습니다(api/lesson.md '실시간 메시지'). 받는 쪽은 같은 lessonId 에서 이미 받은 것보다 낮은 version 을 버리고, 모르는 type 과 필드를 무시합니다.",
   "$defs": {
     "lesson": {
@@ -61,6 +61,15 @@
         "lessonId": { "type": "integer" },
         "endedAt": { "type": "string", "format": "date-time" },
         "studentSessionsReleased": { "type": "boolean", "description": "교사가 학생 세션 일괄 해제를 골랐는지 - 곧 로그아웃될 학생 화면 안내용" }
+      }
+    },
+    {
+      "title": "SECTION_SETTINGS_CHANGED - 분반 설정 저장 커밋 뒤(ADM-07·DASH-04, 11/19). 값 없는 알림이라 받은 쪽이 GET /api/sections/{sectionId} 로 다시 받음(api/organization.md '실시간 메시지'). 신호 기준값은 싣지 않음",
+      "type": "object",
+      "required": ["type", "sectionId"],
+      "properties": {
+        "type": { "const": "SECTION_SETTINGS_CHANGED" },
+        "sectionId": { "type": "integer" }
       }
     }
   ]
