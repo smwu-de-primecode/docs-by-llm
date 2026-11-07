@@ -10,7 +10,7 @@
 | `redis/collab-control.schema.json` | Redis Pub/Sub `collab:control`: `EDIT_LOCK_CHANGED`, `ACCESS_REVOKED` | server → collab(LIVE-05, SEC-08) |
 | `stomp/lessons.schema.json` | `/topic/sections/{sectionId}/lesson`: `LESSON_STARTED`, `LESSON_STATE_CHANGED`, `LESSON_ENDED`, `SECTION_SETTINGS_CHANGED`(11/19) | server → 분반 구성원 web(LIVE-01~04, AUTH-04, DASH-04) |
 | `stomp/activity-reports.schema.json` | `SEND /app/lessons/{lessonId}/activity`: `ACTIVITY_REPORT` | 학생 대표 탭 web → server(PRIMM-09, DASH-01·03·04·08) |
-| `stomp/dashboard.schema.json` | `/topic/sections/{sectionId}/dashboard`: `DASHBOARD_STUDENTS_CHANGED`, `ALERT_CREATED`(11/19) | server → 분반 운영 web(DASH-01·03·05·06·09, PRIMM-09) |
+| `stomp/dashboard.schema.json` | `/topic/sections/{sectionId}/dashboard`: `DASHBOARD_STUDENTS_CHANGED`, `ALERT_CREATED`(11/19), `ALERT_REVIEWED`·`DASHBOARD_ROSTER_CHANGED`(11/20) | server → 분반 운영 web(DASH-01·03·05·06·09, PRIMM-09, ADM-09) |
 | `activity-content/predict.schema.json` | PREDICT 활동 `content`(질문·입력·답안 칸) | web 출제 화면 → server(PRIMM-02) |
 | `activity-content/investigate.schema.json` | INVESTIGATE 활동 `content`(언어·입력·조사 지점) | web 출제 화면 → server(PRIMM-05) |
 | `activity-content/task.schema.json` | RUN·MODIFY·MAKE 활동 `content`(할 일) | web 출제 화면 → server(PRIMM-03·07) |
