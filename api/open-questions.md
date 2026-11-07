@@ -42,6 +42,7 @@
 | 출력 초과 | 새 상태 없이 `RUNTIME_ERROR` + `errorType = OutputLimitExceeded` | [execution.md](execution.md) |
 | Python 함수형 문제의 브라우저 실행 | (가) solve-view가 래퍼를 줌 (나) web이 언어별 래퍼를 가짐. 11/11 실행(`runner.py`)·11/12 조사 추적(`tracer.py`) 모두 (나)로 구현, 확인 대기 | [learning.md](learning.md) |
 | MAKE 활동의 시작 코드 | 빈 코드. 한 버전에 MODIFY와 MAKE가 함께 있으면 코드 문서가 하나라 템플릿으로 시작 | [learning.md](learning.md) |
+| 활동이 없는 문제 | 공개 조건에 활동 검사가 없어 활동 없이 공개·배정되지만, 학생 풀이 화면은 '이 과제에는 단계 활동이 없어요'만 보이고 편집기·실행·제출이 없어 학생이 제출할 수 없음(11/22 JUDGE-10 시연에서 발견, server 는 codeStart `STARTER`). 활동 1개 이상을 공개 조건으로 막을지, 활동이 없으면 제작처럼 편집기를 보일지 결정 필요 | [learning.md](learning.md), [problems.md](problems.md) |
 | 예측 정답 비교 | 앞뒤 공백만 지우고 비교, 맞았는지는 바로 보여 주고 정답 원문은 보내지 않음 | [learning.md](learning.md) |
 | 기록이 있는 과제 치우기 | 해제 불가(409). 숨김이 필요하면 `assignment.archived_at` 추가(db-artifacts) | [learning.md](learning.md) |
 | 심화·보충 조건이 겹칠 때 | 둘 다 열릴 수 있게 둠(저장 때 막지 않음) | [learning.md](learning.md) |
