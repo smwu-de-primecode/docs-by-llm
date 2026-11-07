@@ -10,7 +10,7 @@
 | Redis 키 | 아래 'Redis 키' 표 |
 | 주차 | 3주(11/18~11/20). PRIMM-09의 단계 계산은 2주 web 학생 화면과 함께, 전송·기록은 차시가 생기는 3주(11/18, DASH-01과 함께) |
 | 계획 조정 | 11/14 결정: 제안대로 plan.md 2주차 11/14 세션 C의 PRIMM-09(서버 기록)를 3주차 11/18 세션 B로 옮김. `activity_event_summary.session_id`가 NOT NULL이라 차시(LIVE-01, 3주) 없이는 기록할 곳이 없음. web의 지금 단계는 풀이 화면에서 고른 활동의 단계(`PrimmStepper` current)이고, 보고는 11/18에 붙임 |
-| 구현 상태 | 11/18(DASH-01·PRIMM-09): server 활동 보고 받기(`ActivityReports`, 검사를 통과하지 못하면 경고 로그만), Redis 키(`ActivityKeys`, Lua 반영), 10초 구간 기록·접속 끊김·차시 종료 때 남은 구간 기록과 키 삭제(`ActivityWindows`), 2초 묶음 `DASHBOARD_STUDENTS_CHANGED`와 스냅샷(`DashboardService`·`DashboardTiles`), 주기 작업 `MonitoringSchedules`(`primecode.monitoring.scheduled`, 10초 경계 cron·2초), STOMP 보내기·구독 규칙. web 학생 대표 탭의 보고(`lessons/ActivityReporter`)와 교사 대시보드 화면(`/t/sections/{id}/dashboard`, 학생 타일 격자, 타일 → 원격 편집). 형식은 `contracts/stomp/activity-reports`·`dashboard`. 11/19(DASH-03~06·08·09): 막은 붙여넣기 기록(db-artifacts V5, 사용자 결정), 신호 `LARGE_INSERT`(활동 보고)·`FREQUENT_SUBMISSION`(execution `SubmissionAccepted`)·`INACTIVE`(10초 작업 `InactiveStudents`)와 `ALERT_CREATED`, 수업 중 실행·제출의 구간 수·반응(`CodeRunRecorded`·`SubmissionAccepted`), 신호 목록, 분반 설정 변경 알림 `SECTION_SETTINGS_CHANGED`(organization). web 편집기 붙여넣기 막기와 `blockedPasteCount` 보고, 대시보드 타일 신호 칩·화면 이탈 합계·확인 필요 요약·최근 신호 목록. `ALERT_REVIEWED`·`DASHBOARD_ROSTER_CHANGED`·학생 상세·신호 검토는 11/20 (아래 '11/18 구현 메모'·'11/19 구현 메모') |
+| 구현 상태 | 11/18(DASH-01·PRIMM-09): server 활동 보고 받기(`ActivityReports`, 검사를 통과하지 못하면 경고 로그만), Redis 키(`ActivityKeys`, Lua 반영), 10초 구간 기록·접속 끊김·차시 종료 때 남은 구간 기록과 키 삭제(`ActivityWindows`), 2초 묶음 `DASHBOARD_STUDENTS_CHANGED`와 스냅샷(`DashboardService`·`DashboardTiles`), 주기 작업 `MonitoringSchedules`(`primecode.monitoring.scheduled`, 10초 경계 cron·2초), STOMP 보내기·구독 규칙. web 학생 대표 탭의 보고(`lessons/ActivityReporter`)와 교사 대시보드 화면(`/t/sections/{id}/dashboard`, 학생 타일 격자, 타일 → 원격 편집). 형식은 `contracts/stomp/activity-reports`·`dashboard`. 11/19(DASH-03~06·08·09): 막은 붙여넣기 기록(db-artifacts V5, 사용자 결정), 신호 `LARGE_INSERT`(활동 보고)·`FREQUENT_SUBMISSION`(execution `SubmissionAccepted`)·`INACTIVE`(10초 작업 `InactiveStudents`)와 `ALERT_CREATED`, 수업 중 실행·제출의 구간 수·반응(`CodeRunRecorded`·`SubmissionAccepted`), 신호 목록, 분반 설정 변경 알림 `SECTION_SETTINGS_CHANGED`(organization). web 편집기 붙여넣기 막기와 `blockedPasteCount` 보고, 대시보드 타일 신호 칩·화면 이탈 합계·확인 필요 요약·최근 신호 목록. 11/20(DASH-02·09, ADM-09): 학생 상세 묶음(`StudentDetails`), 신호 검토 POST(조건부 UPDATE 한 문장)와 `ALERT_REVIEWED`, 학생 구성원 변경의 `DASHBOARD_ROSTER_CHANGED`, 학생 화면 비노출 확인 테스트(`StudentExposureApiTest`). web 대시보드 타일·최근 신호에서 오른쪽 학생 상세(지금 상태·원격 편집·신호 검토·활동 요약·과제별 진행과 예측·조사 응답·제출 기록과 제출 코드·케이스별 결과)와 실시간 반영. 대시보드 상태 6종은 11/21 (아래 '11/18 구현 메모'·'11/19 구현 메모'·'11/20 구현 메모') |
 
 차시 ID 이름은 README '데이터 형식'을 따릅니다.
 
@@ -32,9 +32,9 @@
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/sections/{sectionId}/dashboard` | 대시보드 스냅샷(학생 타일 전체) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-01·06·08, PRIMM-09 | 3주(11/18 구현, `tracks`는 4주 조건부) |
-| GET | `/api/sections/{sectionId}/student-details/{userId}` | 학생 상세 묶음 | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02·04·08·09 | 3주 (`tracks`는 4주 조건부) |
+| GET | `/api/sections/{sectionId}/student-details/{userId}` | 학생 상세 묶음 | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02·04·08·09 | 3주(11/20 구현, `tracks`는 4주 조건부) |
 | GET | `/api/sections/{sectionId}/alerts` | 확인 필요 신호 목록(페이지) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-03·05·06·09 | 3주(11/19 구현) |
-| POST | `/api/alerts/{alertId}/review` | 신호 검토 기록 | `CLASS_RECORD_VIEW` @ 신호 차시의 분반 운영 | DASH-09 | 3주 |
+| POST | `/api/alerts/{alertId}/review` | 신호 검토 기록 | `CLASS_RECORD_VIEW` @ 신호 차시의 분반 운영 | DASH-09 | 3주(11/20 구현) |
 
 - STOMP 활동 보고(학생 → server)와 대시보드 채널 구독은 아래 상세와 '실시간 메시지'에 있습니다(3주).
 - 분반 학생이 위 REST를 부르면 403, 분반을 볼 수 없으면 404입니다(README '오류'). 플랫폼 관리자는 분반을 볼 수 있지만 `CLASS_RECORD_VIEW`가 없으므로 403입니다(학습 기록을 일상적으로 조회하지 않음, organization.md '범위 판정').
@@ -98,6 +98,16 @@
 - 신호 `detail`의 `since`는 ISO 시각 문자열입니다. `AlertResponse.lessonId`(설계 '바꾸는 것')로 바꿨고, 대시보드 채널 `ALERT_CREATED`는 커밋된 신호 행 그대로입니다.
 - web 대시보드는 진행 중 차시의 검토 전 신호를 `GET /api/sections/{id}/alerts?lessonId=&reviewed=false&size=100`으로 받고 `ALERT_CREATED`를 앞에 더합니다. 타일 칩은 `openAlerts` 종류마다 하나(값은 그 종류의 최근 신호 `detail` - 대량 입력 '+n자', 반복 제출 'n회/3분', 반응 없음은 `inactiveSince`부터 분)이고, 화면 이탈 합계는 신호가 아닌 집계라 회색 칩(`info`)으로 둡니다(DASH-08). 신호 목록은 타일 격자 아래 최근 10건만 보이는 최소 목록이고 검토(DASH-09 POST)는 11/20 학생 상세와 함께입니다.
 - 화면 이탈 시간 보고는 11/18에 이미 들어가 있었습니다(`useActivityReporter`가 창 `blur`·`visibilitychange`로 셈).
+
+**11/20 구현 메모**
+
+- 학생 상세는 server `monitoring/service/StudentDetails`이고, 과제별 진행은 assignment `StudentAssignments.studentProgress`, 기본 차시는 lesson `ActiveLessons.latestLessonId`입니다. `StudentAssignmentProgressResponse`에 `problemId`(과제 문제)를 더했습니다(설계 표에 없음). web 이 활동 제목·정답과 케이스 입력을 출제 화면 묶음 `GET /api/problems/{problemId}/editor?versionId=`('분반 과제 문제' 범위)로 잇는데, 그 경로에 문제 ID 가 필요하기 때문입니다. 응답 필드 추가라 호환됩니다.
+- 이동·탈퇴한 학생도 이 분반 기록을 보고(`wasStudent`), `live`는 지금 수강 중이고 진행 중 차시가 있을 때만입니다. `activity`는 `session_participant`가 없으면 `null`입니다.
+- 신호 검토는 `AlertService.review`가 새 트랜잭션에서 조건부 UPDATE 와 다시 읽기를 하고, 커밋 뒤 그 학생을 `dirty`에 넣고 `ALERT_REVIEWED`를 보냅니다. 차시 없는 신호(`session_id` null)는 범위를 정할 수 없어 404입니다.
+- `DASHBOARD_ROSTER_CHANGED`는 학생 역할의 `SectionMembershipChanged`마다 한 번입니다(일괄 배정이면 학생 수만큼). web 이 1초 모아 스냅샷·명단을 한 번 다시 받습니다.
+- web 은 디자인 '학생 상세 · 신호 검토'대로 타일을 누르면 오른쪽 면(`?student=`)에 상세를 열고, 원격 편집은 상세의 '원격 편집하기'로 옮겼습니다(11/18 에는 타일을 누르면 바로 원격 편집). 최근 신호 목록의 이름도 상세를 엽니다.
+- 디자인의 검토 결과 세그먼트(문제 없음·이야기함·다시 볼게요)는 `ReviewAlertRequest`에 결과 칸이 없어(확장 지점 '검토 결과 분류') 메모(선택, 500자)와 '검토 기록하기' 버튼으로 만들었습니다. 디자인 상세 면의 실시간 코드 미리보기와 'AI 대화 n건'은 4주 범위 밖이라 넣지 않았습니다.
+- 학생 화면 비노출은 server `StudentExposureApiTest`(학생의 이 영역 REST·제출 목록·응답 열람 403, 학생이 받는 응답에 신호·집계 필드와 임계값 없음, 신호가 수업 채널에 오지 않음)와 web `pages/student/noMonitoring.test.ts`(학생 화면 소스에 신호·집계 API 와 신호 칩이 없음)로 확인합니다.
 
 ### Redis 키
 
@@ -242,7 +252,7 @@
 | DASH-02 | 학생의 이전 제출 코드와 결과 조회 | execution.md 제출 목록·상세(학생 상세 화면에서 엶) |
 | DASH-03 | 임계값 이상 붙여넣기 시 신호 | `maxInsertChars ≥ largeInsertChars` 보고 → `LARGE_INSERT` + `ALERT_CREATED` |
 | DASH-03 | 교사 편집으로는 신호 없음 | web E2E: 교사 원격 편집·템플릿 초기화 500자 → 학생 보고의 `maxInsertChars` 0. server: 임계값 미만 보고 → 신호 없음 |
-| DASH-04 | 붙여넣기 시도 차단과 기록 | web이 `blockPaste`로 막고 `blockedPasteCount` 보고 → `activity_event_summary.blocked_paste_count`(결정됨(11/19): db-artifacts V5) → 학생 상세 `activity.blockedPasteCount`(11/20) |
+| DASH-04 | 붙여넣기 시도 차단과 기록 | web이 `blockPaste`로 막고 `blockedPasteCount` 보고 → `activity_event_summary.blocked_paste_count`(결정됨(11/19): db-artifacts V5) → 학생 상세 `activity.blockedPasteCount`(11/20 구현, `StudentDetailApiTest`) |
 | DASH-05 | 설정 횟수를 넘으면 신호 | 180초 안 제출 수가 `frequentSubmitCount`를 넘는 제출에서 `FREQUENT_SUBMISSION`, 타일 `openAlerts` |
 | DASH-06 | 설정 시간 무반응 학생 표시 | 테스트 설정 `inactiveSeconds` 30 → 반응 없는 봇에 `inactiveSince`와 `INACTIVE` 신호 하나, 반응하면 `inactiveSince` null |
 | DASH-08 | 이탈 시간이 집계되어 표시 | `focusLostSeconds` 보고 → 타일·학생 상세의 합계 |
@@ -344,6 +354,7 @@
 | 필드 | 타입 | 뜻 |
 | --- | --- | --- |
 | `assignment` | `AssignmentResponse` | 배정 그대로(순서·기간) |
+| `problemId` | Long | 과제 문제(11/20 더함 - 출제 화면 묶음으로 활동 질문·정답을 이을 때) |
 | `problemTitle` | String | 과제 문제 버전의 제목(problems `problemSummaries(problemVersionIds)`) |
 | `status` | `ProgressStatus` | MAIN 기준, learning 홈 상태와 같은 규칙 |
 | `main` | `AssignmentProgressResponse?` | MAIN 행(처음 연 시각·통과 시각·시도 수). 연 적 없으면 `null` |
