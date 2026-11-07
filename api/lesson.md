@@ -96,6 +96,7 @@
 
 - `MATERIAL`인데 `materialId`가 `null`이면 '자료를 준비하고 있어요' 빈 화면입니다.
 - 이미 연 과제로 모두를 다시 데려오려면 잠금을 겁니다. 과제 화면은 → [learning.md](learning.md)의 학생 풀이 화면 묶음 응답으로 엽니다.
+- **구현 상태(11/18, LIVE-04 web):** 학생 골격(`StudentLessonProvider`)이 내 분반의 수업 채널을 구독하고, 코딩 모드의 `assignmentId`가 이 탭이 그 차시에서 마지막으로 받은 값과 달라지면 그 과제 풀이 화면으로 한 번 이동합니다. 마지막 값은 탭마다 차시별로 `sessionStorage`에 두어 새로 고쳐도 같은 과제로 다시 끌려가지 않고, 새로 연 탭은 한 번 이동합니다(제안). 자료 모드로 바뀌는 것만으로는 이동하지 않습니다. 교사는 수업 화면의 '과제 열기' 카드(`RemoteOpenCard`)에서 과제를 골라 지금 상태 + `baseVersion`으로 PUT 하고, 409 `LESSON_STATE_CONFLICT`면 현재 차시를 다시 받습니다. 잠금(코딩 모드 고정)·자료 모드 학생 화면·상단 ClassControl 은 11/20 입니다.
 
 ### 차시 종료 `POST /api/lessons/{lessonId}/end`
 
@@ -161,6 +162,7 @@
 | 수업 채널 구독 | `/topic/sections/{sectionId}/lesson`. SUBSCRIBE 때 분반 구성원인지 검사하고, 아니면 거부(ERROR 프레임). 학생도 구독하므로 교사 전용 정보는 이 대상에 싣지 않음. 11/16 구현: 현재 구성원(`left_at` 없음)만, 관리자도 거부 |
 | 한 사용자의 여러 연결 | 허용(개수 한도는 README). 대표 탭이 바뀌는 순간 두 연결이 겹치고, 교사는 창을 여러 개 씀 |
 | 탭 구분 | server는 탭을 구분하지 않음. 모든 탭이 같은 쿠키로 REST를 부를 수 있고, 보조 탭 편집 불가는 web과 collab 연결(→ [workspace.md](workspace.md))이 맡음 |
+| 대표 탭(11/18 web) | `realtime/tabLeader`가 Web Lock `primecode-lesson-leader-{userId}`을 잡은 탭 하나만 STOMP(수업 채널 구독·활동 보고)와 collab 에 연결합니다. 받은 수업 상태는 BroadcastChannel `primecode-lesson-{userId}`로 보조 탭에 전하고, 보조 탭은 처음 한 번 현재 차시를 REST 로 받은 뒤 전달만 씁니다. 대표 탭을 닫으면 기다리던 탭이 잠금을 받아 연결하고 현재 차시를 다시 조회합니다. Web Locks 가 없는 브라우저는 모든 탭이 대표입니다. 학생 계정에는 수업 중이 아니어도 같은 규칙을 적용합니다(탭 역할이 수업 시작·종료마다 바뀌지 않게, 제안) |
 | 비활동 만료 | HTTP 세션 60분(`server.servlet.session.timeout`, 제안값). REST 요청만 연장하고 STOMP 메시지는 연장하지 않음. 열어 둔 채 떠난 탭이 세션을 붙잡지 않게 하기 위해서. 만료·해제 뒤 재연결은 인증 실패 → web은 로그인 화면 |
 
 ### 상태 저장과 복구 (LIVE-02, NFR-05)
@@ -193,7 +195,7 @@
 | 요구사항 | 수용 기준 | 확인 방법 |
 | --- | --- | --- |
 | LIVE-01 | 진행 중인 분반의 두 번째 차시 시작 거부 | 차시 시작을 두 번(병렬 포함) → 201 하나, 나머지 409 `LESSON_ALREADY_RUNNING` |
-| LIVE-02 | 30명 접속 중 1초 안에 반영 | 봇 30명이 수업 채널 구독 → 상태 변경 응답 시각과 `LESSON_STATE_CHANGED` 수신 시각 차이 p95 1초 이내(NFR-02) |
+| LIVE-02 | 30명 접속 중 1초 안에 반영 | 봇 30명이 수업 채널 구독 → 상태 변경 응답 시각과 `LESSON_STATE_CHANGED` 수신 시각 차이 p95 1초 이내(NFR-02). 11/18 중간 점검: server 통합 테스트 `LessonStateFanoutTest`(서로 다른 학생 30명의 STOMP 연결, 모드 전환 5번)에서 요청을 보내기 직전부터 받을 때까지 최대 34ms·p95 34ms·중앙값 22ms(로컬 맥, 서버 한 대) |
 | LIVE-02 | 끊었다 다시 연결하면 최신 상태 | 연결을 끊은 동안 상태 변경 2회 → 재연결 후 현재 차시 조회의 `version`이 마지막 값 |
 | LIVE-03 | 교사의 페이지 이동이 학생 화면에 반영 | `materialPage` 변경 → 메시지의 `materialPage`, web E2E |
 | LIVE-03 | 잠금 중 학생은 페이지 이동 불가 | 학생의 상태 변경 403 + web E2E(`MATERIAL`·잠금에서 쪽 넘김 막힘) |
