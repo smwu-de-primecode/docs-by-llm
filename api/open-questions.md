@@ -34,7 +34,6 @@
 | 이동한 학생의 진행률 | 새 분반에서 0부터. 원래 분반 기록은 원래 분반에 남음. 제안대로 구현(11/6, 이동 때 기록을 옮기지 않음. 진행률 계산은 2주), 결정 대기 | [organization.md](organization.md) |
 | 함수형 문제 타입 범위 | int·long·bool·string과 1차원 배열. double은 실수 비교 오차 때문에 제외. 제안대로 구현(11/5·11/6), 결정 대기 | [problems.md](problems.md) |
 | 여러 언어 모범 답안 | 1개 이상, 등록한 것은 모두 통과해야 공개 | [problems.md](problems.md) |
-| 1주 공개 조건 | 1주에는 모범 답안 검증 없이 공개, 2주에 검증 조건을 켬. 제안대로 구현(11/6), 결정 대기 | [problems.md](problems.md) |
 | 공개 전 문제의 새 버전 초안 | 설계 문장('이미 초안이 있으면 그 초안 200')대로면 1번 초안을 200으로 돌려줌. 구현(11/7)은 공개 버전을 먼저 찾아 409 `PROBLEM_NOT_PUBLISHED`라 설계와 다름. 어느 쪽으로 할지 결정 대기(정하면 문서나 구현을 고침) | [problems.md](problems.md) |
 | **2주** | | |
 | 마감 뒤 제출 | 받고 `isLate = true`로 표시. 거부로 정하면 409 `ASSIGNMENT_CLOSED` 추가 | [execution.md](execution.md), [learning.md](learning.md) |
