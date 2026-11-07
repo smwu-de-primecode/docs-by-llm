@@ -8,9 +8,9 @@
 | server 패키지 | `community` |
 | 관련 테이블 | 쓰기: `question`, `question_problem`, `question_reaction`, `question_reply`, `curation`, `content_report`, `user_badge`(4주 조건부) · 읽기: `badge`(시드) · 다른 패키지 서비스로: `assignment`(`board_released_at` 쓰기 포함), `submission`, `problem`, `section_member`, `app_user`, `pii.user_identity`, `pii.consent_record` · audit 서비스로 쓰기: `audit_log` |
 | Redis | `rate:board:{userId}` (게시판 쓰기 빈도, README '빈도 제한') |
-| 스키마 변경 | **DB 변경 필요(결정 대기)**: 새 V 파일로 `curation.section_id`(원 분반) 추가. db-artifacts를 먼저 고칩니다('결정과 이유') |
+| 스키마 변경 | 결정됨(11/18 사용자 결정): db-artifacts `V4__curation_section.sql`로 `curation.section_id`(원 분반, NOT NULL, FK `section`, 인덱스 `curation_section_idx`)를 더했습니다('결정과 이유') |
 | 주차 | 3주 (BOARD-09는 4주 조건부) |
-| 구현 상태 | 11/16: 질문 목록·작성·상세(BOARD-01·02)와 작성자 표시(`PostAuthors`), 숨긴 질문·답변 제외(BOARD-07 읽기 쪽). 모든 분반을 보는 관리자는 분반 구성원이 아니라 질문 경로가 403입니다(볼 수 없는 분반 404와 구분). 11/17: 답변·채택·공감(BOARD-03), 제출 게시판과 교사 공개·취소(BOARD-04). 답변을 숨기거나 복구할 때의 질문 상태 다시 계산은 숨김(11/18)과 함께. 신고·숨김·작성자 확인은 11/18, 게시판 화면은 11/19 |
+| 구현 상태 | 11/16: 질문 목록·작성·상세(BOARD-01·02)와 작성자 표시(`PostAuthors`), 숨긴 질문·답변 제외(BOARD-07 읽기 쪽). 모든 분반을 보는 관리자는 분반 구성원이 아니라 질문 경로가 403입니다(볼 수 없는 분반 404와 구분). 11/17: 답변·채택·공감(BOARD-03), 제출 게시판과 교사 공개·취소(BOARD-04). 11/18: 선정·선정 목록·하나(BOARD-05, 코드 잠금 BOARD-04), 신고·분반·관리자 신고 목록과 처리 기록·조치 없음 처리(BOARD-06·07), 숨김·복구(답변이면 질문 상태 다시 계산, 미처리 신고 `HIDDEN`, 감사 `POST_HIDDEN`·`POST_RESTORED`), 별명 표시 선정 코드 작성자 확인(감사 1행). 범위 판정은 `PostAccess` 한 곳(아래 '11/18 구현 메모'). 게시판 화면은 11/19, 뱃지는 4주 조건부 |
 
 ## 개요
 
@@ -33,6 +33,14 @@
 - 분반 판정은 organization `SectionAccess.require(user, sectionId, 범위)`를 씁니다. 분반을 떠난 학생의 글은 그대로 남고, 그 학생은 그 분반의 모든 경로에서 404를 받습니다.
 - 관리자는 분반 구성원이 아니므로 질문·답변을 보지 않습니다. 관리자가 보는 게시물은 공개 범위 `SCHOOL`·`PUBLIC`인 선정 코드뿐입니다.
 - 이 판정은 `community` 서비스 한 곳(`PostAccess`, 가칭)에 두고 모든 엔드포인트가 지납니다(SEC-08).
+
+**11/18 구현 메모**(server `community/service/PostAccess`·`CurationService`·`ModerationService`)
+
+- 질문·답변의 범위는 기존 질문 경로와 같게 `SectionAccess.requireRole`로 봅니다. 그래서 모든 분반을 보는 관리자가 질문·답변을 신고·숨김·작성자 확인 대상으로 보내면 404가 아니라 403입니다(질문 경로와 같은 구분).
+- 선정 응답의 `selectedBy`(선정한 교사 계정 ID)도 운영 범위에게만 채우고 그 밖에는 null 입니다('학생에게 보내지 않는 값'의 교사 계정 ID 규칙을 따름, DTO 표에는 없던 변경).
+- 신고 대상 요약(`target.author`)은 운영 조회자에게도 익명 질문·답변을 이름 없이 보내고 감사하지 않습니다(실명은 목록·상세 또는 작성자 확인으로).
+- 코드 잠금(`codeLocked`)은 목록에서도 같은 규칙으로 계산합니다(목록은 원래 `sourceCode` null).
+- 전체 공개 동의는 identity `pii.consent_record` 엔티티(`ConsentRecord`)를 새로 두고 `Consents.has`로 읽습니다. 동의를 쓰는 화면은 그대로 확장 지점입니다.
 
 **선정 코드 공개 범위**
 
@@ -221,7 +229,7 @@
 | 권한 | 제출한 과제 분반의 분반 교사. 조교는 403. 관리자 선정(BOARD-05 권장)은 확장 지점입니다 |
 | 선정할 수 있는 제출 | 과제 기본 문제 버전의 판정된 제출입니다(execution `submissions(ids)`의 상태·과제·문제 버전). `EXEMPLARY`는 `ACCEPTED`, `COMMON_MISTAKE`는 `ACCEPTED`·`QUEUED`·`JUDGING`·`SYSTEM_ERROR`가 아닌 제출(제안). 아니면 409 `SUBMISSION_NOT_CURATABLE` |
 | 이유·범위 | `reason`은 앞뒤 공백을 지우고 비면 400입니다. `visibility = PUBLIC`이고 `showAuthor = true`면 400 `VALIDATION_FAILED`(`showAuthor`) |
-| 전체 공개 동의 | `PUBLIC`은 작성자의 `PUBLIC_CODE_SHARING` 동의(취소되지 않은 것)가 있어야 합니다(`curation` 테이블 주석). 없으면 409 `PUBLIC_SHARING_CONSENT_REQUIRED`. server는 identity `Consents.has(userId, PUBLIC_CODE_SHARING)`로 읽기만 하고, 4주는 동의 행을 테스트 픽스처로 넣습니다. **계획 조정 필요(결정 대기)**: plan.md 11/28 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행. 동의 화면은 확장 지점입니다 |
+| 전체 공개 동의 | `PUBLIC`은 작성자의 `PUBLIC_CODE_SHARING` 동의(취소되지 않은 것)가 있어야 합니다(`curation` 테이블 주석). 없으면 409 `PUBLIC_SHARING_CONSENT_REQUIRED`. server는 identity `Consents.has(userId, PUBLIC_CODE_SHARING)`로 읽기만 하고(11/18 구현), 4주는 동의 행을 테스트 픽스처로 넣습니다. **계획 조정 필요(결정 대기)**: plan.md 11/28 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행. 동의 화면은 확장 지점입니다 |
 | 저장 | `section_id` = 과제 분반, `selected_by_scope = TEACHER`, `selected_by` = 호출자. 고유 제약 (`submission_id`, `kind`) 위반은 409 `CURATION_DUPLICATE` |
 | 수용 기준 | BOARD-05 '학교 밖으로 공개하면 작성자는 별명으로만 표시': `PUBLIC` + `showAuthor: true`는 400이고, 다른 학교 조회자의 응답은 `showAuthor`와 관계없이 언제나 `author.kind = NICKNAME`, `userId: null`입니다 |
 
@@ -339,7 +347,7 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-바꾸지 않는 것: `CreateQuestionRequest`, `CreateQuestionReplyRequest`, `CreateContentReportRequest`, `ResolveContentReportRequest`(검증만: `resolution`은 `DISMISSED`), `BadgeResponse`(OPS-06 전까지 쓰지 않음). 엔티티 `Curation`에 `val sectionId: Long`을 더합니다(**DB 변경 필요(결정 대기)**, 머리 표). 아래 기존 응답 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
+바꾸지 않는 것: `CreateQuestionRequest`, `CreateQuestionReplyRequest`, `CreateContentReportRequest`, `ResolveContentReportRequest`(검증만: `resolution`은 `DISMISSED`), `BadgeResponse`(OPS-06 전까지 쓰지 않음). 엔티티 `Curation`에 `val sectionId: Long`을 더했습니다(V4, 11/18 결정됨, 머리 표). 아래 기존 응답 DTO는 web이 아직 쓰지 않아 지금 바꿉니다.
 
 **`CreateCurationRequest`** (바뀜): `submissionId`를 뺍니다(경로로 받음).
 
@@ -508,7 +516,7 @@
 | 교사 공개는 `TEACHER_RELEASE`에서만 | 다른 기준의 과제를 공개 동작으로 열면 통과 전 학생이 답을 봄 |
 | 우수 코드도 같은 문제의 공개 기준을 따름(`codeLocked`), 같은 문제는 계보 루트로 판정 | BOARD-04 'API로도'. 같은 교사·같은 학교의 다른 분반에 답이 먼저 가지 않게. 교사마다 템플릿을 복제해 배정하므로 복제·학교 공개로 `problem_id`가 달라도 같은 계보면 잠금. 오답 코드는 답이 아니라 잠그지 않음 |
 | 도전·연습 문제는 연결·게시판·선정에서 제외 | 다른 학생에게 진로가 드러나지 않게(PRIMM-10). 진로 제출도 `assignment_id`가 기본 과제라 문제 버전으로 거름 |
-| 선정은 제출 아래 경로, `curation.section_id` 추가 | 제출이 범위를 정하는 부모. 원 분반이 숨김·신고 처리·목록의 범위라, 매번 다른 패키지의 제출 → 과제를 따라가지 않게 새 V 파일로 컬럼 하나를 더함(**DB 변경 필요(결정 대기)**) |
+| 선정은 제출 아래 경로, `curation.section_id` 추가 | 제출이 범위를 정하는 부모. 원 분반이 숨김·신고 처리·목록의 범위라, 매번 다른 패키지의 제출 → 과제를 따라가지 않게 새 V 파일로 컬럼 하나를 더함(11/18 사용자 결정, V4) |
 | 관리자는 `SCHOOL`·`PUBLIC` 선정 코드만 | 질문·답변은 분반 게시물이고, 관리자는 학습 기록을 일상적으로 조회하지 않음(요구사항 '역할과 권한') |
 | 질문은 학생만, 교사·조교 답변은 실명만(학생에게는 이름 없이 '선생님') | 교사 글은 공지(범위 밖)에 가깝고, 교사 익명은 뜻이 없음. 학생 응답에 교사 실명을 넣지 않음(identity.md 실명 조회 규칙) |
 | 채택은 질문 작성자만, 자기 답변 불가, 한 번만 | 채택 답변 수가 뱃지 지표라 부풀리지 않게. 바꾸기를 두지 않아 동시성 규칙이 단순함 |
