@@ -181,7 +181,7 @@
 | `LessonEndedEvent`(lesson) | 남은 구간 기록, 차시 키 삭제 |
 | `SubmissionAccepted`(execution) | `lessonId`가 있으면 `events.submits` +1, 반응, `FREQUENT_SUBMISSION` 판정 |
 | `CodeRunRecorded`(execution) | `lessonId`가 있으면(브라우저·서버 실행) `events.runs` +1, 반응 |
-| `AssignmentProgressChanged`(learning) | 그 학생을 바뀐 학생으로(진행률). 진행률은 이것으로만 받고 `SubmissionJudged`는 받지 않음(learning이 반영한 뒤라야 값이 맞음) |
+| `AssignmentProgressChanged`(learning) | 그 학생을 바뀐 학생으로(진행률). 진행률은 이것으로만 받고 `SubmissionJudged`는 받지 않음(learning이 반영한 뒤라야 값이 맞음). 미구현(PRIMM-10 과 함께 - learning 이 아직 내지 않음) |
 | `StudentTrackChanged`(learning, 4주 조건부) | 그 학생을 바뀐 학생으로(경로) |
 | `SectionMembershipChanged`(organization), 학생 역할 | `DASHBOARD_ROSTER_CHANGED` 전송(ADM-09) |
 
