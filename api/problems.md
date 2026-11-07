@@ -116,6 +116,7 @@
 - 응답: 200 `{ items: ProgrammingLanguageResponse[] }`. `is_enabled = true`인 언어만 `code` 순입니다. `supportedTypes` 필드를 더합니다(→ DTO).
 - 학생·교사가 모두 씁니다(편집기 언어 선택, 실행 위치: `browserEngine`이 있으면 브라우저, 없으면 서버).
 - **언어 추가(JUDGE-10):** `programming_language` 행(엔진 런타임, `harness_template`, `type_map`)을 db-artifacts 마이그레이션으로 넣으면 코드를 고치지 않고 이 목록, 허용 언어 검사, 시그니처 타입 검사, 채점 래퍼([execution.md](execution.md))에 반영됩니다. web은 언어를 고정 목록으로 두지 않고, 문법 강조를 모르는 언어는 일반 텍스트로 보여 줍니다.
+  - **시연 절차(11/22 로컬에서 한 번 따라 함):** (1) 엔진 이미지에 있는 런타임을 확인합니다(`docker exec <go-judge 컨테이너> /usr/bin/perl -v` - 로컬 `primecode/go-judge:1.13.3`에 perl 5.40.1). (2) 실제 추가는 R__ 행 + `./migrate.sh`이고, 시연은 같은 INSERT 를 psql 로 넣습니다: `INSERT INTO programming_language (code, display_name, server_engine, server_runtime, server_version, source_file, run_command, type_map, is_enabled) VALUES ('perl','Perl','GO_JUDGE','perl','5.40.1','main.pl','{/usr/bin/perl,main.pl}','{}'::jsonb,true)`. `harness_template`이 없으면 표준 입출력 문제만 됩니다. (3) server 재시작 없이 언어 목록·출제 화면 허용 언어에 보입니다. (4) 표준 입출력 문제를 출제하고(제작이나 수정 활동을 하나 둠 - 활동이 없으면 학생 화면에 편집기가 없음) 모범 답안 검증(실제 go-judge)·공개·배정합니다. (5) 학생 풀이 화면(일반 텍스트 편집기, 언어 탭은 허용 언어가 둘 이상일 때만)에서 서버 실행·제출 통과를 봅니다. (6) 시연이 끝나면 행을 지우지 않고 `is_enabled = false`로 끕니다(그 언어로 연 코드 문서는 '내 코드를 불러오지 못했어요', 제출 400). 11/22 결과: 행을 넣고 1초 안에 목록에 나옴, 검증 통과 0.3초, 학생 서버 실행 7ms·제출 ACCEPTED 2/2, 끈 뒤 목록에서 빠짐(server `SubmissionLiveTest` 'JUDGE-10 코드 변경 없이 넣은 언어 행으로…'도 같은 방식)
 - **비활성화(OPS-05):** `is_enabled = false`면 다음 요청부터 이 목록에서 빠지고, 문제 저장(허용 언어·모범 답안)에서 400, 공개 조건 `LANGUAGE_DISABLED`, 학생 화면·제출에서 빠집니다. 이미 저장된 문제의 값은 지우지 않습니다.
 
 ### GET `/api/problems`
@@ -279,9 +280,9 @@
 | JUDGE-01 학생 화면에서 허용 언어별 템플릿과 함께 열림 | 공개 조건 `STARTER_CODE_MISSING`, `solveContent` → learning `solve-view` |
 | JUDGE-02 학생 응답에 숨김 케이스 입력·기대 출력 없음 | 이 문서의 문제 엔드포인트는 학생 404·403, `solveContent`는 SAMPLE만, '학생에게 보내지 않는 값', 공개 조건 SAMPLE·HIDDEN 각 1개 |
 | JUDGE-03 검증에 실패한 문제는 공개 불가 | 검증 `FAILED`면 `verified_at` NULL → 공개 409 `PROBLEM_NOT_PUBLISHABLE`·`REFERENCE_SOLUTION_NOT_VERIFIED`. 채점 입력을 바꾸면 `verified_at`을 지움 |
-| JUDGE-04 버전이 바뀌어도 이전 제출 결과 그대로 | 공개 버전 저장 409, 새 버전은 새 행으로 복사, 공개 버전 행은 지우지 않음 |
+| JUDGE-04 버전이 바뀌어도 이전 제출 결과 그대로 | 공개 버전 저장 409, 새 버전은 새 행으로 복사, 공개 버전 행은 지우지 않음. 과제는 배정한 버전에 고정(`StudentAssignments.requireSolvable`, 다른 버전 ID 제출 404), 채점은 제출의 `problem_version_id`(`SubmissionGrader`). 테스트 `SubmissionApiTest` 'JUDGE-04 새 버전을 공개해도 이전 제출의 채점 결과가 그대로이고 원래 과제의 새 제출도 원래 버전 케이스로 채점한다'(11/22) |
 | JUDGE-05 복제본이 원본을 참조하고 원본 불변 | `clone`이 `origin_problem_id`를 채우고 새 행에만 씀 |
-| JUDGE-10 코드 변경 없이 새 언어 추가 | `programming_language` 행 추가 → 언어 목록, 허용 언어·타입 검사가 데이터로 동작 |
+| JUDGE-10 코드 변경 없이 새 언어 추가 | `programming_language` 행 추가 → 언어 목록, 허용 언어·타입 검사가 데이터로 동작. 11/22 시연(위 '언어 추가'의 시연 절차)과 실제 엔진 테스트 |
 | OPS-05 설정 변경만으로 활성·비활성 | `is_enabled` → 언어 목록, 저장 검사, `LANGUAGE_DISABLED` |
 | PRIMM-01 바꾼 활동 순서가 학생 화면에 그대로 | PUT 활동의 목록 순서 = `seq`, learning `solve-view`가 `seq` 순 |
 | PRIMM-02(출제 쪽) 한 퀴즈에 답안 필드 여러 개 | PREDICT `questions[].fields` 1~5개 |
