@@ -217,12 +217,12 @@
 | AUTH-05 | 탭 두 개에 모드 전환이 함께 반영 | 대표 탭만 server 에 연결하고(server 는 탭을 구분하지 않음) BroadcastChannel 로 보조 탭에 전달: web 통합 테스트(`StudentLessonProvider.test` AUTH-05)와 브라우저 탭 두 개(11/18·11/20) |
 | AUTH-05 | 대표 탭을 닫으면 다른 탭이 이어받음 | web 통합 테스트(`tabLeader.test`, `StudentLessonProvider.test` '대표 탭을 닫으면 보조 탭이 이어받아…' - 연결·현재 차시 다시 조회·막음 풀기, 11/22)와 브라우저(11/18·11/22) |
 | AUTH-05 | 보조 탭에서 편집 불가 | 보조 탭은 collab 에 연결하지 않고 편집기 읽기 전용·제출 막음, 11/22 부터 수정·제작 언어 바꾸기와 예측·조사 답 내기도 막음(web `SolvePage.test`, 브라우저 탭 두 개, → workspace.md) |
-
-위 표의 'web 통합 테스트'는 Vitest + Testing Library 로 앱 경로를 그리는 테스트(`renderApp`)입니다. 브라우저 E2E 도구는 두지 않고 실제 브라우저 확인으로 대신합니다.
 | AUTH-06 | 변경 전에는 다른 화면과 API에 접근 불가 | 임시 비밀번호 계정으로 `/ws` 연결 → 거부(수업 채널 구독·활동 보고 불가) |
 | SEC-08 | 다른 분반의 수업 조회 불가 | 다른 분반 학생의 현재 차시 조회·구독·파일 요청 → 404·구독 거부 |
 | SEC-08 | 학생이 수업 채널에 방송 불가 | 학생 연결로 `/topic/sections/{id}/lesson`에 `LESSON_ENDED` SEND → ERROR 프레임, 다른 구독자는 받지 않음. `/topic/sections/**` 구독 → 거부 |
 | SEC-11 | PDF 형식·크기 검사 | PDF가 아닌 파일, 20MB 초과, 암호 걸린 PDF → 400 |
+
+위 표의 'web 통합 테스트'는 Vitest + Testing Library 로 앱 경로를 그리는 테스트(`renderApp`)입니다. 브라우저 E2E 도구는 두지 않고 실제 브라우저 확인으로 대신합니다.
 
 ## 실시간 메시지
 
