@@ -123,14 +123,14 @@
 
 ### 자료 올리기 `POST /api/sections/{sectionId}/materials`
 
-- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버에서 true 로 켜려면 Nginx 에 `internal` `/_protected/materials/` 위치가 필요합니다(아직 infra 에 없음). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음), 11/20 학생 자료 모드 화면(위 '구현 상태(11/20)')까지 있습니다.
+- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버는 11/22 부터 true 입니다(infra `deploy/compose.yaml`의 server `MATERIAL_X_ACCEL`, `deploy/nginx.conf`의 `internal` `/_protected/materials/` - 아래 '파일 전달'). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음), 11/20 학생 자료 모드 화면(위 '구현 상태(11/20)')까지 있습니다.
 
 - **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
 - **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`
   - 크기 20MB 이하(제안값). Spring multipart 한도도 파일 20MB·요청 21MB로 두고, 한도를 넘는 예외도 같은 응답으로 바꿉니다.
   - 첫 바이트가 `%PDF-`. 클라이언트가 보낸 Content-Type과 확장자는 믿지 않습니다.
   - PDFBox로 열리고, 암호가 없고, 1~300쪽(제안값). 센 쪽수를 `page_count`에 넣습니다.
-- **요청 크기**(SEC-13): Nginx는 이 경로(`^/api/sections/[0-9]+/materials$`)에만 `client_max_body_size 21m`을 두고, 나머지 `/api`는 기본 1MB를 그대로 둡니다. 로그인 같은 JSON 엔드포인트가 큰 본문을 끝까지 읽지 않게 하기 위해서입니다. 21MB를 넘으면 Nginx가 413으로 끊으므로 web은 올리기 전에 20MB를 확인합니다.
+- **요청 크기**(SEC-13): Nginx는 이 경로(`^/api/sections/[0-9]+/materials$`)에만 `client_max_body_size 21m`을 두고, 나머지 `/api`는 기본 1MB를 그대로 둡니다. 로그인 같은 JSON 엔드포인트가 큰 본문을 끝까지 읽지 않게 하기 위해서입니다. 21MB를 넘으면 Nginx가 413으로 끊으므로 web은 올리기 전에 20MB를 확인합니다. 11/22 infra `deploy/nginx.conf`에 넣었습니다(전에는 전역 1m 이라 1MB 넘는 PDF 가 시연 서버에서 413). server 의 다른 요청 상한 4 MiB 보다 Nginx 기본 1MB 가 작아, 1MB~4MiB 요청(큰 템플릿·테스트케이스 저장 등)은 시연 서버에서 Nginx 413 입니다(수치 차이 - 맞추려면 Nginx `/api`를 4m 로, 사용자 확인 필요).
 - **저장:** 저장소 키는 server가 `materials/{subjectId}/{UUID}.pdf`로 만들고 파일 이름을 쓰지 않습니다. 저장소에 먼저 올리고(트랜잭션 밖) 행을 저장하며, 행 저장이 실패하면 올린 객체를 지웁니다.
 
 ### 자료 목록 `GET /api/sections/{sectionId}/materials`
@@ -156,7 +156,8 @@
 
 - 같은 출처로 전달하므로 COEP(`require-corp`)에서도 pdf.js가 받습니다. 저장소의 서명 URL과 저장소 키를 JSON 응답에 넣지 않습니다(`MaterialResponse`에 없음).
 - Nginx가 없는 로컬 개발에서는 설정값 하나로 server가 저장소에서 읽어 직접 보냅니다(제안).
-- web의 pdf.js는 PDF 안의 스크립트를 실행하지 않게 둡니다(`enableScripting: false`, `isEvalSupported: false`).
+- 시연 Nginx(11/22, infra `deploy/nginx.conf`): `internal` 위치 `/_protected/materials/`가 SeaweedFS filer `127.0.0.1:8888/buckets/primecode-materials/`에서 읽습니다. 저장소 키가 `materials/`로 시작해 실제 경로는 `/_protected/materials/materials/{subjectId}/{UUID}.pdf`입니다. X-Accel 로 넘기면 server 응답의 보안 헤더가 빠지므로 Nginx 가 위 표의 `X-Content-Type-Options`·`Cross-Origin-Resource-Policy`를 다시 붙이고, filer 가 붙이는 `Content-Disposition`(server 것과 두 개가 되면 Chrome 이 거부하고 저장소 키가 드러남)·CORS·소유자 헤더는 숨기며, 세션 쿠키는 저장소로 보내지 않습니다. 직접 요청은 404 입니다. 로컬 nginx 컨테이너로 확인했고 시연 서버 반영 확인은 남았습니다.
+- web의 pdf.js는 쪽만 canvas 로 그리고 뷰어 스크립트를 쓰지 않아 PDF 안의 스크립트를 실행하지 않습니다. pdf.js 6 은 eval 을 쓰지 않아 `isEvalSupported` 같은 끌 옵션이 없습니다(`PdfPage` 주석). 화면 CSP(`script-src 'self'`) 아래에서 미리 보기가 그려지는 것을 확인했습니다(11/22, SEC-01·10).
 
 ### 자료 삭제 `DELETE /api/materials/{materialId}`
 
@@ -208,14 +209,16 @@
 | LIVE-01 | 진행 중인 분반의 두 번째 차시 시작 거부 | 차시 시작을 두 번(병렬 포함) → 201 하나, 나머지 409 `LESSON_ALREADY_RUNNING` |
 | LIVE-02 | 30명 접속 중 1초 안에 반영 | 봇 30명이 수업 채널 구독 → 상태 변경 응답 시각과 `LESSON_STATE_CHANGED` 수신 시각 차이 p95 1초 이내(NFR-02). 11/18 중간 점검: server 통합 테스트 `LessonStateFanoutTest`(서로 다른 학생 30명의 STOMP 연결, 모드 전환 5번)에서 요청을 보내기 직전부터 받을 때까지 최대 34ms·p95 34ms·중앙값 22ms(로컬 맥, 서버 한 대). 11/21 게이트 리허설: 교사 브라우저 수업 제어로 10번 바꾼 것을 봇 30명이 받은 300건 p50 12ms·p95 26ms·최대 27ms, 스크립트로 8번 바꾼 240건 p50 5ms·p95 8ms |
 | LIVE-02 | 끊었다 다시 연결하면 최신 상태 | 연결을 끊은 동안 상태 변경 2회 → 재연결 후 현재 차시 조회의 `version`이 마지막 값. 11/21: web 테스트(학생 `StudentLessonProvider`·교사 `LessonPage`)와 브라우저(학생 탭의 STOMP 를 막은 동안 자료 모드·2쪽·잠금·편집 잠금 → 다시 연결하자 자료 2쪽 잠금과 '연결이 끊긴 동안 선생님이 자료 화면으로 바꿨어요' 알림, 코딩 모드로 바꾸자 읽기 전용 '선생님이 내 코드를 고치고 있어요', server 를 내렸다 올림, 끊긴 동안 수업 끝냄) |
-| LIVE-03 | 교사의 페이지 이동이 학생 화면에 반영 | `materialPage` 변경 → 메시지의 `materialPage`, web E2E |
-| LIVE-03 | 잠금 중 학생은 페이지 이동 불가 | 학생의 상태 변경 403 + web E2E(`MATERIAL`·잠금에서 쪽 넘김 막힘) |
-| LIVE-04 | 학생 화면이 해당 과제로 이동 | `assignmentId` 변경 → 메시지 → web E2E |
+| LIVE-03 | 교사의 페이지 이동이 학생 화면에 반영 | `materialPage` 변경 → 메시지의 `materialPage`, web 통합 테스트(Vitest)와 브라우저(11/20 대표·보조 탭이 교사 쪽을 따라감, 11/21·11/22 봇 30명) |
+| LIVE-03 | 잠금 중 학생은 페이지 이동 불가 | 학생의 상태 변경 403 + web 통합 테스트(Vitest, `MATERIAL`·잠금에서 쪽 넘김 막힘)와 브라우저(11/20) |
+| LIVE-04 | 학생 화면이 해당 과제로 이동 | `assignmentId` 변경 → 메시지 → web 통합 테스트(Vitest)와 브라우저 |
 | AUTH-04 | 만료 시간이 지나면 재로그인 요구 | 테스트 설정에서 만료를 짧게 → 다음 요청 401 `UNAUTHENTICATED`, STOMP 연결 닫힘. 11/19: server `LessonApiTest`(세션 키 TTL 60분, 키가 사라지면 401·연결 닫힘), web `auth/sessionEnd.test.tsx`, 브라우저(세션 키 TTL 을 15초로 줄이자 대표·보조 탭 모두 1분 안에 로그인 화면) |
 | AUTH-04 | 일괄 해제 후 다른 컴퓨터에서 로그인 가능 | `releaseStudentSessions: true`로 종료 → 다른 클라이언트에서 로그인 200, 이전 쿠키는 401. 11/19: 해제 뒤 학생 STOMP 연결 바로 닫힘·교사 연결 유지(server 테스트), 브라우저 학생 대표·보조 탭이 '수업이 끝나 로그아웃되었어요'와 함께 로그인 화면, 다른 클라이언트 로그인 200 |
-| AUTH-05 | 탭 두 개에 모드 전환이 함께 반영 | server: 같은 사용자의 연결 두 개가 모두 메시지 수신 / web E2E(BroadcastChannel) |
-| AUTH-05 | 대표 탭을 닫으면 다른 탭이 이어받음 | server: 새 연결 허용 + 현재 차시 조회 / web E2E |
-| AUTH-05 | 보조 탭에서 편집 불가 | web·collab(→ workspace.md) |
+| AUTH-05 | 탭 두 개에 모드 전환이 함께 반영 | 대표 탭만 server 에 연결하고(server 는 탭을 구분하지 않음) BroadcastChannel 로 보조 탭에 전달: web 통합 테스트(`StudentLessonProvider.test` AUTH-05)와 브라우저 탭 두 개(11/18·11/20) |
+| AUTH-05 | 대표 탭을 닫으면 다른 탭이 이어받음 | web 통합 테스트(`tabLeader.test`, `StudentLessonProvider.test` '대표 탭을 닫으면 보조 탭이 이어받아…' - 연결·현재 차시 다시 조회·막음 풀기, 11/22)와 브라우저(11/18·11/22) |
+| AUTH-05 | 보조 탭에서 편집 불가 | 보조 탭은 collab 에 연결하지 않고 편집기 읽기 전용·제출 막음, 11/22 부터 수정·제작 언어 바꾸기와 예측·조사 답 내기도 막음(web `SolvePage.test`, 브라우저 탭 두 개, → workspace.md) |
+
+위 표의 'web 통합 테스트'는 Vitest + Testing Library 로 앱 경로를 그리는 테스트(`renderApp`)입니다. 브라우저 E2E 도구는 두지 않고 실제 브라우저 확인으로 대신합니다.
 | AUTH-06 | 변경 전에는 다른 화면과 API에 접근 불가 | 임시 비밀번호 계정으로 `/ws` 연결 → 거부(수업 채널 구독·활동 보고 불가) |
 | SEC-08 | 다른 분반의 수업 조회 불가 | 다른 분반 학생의 현재 차시 조회·구독·파일 요청 → 404·구독 거부 |
 | SEC-08 | 학생이 수업 채널에 방송 불가 | 학생 연결로 `/topic/sections/{id}/lesson`에 `LESSON_ENDED` SEND → ERROR 프레임, 다른 구독자는 받지 않음. `/topic/sections/**` 구독 → 거부 |
