@@ -8,7 +8,7 @@
 | server 패키지 | `execution` |
 | 테이블 | 쓰기 `code_run`, `submission`, `submission_result` / 읽기(다른 패키지 서비스로) `programming_language`, `problem_version`, `test_case`, `reference_solution`, `assignment`, `section_member`, `lesson_session` |
 | Redis | `exec:*` ('대기열과 순번'), 빈도 제한 `rate:run:{userId}`·`rate:submit:{userId}`(README '빈도 제한') |
-| 주차 | 2주 (내 제출 목록·분반 제출 목록은 3주, DASH-02와 함께) |
+| 주차 | 2주 (내 제출 목록·분반 제출 목록은 3주 11/20, DASH-02와 함께) |
 
 ## 개요
 
@@ -27,8 +27,8 @@
 | GET | `/api/server-runs/{serverRunId}` | 서버 실행 상태·순번·결과 | 본인 | JUDGE-07·11·13 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/submissions` | 제출 접수(202, 같은 멱등 키면 200) | 분반 학생 | JUDGE-09·11·12·15, PRIMM-07 | 구현됨 |
 | GET | `/api/submissions/{submissionId}` | 제출 상세와 케이스별 결과 | 본인 · `CLASS_RECORD_VIEW` @ 분반 운영 | JUDGE-13·14, DASH-02, SEC-08 | 구현됨 |
-| GET | `/api/me/submissions` | 내 제출 목록(과제별) | 본인 | JUDGE-14, PRIMM-07 | 3주(분반 제출 목록과 함께, DASH-02) |
-| GET | `/api/sections/{sectionId}/submissions` | 분반 제출 목록(학생별·과제별) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02 | 3주 |
+| GET | `/api/me/submissions` | 내 제출 목록(과제별) | 본인 | JUDGE-14, PRIMM-07 | 구현됨(11/20, 분반 제출 목록과 함께) |
+| GET | `/api/sections/{sectionId}/submissions` | 분반 제출 목록(학생별·과제별) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02 | 구현됨(11/20) |
 
 ## 엔드포인트 상세
 
@@ -134,6 +134,7 @@
   - 이 분반의 과제에 낸 제출입니다. 분반을 떠나거나 옮긴 학생의 제출도 원래 분반에 남습니다(ADM-09).
   - 학생 상세 화면(dashboard.md)의 제출 목록이 이 경로를 가리킵니다. 코드와 케이스별 결과는 `GET /api/submissions/{submissionId}`로 봅니다(DASH-02).
   - 항목에는 `userId`만 있고, 이름은 떠난 학생까지 잇도록 organization.md `GET /api/sections/{sectionId}/members?includeLeft=true`로 표시합니다(ADM-09).
+  - 구현(11/20): `assignmentId`가 이 분반 과제가 아니면 404(신호 목록의 다른 분반 차시와 같게). 학생 403, 관리자 403(`CLASS_RECORD_VIEW` 없음). web 학생 상세는 학생으로 걸러 10개씩, 학생 풀이 화면은 '내 제출' 탭에서 `?assignmentId=`로 10개씩 씁니다. 풀이 화면을 다시 열 때 대기 중 제출 찾기는 아직 이 목록을 쓰지 않습니다(제출 상태를 화면 상태에 둠).
 
 ### 대기열과 순번(내부, JUDGE-11)
 

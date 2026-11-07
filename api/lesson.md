@@ -83,7 +83,7 @@
 - **교사·조교가 동시에 바꿀 때:** 같은 `baseVersion`으로 두 요청이 오면 하나만 성공하고 다른 쪽은 409 `LESSON_STATE_CONFLICT`입니다. web은 최신 상태(받은 메시지 또는 현재 차시 조회)에 자기가 누른 변경 하나만 다시 얹어 보냅니다. 오래된 화면으로 남의 변경을 덮어쓰는 일이 없습니다.
 - **같은 교사가 빠르게 넘길 때:** web은 이 요청을 한 번에 하나만 보내고, 응답을 기다리는 동안 누른 쪽 번호는 마지막 것만 보냅니다.
 - 학생에게는 이 API가 없습니다(403). '잠금 중 학생은 페이지 이동 불가'는 web이 아래 상태 뜻대로 막습니다. server는 학생이 보는 쪽을 알지 못합니다.
-- **구현 상태(11/16, LIVE-02~04 server):** 위 처리 순서와 입력 검사, 빈도 제한, 키가 없을 때 복구 뒤 한 번 다시까지 구현했습니다(server `lesson/service/LessonStates`·`LessonService.changeState`). `materialPage`만 보내도 400 `materialPage`입니다. 자료를 올리는 API(LIVE-03)는 아직 없어 자료 검사는 DB에 넣은 자료로만 확인했습니다. 교사 상단 제어(ClassControl)와 학생 화면 적용은 11/20입니다.
+- **구현 상태(11/16, LIVE-02~04 server):** 위 처리 순서와 입력 검사, 빈도 제한, 키가 없을 때 복구 뒤 한 번 다시까지 구현했습니다(server `lesson/service/LessonStates`·`LessonService.changeState`). `materialPage`만 보내도 400 `materialPage`입니다. 자료를 올리는 API(LIVE-03)는 아직 없어 자료 검사는 DB에 넣은 자료로만 확인했습니다. 교사 상단 제어(ClassControl)와 학생 화면 적용은 11/20 에 넣었습니다(아래 '구현 상태(11/20)').
 
 **상태 필드의 뜻**(학생 화면에 적용하는 것은 web 몫)
 
@@ -96,7 +96,8 @@
 
 - `MATERIAL`인데 `materialId`가 `null`이면 '자료를 준비하고 있어요' 빈 화면입니다.
 - 이미 연 과제로 모두를 다시 데려오려면 잠금을 겁니다. 과제 화면은 → [learning.md](learning.md)의 학생 풀이 화면 묶음 응답으로 엽니다.
-- **구현 상태(11/18, LIVE-04 web):** 학생 골격(`StudentLessonProvider`)이 내 분반의 수업 채널을 구독하고, 코딩 모드의 `assignmentId`가 이 탭이 그 차시에서 마지막으로 받은 값과 달라지면 그 과제 풀이 화면으로 한 번 이동합니다. 마지막 값은 탭마다 차시별로 `sessionStorage`에 두어 새로 고쳐도 같은 과제로 다시 끌려가지 않고, 새로 연 탭은 한 번 이동합니다(제안). 자료 모드로 바뀌는 것만으로는 이동하지 않습니다. 교사는 수업 화면의 '과제 열기' 카드(`RemoteOpenCard`)에서 과제를 골라 지금 상태 + `baseVersion`으로 PUT 하고, 409 `LESSON_STATE_CONFLICT`면 현재 차시를 다시 받습니다. 잠금(코딩 모드 고정)·자료 모드 학생 화면·상단 ClassControl 은 11/20 입니다.
+- **구현 상태(11/18, LIVE-04 web):** 학생 골격(`StudentLessonProvider`)이 내 분반의 수업 채널을 구독하고, 코딩 모드의 `assignmentId`가 이 탭이 그 차시에서 마지막으로 받은 값과 달라지면 그 과제 풀이 화면으로 한 번 이동합니다. 마지막 값은 탭마다 차시별로 `sessionStorage`에 두어 새로 고쳐도 같은 과제로 다시 끌려가지 않고, 새로 연 탭은 한 번 이동합니다(제안). 자료 모드로 바뀌는 것만으로는 이동하지 않습니다. 교사는 수업 화면의 '과제 열기' 카드(`RemoteOpenCard`)에서 과제를 골라 지금 상태 + `baseVersion`으로 PUT 하고, 409 `LESSON_STATE_CONFLICT`면 현재 차시를 다시 받습니다. 잠금(코딩 모드 고정)·자료 모드 학생 화면·상단 ClassControl 은 아래 11/20 입니다.
+- **구현 상태(11/20, LIVE-02·03·04 web):** 교사 수업 화면의 과제 열기 카드를 진행 중 카드 안의 수업 제어 한 줄(`LessonControlBar`, 디자인 시스템 ClassControl - 학생 화면 모드 자료·코딩, 조작 잠금·자유, 자료 모드면 자료 고르기·이전·다음 쪽, 코딩 모드면 과제 고르기·'학생 화면에 열기', 수업 끝내기)로 모았습니다. 처음 자료 모드로 바꿀 때 고른 자료가 없으면 첫 자료 1쪽을 함께 보냅니다(제안). 위 '같은 교사가 빠르게 넘길 때'대로 한 번에 하나만 보내고 그동안 누른 것은 모아 마지막 값만 이어 보냅니다. 교사 화면도 분반 수업 채널을 구독해 조교·다른 창의 변경을 바로 반영하고(낮은 버전은 버림), 자료 모드면 '학생 화면 미리 보기'를 보입니다. ClassControl 의 반영 인원·버전(`synced`·`total`)은 학생별 반영 확인이 없어 그리지 않습니다(엣지 케이스 05 는 11/21). 학생은 자료 모드면 학생 골격이 본문 대신 자료 화면(`StudentMaterialView` - '선생님 화면을 보고 있어요 · 자료 n쪽', 잠금이면 넘기는 버튼 없이 선생님 쪽, 풀리면 직접 넘기고 상태 버전이 바뀌면 다시 선생님 쪽, 자료가 없으면 '자료를 준비하고 있어요')을 그리고, 풀이 화면은 숨겨 둔 채 남겨 코딩 모드로 돌아오면 쓰던 그대로 보입니다(대표·보조 탭 모두). 자료 모드에서는 활동 보고의 `stage`·`assignmentId`가 `null`입니다(dashboard.md '보내는 쪽 규칙'). 코딩 모드 + 잠금 + 연 과제면 학생이 다른 경로로 가도 그 풀이 화면으로 되돌리고, 자료 모드·잠금 중에는 앱 막대에 '선생님 화면 보는 중'과 함께 공간 바꾸기 링크를 숨깁니다. 과제 없는 코딩 잠금의 '지금 화면에 고정'은 링크를 숨기는 데까지입니다(주소를 직접 바꾸는 것은 막지 않음).
 
 ### 차시 종료 `POST /api/lessons/{lessonId}/end`
 
@@ -113,7 +114,7 @@
 
 ### 자료 올리기 `POST /api/sections/{sectionId}/materials`
 
-- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버에서 true 로 켜려면 Nginx 에 `internal` `/_protected/materials/` 위치가 필요합니다(아직 infra 에 없음). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음)까지 있고, 학생 자료 모드 화면은 11/20 입니다.
+- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버에서 true 로 켜려면 Nginx 에 `internal` `/_protected/materials/` 위치가 필요합니다(아직 infra 에 없음). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음), 11/20 학생 자료 모드 화면(위 '구현 상태(11/20)')까지 있습니다.
 
 - **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
 - **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`

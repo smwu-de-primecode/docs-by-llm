@@ -8,7 +8,7 @@
 | server 패키지 | `assignment` |
 | 관련 테이블 | 쓰기: `assignment`, `assignment_branch_rule`, `assignment_progress`, `activity_response` / 읽기(problems 서비스 `findUsableVersion`·`solveContent`·`activities`·`problemSummaries` 경유): `problem`, `problem_version`, `problem_activity`, `test_case`, `programming_language` |
 | 스키마 변경 | `activity_response.assignment_id` 추가와 고유 제약 변경 - 11/11 결정으로 db-artifacts `V2__activity_answer_assignment_and_result_errors.sql`(V1 수정 대신 새 파일)에 넣었습니다 |
-| 주차 | 2주 (교사의 응답 열람은 3주 DASH-02와 함께, PRIMM-10은 4주 조건부) |
+| 주차 | 2주 (교사의 응답 열람은 3주 11/20 DASH-02와 함께, PRIMM-10은 4주 조건부) |
 
 ## 개요
 
@@ -30,7 +30,7 @@
 | POST | `/api/assignments/{assignmentId}/open` | 처음 연 시각 기록 | 분반 학생 | PRIMM-08·10 | 구현됨 |
 | GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/activity-answers` | 예측·조사 질문 응답 | 분반 학생 | PRIMM-02·05 | 구현됨 |
-| GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 3주(DASH-02와 함께) |
+| GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 구현됨(11/20, DASH-02) |
 | PUT | `/api/assignments/{assignmentId}/branch-rules` | 심화·보충 규칙 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
 | GET | `/api/assignments/{assignmentId}/student-tracks` | 학생별 진행·진로 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-10 | 4주 조건부 |
 | POST | `/api/assignments/{assignmentId}/student-tracks` | 진로 직접 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
@@ -157,6 +157,7 @@
 - `assignment_id`가 이 과제인 응답(과제 버전과 진로 대상 버전의 활동)만 줍니다(db-artifacts V2(11/11)). 같은 버전을 배정한 다른 분반의 응답은 섞지 않습니다(SEC-08). 활동 제목·정답은 problems `GET /api/problems/{problemId}/editor?versionId=`('분반 과제 문제' 범위, [problems.md](problems.md))로 잇습니다.
 - `userId`는 이 분반에 학생으로 속했던 사람(organization `wasStudent(sectionId, userId)`)이면 탈퇴·이동 뒤에도 됩니다(ADM-09 기록 유지). 아니면 404.
 - 대시보드 학생 상세([dashboard.md](dashboard.md))가 예측·조사 응답을 보여 줄 때 이 엔드포인트를 가리킵니다.
+- 구현(11/20): `LearningController.listActivityAnswers` → `LearningService.studentAnswers`. 학생 403, 관리자 403, 다른 학교 교사·없는 과제·이 분반 학생이 아니었던 사람 404, `userId` 없으면 400. web 학생 상세는 과제마다 '응답 보기'로 50개까지 받습니다.
 
 ### 맞춤 진로(PRIMM-10, 4주 조건부)
 
@@ -264,7 +265,7 @@
 | 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다(커밋 전 같은 번호를 기다린 뒤 다시 매김·동시 두 건은 `LearningApiTest`로 확인). 재시도가 한 번뿐이라 같은 학생이 같은 활동에 세 건 이상을 동시에 보내면 500이 날 수 있습니다(웹은 응답을 받을 때까지 보내기 버튼을 잠금). 응답에 정답 원문은 없습니다 |
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 위 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-09·10과 함께 |
 | 학생 홈(11/14, PRIMM-08) | `MyAssignmentController`의 `GET /api/me/assignments`. 분반은 organization `SectionMembers.openSectionIdsOf`(현재 학생이고 마감되지 않은 분반 - `/api/me/sections`와 같은 기준), 과제는 공개일이 지났거나 없는 것만 분반 → 순서 → ID 순, 상태는 풀이 화면과 같은 규칙입니다. 학생이 아니면 빈 목록입니다. 열린 진로 `tracks`는 아직 응답에 없고 PRIMM-10과 함께 더합니다(필드 추가라 하위 호환) |
-| 아직 없는 것 | 교사의 응답 열람 GET `activity-answers`(DASH-02와 함께) |
+| 교사의 응답 열람(11/20) | GET `activity-answers?userId=`(DASH-02, 위 상세의 '구현') |
 | web | 학생 홈 `/s`(11/14: 해야 할 과제·끝낸 과제·전체 탭, 과제마다 오늘 마감·마감 지남·통과 배지와 시작하기·이어서 하기·다시 보기 링크, 진행률 = 통과 수 ÷ 과제 수, 받은 과제 없음과 탭 결과 없음을 나눈 빈 상태). 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
 | 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문은 아래 11/13 |
 | 조사 지점(11/13, PRIMM-05) | 추적 기록에서 조사 지점마다 `line` 줄의 `hit`번째 줄 실행 단계를 찾고(함수 반환 단계는 세지 않음), 그 단계에 오면 설명·질문·답안 칸과 `watch` 변수의 '그 줄을 지날 때마다' 값 표를 보입니다. '다음 중단점까지'는 조사 지점에서도 멈춥니다. 답 내기는 그 조사 지점 하나만 보내는 시도 한 번이고(정답 있는 칸만 맞음 여부), 답하지 않아도 다음 단계로 갑니다. 입력으로 지나지 않는 조사 지점은 끝에서 알립니다. 앞서 낸 답의 값은 마지막 시도 것만 채웁니다(`latestAnswer`) |

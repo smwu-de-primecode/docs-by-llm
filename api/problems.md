@@ -22,7 +22,7 @@
 | --- | --- |
 | 본인 문제 | 교사: `owner_scope = TEACHER`이고 `owner_user_id`가 호출자인 문제. 플랫폼 관리자: 모든 문제(README의 `PROBLEM_AUTHOR` 배정) |
 | 볼 수 있는 문제 | 본인 문제 + 템플릿(PLATFORM) + 호출자 학교의 학교(SCHOOL) 문제. 본인 문제가 아니면 공개 버전만 보입니다. `archived_at`이 있는 문제는 뺍니다 |
-| 분반 과제 문제 | 호출자가 분반 운영인 분반의 과제·진로 대상으로 배정된 공개 버전(learning `isAssignedToOperatedSection(userId, problemVersionId)`로 확인). 출제 화면 읽기에만 쓰고 복제·목록·배정에는 쓰지 않습니다. 이 범위를 쓰는 학생 상세(DASH-02, 3주 11/20)와 함께 넣습니다. 지금은 '볼 수 있는 문제'만 판정해 이 경우 404입니다(11/6) |
+| 분반 과제 문제 | 호출자가 분반 운영인 분반의 과제·진로 대상으로 배정된 공개 버전(learning `isAssignedToOperatedSection(userId, problemVersionId)`로 확인). 출제 화면 읽기에만 쓰고 복제·목록·배정에는 쓰지 않습니다. 이 범위를 쓰는 학생 상세(DASH-02)와 함께 11/20 에 넣었습니다(`ProblemService.assignedEditor`, 출제 권한 키(교사) + learning `isAssignedToOperatedSection` - 지금 분반 운영인 분반의 과제 버전, 진로 대상은 PRIMM-10 과 함께) |
 
 ## 엔드포인트 요약
 
@@ -32,7 +32,7 @@
 | GET | `/api/problems` | 교사 문제 목록(내 문제·학교·템플릿, 검색·페이지) | `PROBLEM_AUTHOR @ 볼 수 있는 문제` | JUDGE-05 | 구현됨 |
 | POST | `/api/problems` | 문제와 1번 초안 만들기 | `PROBLEM_AUTHOR @ 본인 문제`(새 문제) | JUDGE-01 | 구현됨 |
 | PUT | `/api/problems/{problemId}` | 제목·태그 수정 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-01 | 구현됨 |
-| GET | `/api/problems/{problemId}/editor` | 출제 화면 묶음 | `PROBLEM_AUTHOR @ 볼 수 있는 문제, 분반 과제 문제(3주, DASH-02와 함께)` | JUDGE-01~05, PRIMM-01·05, DASH-02 | 구현됨 |
+| GET | `/api/problems/{problemId}/editor` | 출제 화면 묶음 | `PROBLEM_AUTHOR @ 볼 수 있는 문제, 분반 과제 문제(11/20)` | JUDGE-01~05, PRIMM-01·05, DASH-02 | 구현됨 |
 | POST | `/api/problems/{problemId}/versions` | 공개 후 수정용 새 버전 초안 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-04 | 구현됨 |
 | POST | `/api/problems/{problemId}/clone` | 복제 | `PROBLEM_AUTHOR @ 볼 수 있는 문제` | JUDGE-05 | 구현됨 |
 | POST | `/api/problems/{problemId}/share-to-school` | 학교 공개 | `PROBLEM_AUTHOR @ 본인 문제` | JUDGE-05 | 구현됨 |
@@ -146,7 +146,7 @@
 ### GET `/api/problems/{problemId}/editor?versionId=`
 
 - `versionId`(선택): 없으면 초안, 초안이 없으면 최신 공개 버전입니다. 이 문제의 버전이 아니거나 볼 수 없는 버전(남의 초안)이면 404입니다.
-- 분반 과제 문제로만 볼 수 있으면 `versionId`가 그 배정 버전이어야 하고(없거나 다르면 404), `versions`에는 배정 버전만 담고 `isOwner = false`입니다. 남의 교사 문제를 맡은 조교·교체된 담당 교사가 학생 상세(DASH-02)에서 활동 질문·정답과 케이스 입력을 볼 때 씁니다. 이 범위는 DASH-02(3주 11/20)와 함께 넣고, 지금은 이 경우 404입니다.
+- 분반 과제 문제로만 볼 수 있으면 `versionId`가 그 배정 버전이어야 하고(없거나 다르면 404), `versions`에는 배정 버전만 담고 `isOwner = false`입니다. 남의 교사 문제를 맡은 조교·교체된 담당 교사가 학생 상세(DASH-02)에서 활동 질문·정답과 케이스 입력을 볼 때 씁니다. 11/20 에 넣었습니다(분반 운영에서 빠지면 다시 404, 학생은 404 그대로 - `AssignedProblemEditorApiTest`).
 - 응답: 200 `ProblemEditorResponse`. 언어 목록은 앱이 한 번 받아 두므로 넣지 않습니다.
 - 숨김 테스트케이스와 모범 답안이 들어 있어 `PROBLEM_AUTHOR`만 받습니다. 템플릿·학교 문제도 교사에게는 숨김 케이스·모범 답안을 보여 줍니다(복제하면 어차피 보임).
 
