@@ -6,14 +6,13 @@
 
 ## 다른 저장소·문서를 바꿔야 하는 것
 
-스키마 변경은 적용된 V 파일을 고치지 않고 다음 번호의 새 파일로 더합니다(11/11 결정 - 로컬 개발 DB를 다시 만들지 않으려고). 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다. 11/11에 '활동 응답을 과제별로 나눔'·'채점 오류 줄·메시지'를 제안대로 V2로 넣어 이 표에서 지웠습니다. '익명 글을 교사에게 보이는 방식(BOARD-02)'은 11/16 사용자 결정(요구사항대로 분반 교사에게 실명, 응답마다 감사)으로, '선정 코드의 원 분반'은 11/18 사용자 결정(V4 `curation.section_id`)으로 결정되어 지웠습니다.
+스키마 변경은 적용된 V 파일을 고치지 않고 다음 번호의 새 파일로 더합니다(11/11 결정 - 로컬 개발 DB를 다시 만들지 않으려고). 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다. 11/11에 '활동 응답을 과제별로 나눔'·'채점 오류 줄·메시지'를 제안대로 V2로 넣어 이 표에서 지웠습니다. '익명 글을 교사에게 보이는 방식(BOARD-02)'은 11/16 사용자 결정(요구사항대로 분반 교사에게 실명, 응답마다 감사)으로, '선정 코드의 원 분반'은 11/18 사용자 결정(V4 `curation.section_id`)으로, '차단된 붙여넣기 수(DASH-04)'는 결정됨(11/19) - 사용자 결정(V5 `activity_event_summary.blocked_paste_count`, 10초 구간마다 기록)으로 지웠습니다.
 
 | 항목 | 제안 | 바꿀 곳 | 문서 | 필요한 주 |
 | --- | --- | --- | --- | --- |
 | iPadOS 18에서 Python 브라우저 실행 | 11/12 iPad 시뮬레이터 확인: iOS 18.2 Safari는 Pyodide 314.0.7이 준비 중 실패(`RuntimeError: Out of bounds memory access`·`call_indirect to a null table entry`), iOS 27.0은 정상. 실기기 확인 뒤 (가) 지원 iPadOS를 26 이상으로 (나) 브라우저 준비가 실패하면 Python도 서버 실행으로 돌림(조사 추적은 안 됨) (다) iOS 18에서 도는 이전 Pyodide로 고정(서버 엔진과 Python 버전이 달라짐) 중 정함 | web `src/run`·`src/debugger`, ADR-003, requirements.md NFR-07 | [learning.md](learning.md), [../adr/003-browser-debugger.md](../adr/003-browser-debugger.md) | 2주 |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
-| 차단된 붙여넣기 수(DASH-04) | `activity_event_summary.blocked_paste_count` 추가 | db-artifacts | [dashboard.md](dashboard.md) | 3주 |
 | 뱃지 표시 위치(BOARD-09) | 실명 표시 옆에만 붙이고 별명·익명 표시에는 붙이지 않음(작성자 추정 방지). 명세 문구('별명 옆') 고침 | requirements.md | [community.md](community.md) | 4주 조건부 |
 | 전체 공개 선정 시연 | 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행 추가. 대안은 4주에 전체 공개 선정을 막음 | plan.md 11/28 | [community.md](community.md) | 3주 |
 | AI 대화를 과제에 묶음 | `ai_conversation.assignment_id` 추가 | db-artifacts | [ai.md](ai.md) | 4주 조건부 |
@@ -56,9 +55,9 @@
 | PDF 검사 | PDFBox로 쪽수·암호 확인(대안: 매직 바이트와 크기만, 서버 공격면 감소) | [lesson.md](lesson.md) |
 | 언어를 바꾸면 | 코드가 새 언어 템플릿으로 바뀜(버전당 문서 하나). 확인 대화상자를 띄움 | [workspace.md](workspace.md) |
 | 편집 잠금 중 실행·제출 | server는 막지 않고 web이 버튼만 끔 | [workspace.md](workspace.md) |
-| 확인 필요 신호의 범위 | 진행 중 차시 안에서만 만듦(수업 밖 제출은 세지 않음) | [dashboard.md](dashboard.md) |
-| 무반응(INACTIVE) 판정 | 키 입력·붙여넣기·단계 변경·실행·제출만 반응으로 봄. 자료 모드에서는 판정하지 않음 | [dashboard.md](dashboard.md) |
-| 화면 이탈 신호(DASH-08) | 집계만 보이고 신호는 만들지 않음 | [dashboard.md](dashboard.md) |
+| 확인 필요 신호의 범위 | 진행 중 차시 안에서만 만듦(수업 밖 제출은 세지 않음). 제안대로 구현(11/19), 결정 대기 | [dashboard.md](dashboard.md) |
+| 무반응(INACTIVE) 판정 | 키 입력·붙여넣기·단계 변경·실행·제출만 반응으로 봄. 자료 모드에서는 판정하지 않음. 제안대로 구현(11/19, 막은 붙여넣기도 반응, 자료 모드면 무반응 표시도 지움), 결정 대기 | [dashboard.md](dashboard.md) |
+| 화면 이탈 신호(DASH-08) | 집계만 보이고 신호는 만들지 않음. 제안대로 구현(11/19, 타일에 회색 집계 칩), 결정 대기 | [dashboard.md](dashboard.md) |
 | 선정 코드 공개 | 같은 문제의 제출 게시판이 닫힌 학생에게 우수 코드 원문을 주지 않음 | [community.md](community.md) |
 | 제출 게시판 항목 | 학생마다 가장 최근 통과 제출 1건, 별명으로, 시각·순위 없이 | [community.md](community.md) |
 | 채택 | 질문 작성자만, 질문당 1개, 바꿀 수 없음 | [community.md](community.md) |

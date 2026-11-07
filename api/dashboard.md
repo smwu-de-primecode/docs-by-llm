@@ -10,7 +10,7 @@
 | Redis 키 | 아래 'Redis 키' 표 |
 | 주차 | 3주(11/18~11/20). PRIMM-09의 단계 계산은 2주 web 학생 화면과 함께, 전송·기록은 차시가 생기는 3주(11/18, DASH-01과 함께) |
 | 계획 조정 | 11/14 결정: 제안대로 plan.md 2주차 11/14 세션 C의 PRIMM-09(서버 기록)를 3주차 11/18 세션 B로 옮김. `activity_event_summary.session_id`가 NOT NULL이라 차시(LIVE-01, 3주) 없이는 기록할 곳이 없음. web의 지금 단계는 풀이 화면에서 고른 활동의 단계(`PrimmStepper` current)이고, 보고는 11/18에 붙임 |
-| 구현 상태 | 11/18(DASH-01·PRIMM-09): server 활동 보고 받기(`ActivityReports`, 검사를 통과하지 못하면 경고 로그만), Redis 키(`ActivityKeys`, Lua 반영), 10초 구간 기록·접속 끊김·차시 종료 때 남은 구간 기록과 키 삭제(`ActivityWindows`), 2초 묶음 `DASHBOARD_STUDENTS_CHANGED`와 스냅샷(`DashboardService`·`DashboardTiles`), 주기 작업 `MonitoringSchedules`(`primecode.monitoring.scheduled`, 10초 경계 cron·2초), STOMP 보내기·구독 규칙. web 학생 대표 탭의 보고(`lessons/ActivityReporter`)와 교사 대시보드 화면(`/t/sections/{id}/dashboard`, 학생 타일 격자, 타일 → 원격 편집). 형식은 `contracts/stomp/activity-reports`·`dashboard`. 신호(DASH-03·05·06)·`ALERT_*`·`DASHBOARD_ROSTER_CHANGED`·학생 상세·신호 목록·검토는 11/19~20 (아래 '11/18 구현 메모') |
+| 구현 상태 | 11/18(DASH-01·PRIMM-09): server 활동 보고 받기(`ActivityReports`, 검사를 통과하지 못하면 경고 로그만), Redis 키(`ActivityKeys`, Lua 반영), 10초 구간 기록·접속 끊김·차시 종료 때 남은 구간 기록과 키 삭제(`ActivityWindows`), 2초 묶음 `DASHBOARD_STUDENTS_CHANGED`와 스냅샷(`DashboardService`·`DashboardTiles`), 주기 작업 `MonitoringSchedules`(`primecode.monitoring.scheduled`, 10초 경계 cron·2초), STOMP 보내기·구독 규칙. web 학생 대표 탭의 보고(`lessons/ActivityReporter`)와 교사 대시보드 화면(`/t/sections/{id}/dashboard`, 학생 타일 격자, 타일 → 원격 편집). 형식은 `contracts/stomp/activity-reports`·`dashboard`. 11/19(DASH-03~06·08·09): 막은 붙여넣기 기록(db-artifacts V5, 사용자 결정), 신호 `LARGE_INSERT`(활동 보고)·`FREQUENT_SUBMISSION`(execution `SubmissionAccepted`)·`INACTIVE`(10초 작업 `InactiveStudents`)와 `ALERT_CREATED`, 수업 중 실행·제출의 구간 수·반응(`CodeRunRecorded`·`SubmissionAccepted`), 신호 목록, 분반 설정 변경 알림 `SECTION_SETTINGS_CHANGED`(organization). web 편집기 붙여넣기 막기와 `blockedPasteCount` 보고, 대시보드 타일 신호 칩·화면 이탈 합계·확인 필요 요약·최근 신호 목록. `ALERT_REVIEWED`·`DASHBOARD_ROSTER_CHANGED`·학생 상세·신호 검토는 11/20 (아래 '11/18 구현 메모'·'11/19 구현 메모') |
 
 차시 ID 이름은 README '데이터 형식'을 따릅니다.
 
@@ -31,9 +31,9 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/sections/{sectionId}/dashboard` | 대시보드 스냅샷(학생 타일 전체) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-01·06·08, PRIMM-09 | 3주 (`tracks`는 4주 조건부) |
+| GET | `/api/sections/{sectionId}/dashboard` | 대시보드 스냅샷(학생 타일 전체) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-01·06·08, PRIMM-09 | 3주(11/18 구현, `tracks`는 4주 조건부) |
 | GET | `/api/sections/{sectionId}/student-details/{userId}` | 학생 상세 묶음 | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02·04·08·09 | 3주 (`tracks`는 4주 조건부) |
-| GET | `/api/sections/{sectionId}/alerts` | 확인 필요 신호 목록(페이지) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-03·05·06·09 | 3주 |
+| GET | `/api/sections/{sectionId}/alerts` | 확인 필요 신호 목록(페이지) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-03·05·06·09 | 3주(11/19 구현) |
 | POST | `/api/alerts/{alertId}/review` | 신호 검토 기록 | `CLASS_RECORD_VIEW` @ 신호 차시의 분반 운영 | DASH-09 | 3주 |
 
 - STOMP 활동 보고(학생 → server)와 대시보드 채널 구독은 아래 상세와 '실시간 메시지'에 있습니다(3주).
@@ -83,11 +83,21 @@
 
 **11/18 구현 메모**
 
-- `blockedPasteCount`는 받아서 Redis `events`의 `blockedPastes`에만 모으고 구간 기록 때 버립니다. `activity_event_summary.blocked_paste_count`가 아직 결정 대기(DASH-04, 11/19)라서입니다. web 은 붙여넣기 막기(11/19) 전이라 늘 0을 보냅니다.
+- `blockedPasteCount`는 11/18에는 Redis 에만 모으고 버렸고, 11/19 사용자 결정(db-artifacts V5 `activity_event_summary.blocked_paste_count`)으로 10초 구간마다 기록합니다.
 - 10초 구간 행은 `presence`의 학생 중 **접속 중이거나 꺼낸 수가 있는 학생만** 넣습니다(설계의 '학생마다'에서 좁힘 - 수업 중 나간 학생에게 0 행이 계속 쌓이지 않게). 접속 중이면 수가 모두 0이어도 한 행(단계 기록)입니다.
 - `session_participant`의 `first_joined_at`은 처음 기록한 구간의 마지막 보고 시각, `last_seen_at`은 마지막 보고 시각(`online` 점수)입니다. `SessionParticipant` 엔티티는 설계대로 `monitoring` 으로 옮겼습니다.
 - 학생 보고의 키 입력은 창의 `keydown`(조합 키만 누른 것 제외)으로 셉니다. 넣은 글자·붙여넣기는 편집기의 사용자 입력 트랜잭션(`input`·`input.paste`·`input.drop`)만 세어 collab 원격 갱신(교사 편집)은 들어가지 않습니다(DASH-03).
 - 대시보드 화면의 학생 번호는 분반 명단의 `studentNo`(없으면 '-'), 이름은 실명(없으면 로그인 ID)입니다. 타일을 누르면 그 학생이 지금 보고한 과제(`assignmentId`)의 원격 편집 화면으로 가고, 아직 과제를 보고하지 않았으면 누를 수 없습니다(`aria-disabled`).
+
+**11/19 구현 메모**
+
+- 막은 붙여넣기: web 편집기(`CodeEditor`의 `blockPaste`)가 분반 설정이 켜져 있으면 `paste`·`drop` 이벤트의 기본 동작을 막고 수를 셉니다. 학생 화면은 '이 수업에서는 붙여넣기를 쓸 수 없어요.' 한 줄을 보입니다(디자인 분반 설정 대지 문구). 설정은 학생 골격이 내 분반 목록으로 처음 받고, 대표 탭이 수업 채널 `SECTION_SETTINGS_CHANGED`·다시 연결 때 `GET /api/sections/{id}`로 다시 받아 보조 탭에 전합니다. 막은 것도 반응으로 봅니다(설계 '반응' 그대로).
+- 실행·제출 이벤트는 execution 이 저장 커밋 뒤 트랜잭션 밖에서 내므로 monitoring 은 `@TransactionalEventListener(AFTER_COMMIT, fallbackExecution = true)`로 받습니다. 이벤트 필드는 받는 곳이 쓰는 것만 넣었습니다(`SubmissionAccepted`: `submissionId`·`userId`·`sectionId`·`assignmentId`·`lessonId`·`submittedAt`, `CodeRunRecorded`: `codeRunId`·`userId`·`lessonId`·`executedAt`). execution.md 표의 나머지 필드(`problemVersionId`·`codeChanged`·`stage` 등)는 받는 곳(시도 수 등)과 함께 더합니다.
+- 반복 제출은 수업 중(진행 중 차시가 있는) 제출만 `submit:rate:{userId}`에 넣습니다. 수업 밖 제출이 3분 창에 섞이지 않게 하려는 것으로, 설계의 '신호는 차시 안에서만'과 같은 범위입니다.
+- 무반응: 자료 모드에서는 판정하지 않을 뿐 아니라 이미 있는 무반응 표시(`inactive`)도 지웁니다(신호 행은 남김). 자료를 보는 학생 타일에 '반응 없음'이 계속 늘어나지 않게 하려는 것입니다. 판정은 Lua 하나(마지막 반응 읽기 + `ZADD NX`)라 활동 보고의 반응 반영과 섞이지 않습니다. 접속 끊김은 10초 작업의 구간 기록 뒤에 판정하므로 끊긴 학생은 판정하지 않습니다.
+- 신호 `detail`의 `since`는 ISO 시각 문자열입니다. `AlertResponse.lessonId`(설계 '바꾸는 것')로 바꿨고, 대시보드 채널 `ALERT_CREATED`는 커밋된 신호 행 그대로입니다.
+- web 대시보드는 진행 중 차시의 검토 전 신호를 `GET /api/sections/{id}/alerts?lessonId=&reviewed=false&size=100`으로 받고 `ALERT_CREATED`를 앞에 더합니다. 타일 칩은 `openAlerts` 종류마다 하나(값은 그 종류의 최근 신호 `detail` - 대량 입력 '+n자', 반복 제출 'n회/3분', 반응 없음은 `inactiveSince`부터 분)이고, 화면 이탈 합계는 신호가 아닌 집계라 회색 칩(`info`)으로 둡니다(DASH-08). 신호 목록은 타일 격자 아래 최근 10건만 보이는 최소 목록이고 검토(DASH-09 POST)는 11/20 학생 상세와 함께입니다.
+- 화면 이탈 시간 보고는 11/18에 이미 들어가 있었습니다(`useActivityReporter`가 창 `blur`·`visibilitychange`로 셈).
 
 ### Redis 키
 
@@ -232,7 +242,7 @@
 | DASH-02 | 학생의 이전 제출 코드와 결과 조회 | execution.md 제출 목록·상세(학생 상세 화면에서 엶) |
 | DASH-03 | 임계값 이상 붙여넣기 시 신호 | `maxInsertChars ≥ largeInsertChars` 보고 → `LARGE_INSERT` + `ALERT_CREATED` |
 | DASH-03 | 교사 편집으로는 신호 없음 | web E2E: 교사 원격 편집·템플릿 초기화 500자 → 학생 보고의 `maxInsertChars` 0. server: 임계값 미만 보고 → 신호 없음 |
-| DASH-04 | 붙여넣기 시도 차단과 기록 | web이 `blockPaste`로 막고 `blockedPasteCount` 보고 → `activity_event_summary.blocked_paste_count`(**DB 변경 필요(결정 대기)**, 아래 '바꾸는 것') → 학생 상세 `activity.blockedPasteCount` |
+| DASH-04 | 붙여넣기 시도 차단과 기록 | web이 `blockPaste`로 막고 `blockedPasteCount` 보고 → `activity_event_summary.blocked_paste_count`(결정됨(11/19): db-artifacts V5) → 학생 상세 `activity.blockedPasteCount`(11/20) |
 | DASH-05 | 설정 횟수를 넘으면 신호 | 180초 안 제출 수가 `frequentSubmitCount`를 넘는 제출에서 `FREQUENT_SUBMISSION`, 타일 `openAlerts` |
 | DASH-06 | 설정 시간 무반응 학생 표시 | 테스트 설정 `inactiveSeconds` 30 → 반응 없는 봇에 `inactiveSince`와 `INACTIVE` 신호 하나, 반응하면 `inactiveSince` null |
 | DASH-08 | 이탈 시간이 집계되어 표시 | `focusLostSeconds` 보고 → 타일·학생 상세의 합계 |
@@ -325,7 +335,7 @@
 | `lastSeenAt` | Instant | 이 차시 마지막 보고 |
 | `activeSeconds` | Int | 참여 시간 |
 | `keystrokeCount`, `pasteCount`, `runCount`, `submitCount` | Int | 이 차시 합계 |
-| `blockedPasteCount` | Int | 이 차시 차단된 붙여넣기 합계(DASH-04, **DB 변경 필요(결정 대기)**) |
+| `blockedPasteCount` | Int | 이 차시 차단된 붙여넣기 합계(DASH-04, db-artifacts V5 `blocked_paste_count`) |
 | `focusLostSeconds` | Int | 이 차시 화면 이탈 합계(DASH-08) |
 | `maxInsertChars` | Int | 이 차시 한 번에 넣은 최대 글자 수 |
 
@@ -344,7 +354,7 @@
 | 대상 | 바뀌는 점 |
 | --- | --- |
 | `AlertResponse` | `sessionId` → `lessonId`(lesson.md와 맞춤, web이 아직 쓰지 않음). `detail` 키는 '신호 생성 규칙' 표대로 |
-| `ActivityEventSummary`(엔티티) | `blockedPasteCount: Short` 추가. **DB 변경 필요(결정 대기)**: V1에 없는 `activity_event_summary.blocked_paste_count smallint NOT NULL DEFAULT 0 CHECK (>= 0)`를 db-artifacts에 먼저 추가해야 함(DASH-04 '기록') |
+| `ActivityEventSummary`(엔티티) | `blockedPasteCount: Short` 추가. 결정됨(11/19, 사용자 결정): db-artifacts `V5__activity_blocked_paste.sql`로 `activity_event_summary.blocked_paste_count smallint NOT NULL DEFAULT 0 CHECK (>= 0)`를 더했습니다(파티션 부모에 더해 모든 파티션에 생김, 검사 스크립트로 확인) |
 | `SessionParticipant`(엔티티) | `lesson` 패키지 → `monitoring` 패키지로 옮김(이 영역만 씀, lesson.md가 이 테이블을 넘김) |
 
 쓰지 않는 기존 DTO: `ActivityEventSummaryResponse`(확장 지점 '구간 타임라인'에서 `lessonId`·`blockedPasteCount`로 맞춰 씀), `SessionParticipantResponse`(`StudentLessonActivityResponse`가 대신함).
