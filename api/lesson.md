@@ -163,7 +163,7 @@
 | 한 사용자의 여러 연결 | 허용(개수 한도는 README). 대표 탭이 바뀌는 순간 두 연결이 겹치고, 교사는 창을 여러 개 씀 |
 | 탭 구분 | server는 탭을 구분하지 않음. 모든 탭이 같은 쿠키로 REST를 부를 수 있고, 보조 탭 편집 불가는 web과 collab 연결(→ [workspace.md](workspace.md))이 맡음 |
 | 대표 탭(11/18 web) | `realtime/tabLeader`가 Web Lock `primecode-lesson-leader-{userId}`을 잡은 탭 하나만 STOMP(수업 채널 구독·활동 보고)와 collab 에 연결합니다. 받은 수업 상태는 BroadcastChannel `primecode-lesson-{userId}`로 보조 탭에 전하고, 보조 탭은 처음 한 번 현재 차시를 REST 로 받은 뒤 전달만 씁니다. 대표 탭을 닫으면 기다리던 탭이 잠금을 받아 연결하고 현재 차시를 다시 조회합니다. Web Locks 가 없는 브라우저는 모든 탭이 대표입니다. 학생 계정에는 수업 중이 아니어도 같은 규칙을 적용합니다(탭 역할이 수업 시작·종료마다 바뀌지 않게, 제안) |
-| 비활동 만료 | HTTP 세션 60분(`server.servlet.session.timeout`, 제안값). REST 요청만 연장하고 STOMP 메시지는 연장하지 않음. 열어 둔 채 떠난 탭이 세션을 붙잡지 않게 하기 위해서. 만료·해제 뒤 재연결은 인증 실패 → web은 로그인 화면 |
+| 비활동 만료 | HTTP 세션 60분(`server.servlet.session.timeout`, 제안값). REST 요청만 연장하고 STOMP 메시지는 연장하지 않음. 열어 둔 채 떠난 탭이 세션을 붙잡지 않게 하기 위해서. 만료·해제 뒤 재연결은 인증 실패 → web은 로그인 화면. 11/19 구현: server 가 세션이 사라진 STOMP 연결을 1분 안에(해제는 바로) 닫고(`StompConnections`), web 은 연결됐던 STOMP 가 끊기거나 요청이 401 `UNAUTHENTICATED`면 로그인 화면으로 보내며 이유 띠('오래 사용하지 않아 로그아웃되었어요', 일괄 해제 알림 `studentSessionsReleased`를 받았으면 '수업이 끝나 로그아웃되었어요')를 보이고 같은 브라우저의 다른 탭(AUTH-05 보조 탭 포함)에도 BroadcastChannel 로 알림 |
 
 ### 상태 저장과 복구 (LIVE-02, NFR-05)
 
@@ -201,8 +201,8 @@
 | LIVE-03 | 교사의 페이지 이동이 학생 화면에 반영 | `materialPage` 변경 → 메시지의 `materialPage`, web E2E |
 | LIVE-03 | 잠금 중 학생은 페이지 이동 불가 | 학생의 상태 변경 403 + web E2E(`MATERIAL`·잠금에서 쪽 넘김 막힘) |
 | LIVE-04 | 학생 화면이 해당 과제로 이동 | `assignmentId` 변경 → 메시지 → web E2E |
-| AUTH-04 | 만료 시간이 지나면 재로그인 요구 | 테스트 설정에서 만료를 짧게 → 다음 요청 401 `UNAUTHENTICATED`, STOMP 연결 닫힘 |
-| AUTH-04 | 일괄 해제 후 다른 컴퓨터에서 로그인 가능 | `releaseStudentSessions: true`로 종료 → 다른 클라이언트에서 로그인 200, 이전 쿠키는 401 |
+| AUTH-04 | 만료 시간이 지나면 재로그인 요구 | 테스트 설정에서 만료를 짧게 → 다음 요청 401 `UNAUTHENTICATED`, STOMP 연결 닫힘. 11/19: server `LessonApiTest`(세션 키 TTL 60분, 키가 사라지면 401·연결 닫힘), web `auth/sessionEnd.test.tsx`, 브라우저(세션 키 TTL 을 15초로 줄이자 대표·보조 탭 모두 1분 안에 로그인 화면) |
+| AUTH-04 | 일괄 해제 후 다른 컴퓨터에서 로그인 가능 | `releaseStudentSessions: true`로 종료 → 다른 클라이언트에서 로그인 200, 이전 쿠키는 401. 11/19: 해제 뒤 학생 STOMP 연결 바로 닫힘·교사 연결 유지(server 테스트), 브라우저 학생 대표·보조 탭이 '수업이 끝나 로그아웃되었어요'와 함께 로그인 화면, 다른 클라이언트 로그인 200 |
 | AUTH-05 | 탭 두 개에 모드 전환이 함께 반영 | server: 같은 사용자의 연결 두 개가 모두 메시지 수신 / web E2E(BroadcastChannel) |
 | AUTH-05 | 대표 탭을 닫으면 다른 탭이 이어받음 | server: 새 연결 허용 + 현재 차시 조회 / web E2E |
 | AUTH-05 | 보조 탭에서 편집 불가 | web·collab(→ workspace.md) |
