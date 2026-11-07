@@ -6,7 +6,7 @@
 
 ## 다른 저장소·문서를 바꿔야 하는 것
 
-스키마 변경은 적용된 V 파일을 고치지 않고 다음 번호의 새 파일로 더합니다(11/11 결정 - 로컬 개발 DB를 다시 만들지 않으려고). 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다. 11/11에 '활동 응답을 과제별로 나눔'·'채점 오류 줄·메시지'를 제안대로 V2로 넣어 이 표에서 지웠습니다.
+스키마 변경은 적용된 V 파일을 고치지 않고 다음 번호의 새 파일로 더합니다(11/11 결정 - 로컬 개발 DB를 다시 만들지 않으려고). 해당 기능을 구현하기 전에 db-artifacts를 먼저 커밋해야 합니다. 11/11에 '활동 응답을 과제별로 나눔'·'채점 오류 줄·메시지'를 제안대로 V2로 넣어 이 표에서 지웠습니다. '익명 글을 교사에게 보이는 방식(BOARD-02)'은 11/16 사용자 결정(요구사항대로 분반 교사에게 실명, 응답마다 감사)으로, '선정 코드의 원 분반'은 11/18 사용자 결정(V4 `curation.section_id`)으로 결정되어 지웠습니다.
 
 | 항목 | 제안 | 바꿀 곳 | 문서 | 필요한 주 |
 | --- | --- | --- | --- | --- |
@@ -14,8 +14,6 @@
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
 | 차단된 붙여넣기 수(DASH-04) | `activity_event_summary.blocked_paste_count` 추가 | db-artifacts | [dashboard.md](dashboard.md) | 3주 |
-| 선정 코드의 원 분반 | `curation.section_id` 추가 | db-artifacts | [community.md](community.md) | 3주 |
-| 익명 글을 교사에게 보이는 방식(BOARD-02) | 교사에게도 익명으로 보이고, '작성자 확인'(POST)을 누를 때만 실명을 보이며 확인마다 감사. 명세 문구('교사에게 실명으로 보이며')와 `question.is_anonymous` 주석을 함께 고침 | requirements.md, db-artifacts | [community.md](community.md) | 3주 |
 | 뱃지 표시 위치(BOARD-09) | 실명 표시 옆에만 붙이고 별명·익명 표시에는 붙이지 않음(작성자 추정 방지). 명세 문구('별명 옆') 고침 | requirements.md | [community.md](community.md) | 4주 조건부 |
 | 전체 공개 선정 시연 | 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행 추가. 대안은 4주에 전체 공개 선정을 막음 | plan.md 11/28 | [community.md](community.md) | 3주 |
 | AI 대화를 과제에 묶음 | `ai_conversation.assignment_id` 추가 | db-artifacts | [ai.md](ai.md) | 4주 조건부 |
