@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/dashboard.schema.json",
+  "title": "/topic/sections/{sectionId}/dashboard - 분반 대시보드 채널(server → 분반 운영, DASH-01·PRIMM-09)",
+  "description": "분반 운영(담당 교사·조교)만 구독합니다. 학생 구독은 거부(DASH-09). 2초마다 바뀐 학생 타일만 보내고, 받는 쪽은 같은 lessonId 에서 학생마다 이미 적용한 것보다 낮은 version 을 버리며 다른 lessonId 와 모르는 type·필드는 무시합니다(api/dashboard.md '실시간 메시지'). 기준은 스냅샷 GET /api/sections/{sectionId}/dashboard 이고 version 은 같은 수입니다. ALERT_CREATED·ALERT_REVIEWED·DASHBOARD_ROSTER_CHANGED 는 그 기능(11/19~)과 함께 더합니다.",
+  "$defs": {
+    "student": {
+      "type": "object",
+      "required": ["userId", "online", "passedAssignmentCount", "activeSeconds", "focusLostSeconds", "openAlerts", "tracks"],
+      "properties": {
+        "userId": { "type": "integer" },
+        "online": { "type": "boolean", "description": "마지막 보고 25초 이내" },
+        "lastSeenAt": { "type": ["string", "null"], "format": "date-time" },
+        "lastReactionAt": { "type": ["string", "null"], "format": "date-time" },
+        "inactiveSince": { "type": ["string", "null"], "format": "date-time", "description": "무반응 표시(DASH-06, 11/19)" },
+        "stage": { "enum": ["PREDICT", "RUN", "INVESTIGATE", "MODIFY", "MAKE", null] },
+        "assignmentId": { "type": ["integer", "null"] },
+        "passedAssignmentCount": { "type": "integer", "minimum": 0 },
+        "activeSeconds": { "type": "integer", "minimum": 0 },
+        "focusLostSeconds": { "type": "integer", "minimum": 0 },
+        "openAlerts": { "type": "array", "items": { "type": "string" }, "description": "이 차시 미검토 신호 종류" },
+        "tracks": { "type": "array", "description": "열린 심화·보충 진로(4주 조건부, 지금은 빈 목록)" }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "title": "DASHBOARD_STUDENTS_CHANGED - 2초 묶음, 바뀐 학생 타일만(DASH-01)",
+      "type": "object",
+      "required": ["type", "lessonId", "version", "sentAt", "students"],
+      "properties": {
+        "type": { "const": "DASHBOARD_STUDENTS_CHANGED" },
+        "lessonId": { "type": "integer" },
+        "version": { "type": "integer", "minimum": 1 },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "students": { "type": "array", "items": { "$ref": "#/$defs/student" } }
+      }
+    }
+  ]
+}

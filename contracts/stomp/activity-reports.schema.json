@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/activity-reports.schema.json",
+  "title": "SEND /app/lessons/{lessonId}/activity - 학생 활동 보고(학생 대표 탭 → server, PRIMM-09·DASH-01·03·04·08)",
+  "description": "수업 중 대표 탭이 10초마다, 그리고 단계·과제가 바뀌거나 화면 이탈이 끝나면 바로 보냅니다(api/dashboard.md '활동 보고'). 수는 직전 보고 이후 값입니다. server 는 이 형식이 아니거나(모르는 필드 포함) 2KB 를 넘거나 진행 중 차시 분반의 학생이 아니거나 학생당 60초 30번을 넘으면 응답·ERROR 프레임 없이 버리고 연결은 유지합니다. 필드를 더할 때는 server 를 먼저 배포합니다(이전 server 는 모르는 필드가 든 보고를 버림).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "stage", "assignmentId", "keystrokeCount", "maxInsertChars", "pasteCount", "blockedPasteCount", "focusLostSeconds"],
+  "properties": {
+    "type": { "const": "ACTIVITY_REPORT" },
+    "stage": { "enum": ["PREDICT", "RUN", "INVESTIGATE", "MODIFY", "MAKE", null], "description": "지금 보고 있는 풀이 화면의 활동 단계(PRIMM-09). 풀이 화면이 아니면 null" },
+    "assignmentId": { "type": ["integer", "null"], "exclusiveMinimum": 0, "description": "지금 과제. 이 분반 과제가 아니면 server 가 null 로 처리" },
+    "keystrokeCount": { "type": "integer", "minimum": 0, "maximum": 5000, "description": "편집기·답안 칸의 키 입력 수" },
+    "maxInsertChars": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "편집기 사용자 입력 트랜잭션 하나가 넣은 글자 수의 최댓값 - 교사 원격 편집·템플릿 초기화·실행 취소 제외(DASH-03)" },
+    "pasteCount": { "type": "integer", "minimum": 0, "maximum": 100, "description": "편집기에 반영된 붙여넣기·끌어 놓기 수" },
+    "blockedPasteCount": { "type": "integer", "minimum": 0, "maximum": 100, "description": "분반 설정으로 막은 붙여넣기 수(DASH-04). 11/18 web 은 0, server 는 Redis 에만 모으고 기록 칸은 결정 대기" },
+    "focusLostSeconds": { "type": "integer", "minimum": 0, "maximum": 3600, "description": "화면 숨김·창 흐림으로 떠나 있던 초(DASH-08)" }
+  }
+}
