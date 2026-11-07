@@ -153,7 +153,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 항목 | 내용 |
 | --- | --- |
 | 요청 → 응답 | `UpdateSectionSettingsRequest`(그대로) → 200 `SectionResponse`(운영용) |
-| 규칙 | 요청 DTO에 있는 키만 `settings`에 덮어쓰고 JSON의 다른 키는 그대로 둡니다. 나중에 추가하는 설정 필드는 nullable이고 `null`이면 지금 값을 유지합니다(README '하위 호환'). 조교는 403입니다. 커밋 뒤 `SECTION_SETTINGS_CHANGED`를 보냅니다(3주). 감사 로그 대상이 아닙니다. |
+| 규칙 | 요청 DTO에 있는 키만 `settings`에 덮어쓰고 JSON의 다른 키는 그대로 둡니다. 나중에 추가하는 설정 필드는 nullable이고 `null`이면 지금 값을 유지합니다(README '하위 호환'). 조교는 403입니다. 커밋 뒤 `SECTION_SETTINGS_CHANGED`를 보냅니다(11/19 구현 - 이벤트 `SectionSettingsChanged`를 lesson 수업 채널이 받아 보냄). 감사 로그 대상이 아닙니다. |
 | 수용 기준 | DASH-03·05·06의 임계값과 DASH-04 붙여넣기 차단을 이 값으로 정합니다(판정은 dashboard.md). |
 
 분반 설정 키입니다. JSON에 키가 없으면 기본값으로 읽으므로, 설정을 추가해도 기존 분반의 데이터를 고치지 않습니다.
@@ -235,7 +235,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | --- | --- | --- | --- | --- |
 | server → 분반 구성원 | `/topic/sections/{sectionId}/lesson`(수업 채널, → [lesson.md](lesson.md)) | `SECTION_SETTINGS_CHANGED` | `sectionId` | ADM-07, DASH-04 |
 
-- 3주(수업 채널이 생길 때)에 만듭니다. 그전에는 화면에 들어올 때 받은 설정을 씁니다.
+- 11/19에 만들었습니다(형식은 `contracts/stomp/lessons.schema.json`). 학생 web 은 대표 탭이 받아 분반을 다시 받고 보조 탭에 전합니다(DASH-04 붙여넣기 막기).
 - 값을 싣지 않는 알림입니다. 받으면 `GET /api/sections/{sectionId}`로 현재 설정을 다시 받으므로, 알림 순서가 바뀌거나 겹쳐도 결과가 맞습니다. 신호 임계값은 어떤 메시지에도 싣지 않습니다.
 
 ## 새로 만들거나 바꿀 DTO
