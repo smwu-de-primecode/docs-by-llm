@@ -10,6 +10,7 @@
 | Redis 키 | 아래 'Redis 키' 표 |
 | 주차 | 3주(11/18~11/20). PRIMM-09의 단계 계산은 2주 web 학생 화면과 함께, 전송·기록은 차시가 생기는 3주(11/18, DASH-01과 함께) |
 | 계획 조정 | 11/14 결정: 제안대로 plan.md 2주차 11/14 세션 C의 PRIMM-09(서버 기록)를 3주차 11/18 세션 B로 옮김. `activity_event_summary.session_id`가 NOT NULL이라 차시(LIVE-01, 3주) 없이는 기록할 곳이 없음. web의 지금 단계는 풀이 화면에서 고른 활동의 단계(`PrimmStepper` current)이고, 보고는 11/18에 붙임 |
+| 구현 상태 | 11/18(DASH-01·PRIMM-09): server 활동 보고 받기(`ActivityReports`, 검사를 통과하지 못하면 경고 로그만), Redis 키(`ActivityKeys`, Lua 반영), 10초 구간 기록·접속 끊김·차시 종료 때 남은 구간 기록과 키 삭제(`ActivityWindows`), 2초 묶음 `DASHBOARD_STUDENTS_CHANGED`와 스냅샷(`DashboardService`·`DashboardTiles`), 주기 작업 `MonitoringSchedules`(`primecode.monitoring.scheduled`, 10초 경계 cron·2초), STOMP 보내기·구독 규칙. web 학생 대표 탭의 보고(`lessons/ActivityReporter`)와 교사 대시보드 화면(`/t/sections/{id}/dashboard`, 학생 타일 격자, 타일 → 원격 편집). 형식은 `contracts/stomp/activity-reports`·`dashboard`. 신호(DASH-03·05·06)·`ALERT_*`·`DASHBOARD_ROSTER_CHANGED`·학생 상세·신호 목록·검토는 11/19~20 (아래 '11/18 구현 메모') |
 
 차시 ID 이름은 README '데이터 형식'을 따릅니다.
 
@@ -79,6 +80,14 @@
 
 - STOMP 메시지는 HTTP 세션을 연장하지 않습니다(→ lesson.md '비활동 만료'). 보고가 세션을 붙잡지 않으므로 AUTH-04와 부딪히지 않습니다.
 - 클라이언트 보고는 조작할 수 있습니다. 신호는 판정이 아닌 알림이라 보안 통제로 쓰지 않습니다(아래 '결정과 이유').
+
+**11/18 구현 메모**
+
+- `blockedPasteCount`는 받아서 Redis `events`의 `blockedPastes`에만 모으고 구간 기록 때 버립니다. `activity_event_summary.blocked_paste_count`가 아직 결정 대기(DASH-04, 11/19)라서입니다. web 은 붙여넣기 막기(11/19) 전이라 늘 0을 보냅니다.
+- 10초 구간 행은 `presence`의 학생 중 **접속 중이거나 꺼낸 수가 있는 학생만** 넣습니다(설계의 '학생마다'에서 좁힘 - 수업 중 나간 학생에게 0 행이 계속 쌓이지 않게). 접속 중이면 수가 모두 0이어도 한 행(단계 기록)입니다.
+- `session_participant`의 `first_joined_at`은 처음 기록한 구간의 마지막 보고 시각, `last_seen_at`은 마지막 보고 시각(`online` 점수)입니다. `SessionParticipant` 엔티티는 설계대로 `monitoring` 으로 옮겼습니다.
+- 학생 보고의 키 입력은 창의 `keydown`(조합 키만 누른 것 제외)으로 셉니다. 넣은 글자·붙여넣기는 편집기의 사용자 입력 트랜잭션(`input`·`input.paste`·`input.drop`)만 세어 collab 원격 갱신(교사 편집)은 들어가지 않습니다(DASH-03).
+- 대시보드 화면의 학생 번호는 분반 명단의 `studentNo`(없으면 '-'), 이름은 실명(없으면 로그인 ID)입니다. 타일을 누르면 그 학생이 지금 보고한 과제(`assignmentId`)의 원격 편집 화면으로 가고, 아직 과제를 보고하지 않았으면 누를 수 없습니다(`aria-disabled`).
 
 ### Redis 키
 
