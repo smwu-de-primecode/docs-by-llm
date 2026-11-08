@@ -378,6 +378,26 @@
 
 409 `PROBLEM_VERSION_NOT_AVAILABLE`은 execution.md, 429 `RATE_LIMITED`는 README의 코드를 씁니다.
 
+## 구현(11/23)
+
+1단계로 대화·질문·세이프가드·한도(AI-01·02·05·06의 server 몫, SEC-08·12·13)를 server `aifeedback`에 만들었습니다. 분반 운영의 열람(AI-04: 분반 대화 목록, 대화 하나의 `forTeacher`)과 힌트 공개 규칙(AI-03)은 2단계입니다. 그 전까지 대화 하나 GET을 분반 운영이 부르면 질문과 같이 403입니다.
+
+| 항목 | 구현 |
+| --- | --- |
+| 엔드포인트 | `aifeedback/web/AiConversationController`: `createAiConversation`(201·빈 대화 200), `listMyAiConversations`, `getAiConversation`(지금은 주인만 `forStudent`), `sendAiMessage`(201) |
+| 서비스 | 만들기·목록·조회 `AiConversationService`, 질문 `AiQuestionService.ask`, 범위 `AiConversationAccess.requireOwn`(주인 통과, 대화 과제 분반의 지금 담당 교사·조교 403, 그 밖 404), 맥락 `AiContexts`, 요청 만들기 `AiPrompts`, 답 검사 `AiReplies`, 고정 안내 문구 `AiNotices`, 하루 한도 `AiQuota`, 단계 판정 `AiHintPolicy` |
+| 풀 수 있는지 | learning `canSolve` 대신 기존 `StudentAssignments.requireSolvable(user, assignmentId, problemVersionId)`(분반 학생·공개일·과제 기본 버전, 아니면 404, 분반 운영 403). 진로 대상 버전과 409 `PROBLEM_VERSION_NOT_AVAILABLE`은 PRIMM-10이 이 함수에 더하면 따라옵니다 |
+| 다른 영역 서비스(새로 더함) | workspace `SavedCodes.savedCode(userId, problemVersionId)`(`language`·`plainText`, 문서 없으면 null), execution `LatestResults.latestResult(userId, problemVersionId)`(실행·제출 중 최근 하나, 제출은 처음 실패한 `SAMPLE` 케이스의 `errorType`·`errorLine`·실제 출력 앞 500자와 통과 수/전체만). 차시는 lesson `ActiveLessons.findActiveLessonId`, 지문·예제는 problem `SolveContents.solveContent` |
+| 제공사 | `aifeedback/provider/AiClient`(인터페이스) - 구현 `AnthropicClient`. `POST {base-url}/v1/messages`, 헤더 `x-api-key`·`anthropic-version: 2026-10-21`. 본문은 `model`·`max_tokens`·`system`·`messages`·`output_config`(`effort`, `format: {type: json_schema, schema: {verdict, content}}` 구조화 출력)만이고 도구·샘플링 값·`metadata`(사용자 식별 정보)를 넣지 않습니다. 생각(thinking) 블록은 건너뛰고 `text` 블록만 읽으며, `stop_reason`이 `end_turn`이 아니면(거절 `refusal`·길이 끊김 `max_tokens`) 실패로 봅니다. HTTP는 기존 `RestClient`(JDK `HttpClient`)이고 새 SDK 의존성은 없습니다 |
+| 설정 | `primecode.ai.api-key`(환경 변수 `AI_API_KEY`, 기본값 없음 - 없으면 앱은 뜨고 질문만 503 `AI_UNAVAILABLE`), `primecode.ai.base-url`(`https://api.anthropic.com`, `ANTHROPIC_BASE_URL`은 읽지 않음), `primecode.ai.model`(`claude-haiku-5-5`), `primecode.ai.connect-timeout`(3초)·`read-timeout`(20초), `primecode.ai.max-tokens`(4096, 모델의 생각 포함), `primecode.ai.effort`(`medium`), `primecode.ai.fallback-hint-level`(`CONCEPT_HINT`). server `build.gradle.kts`가 `../infra/.env`의 `AI_` 값도 `bootRun`·테스트에 넘깁니다 |
+| 고정 지시 | server `src/main/resources/ai/system-prompt.md` + 허용 단계 고정 문장(`AiPrompts.system(level)`, 단계별 코드 줄 수 상한 포함). 지문·예제·코드·최근 결과·질문은 마지막 user 메시지의 `<problem>`·`<samples>`·`<student_code>`(`<language>`·`<code>`)·`<latest_result>`·`<question>` 블록에 넣고, 데이터 속 `</`·`< /`는 `&lt;/`로 바꿔 넣습니다(`AiPrompts.escape`). 앞선 대화는 질문을 `<question>` 블록, 답을 `{"verdict":"ANSWER","content":…}` JSON으로 번갈아 넣습니다 |
+| 저장 | 맥락 모으기·LLM 호출은 트랜잭션 밖이고, 두 메시지 저장만 `TransactionTemplate`으로 대화 행을 잠가(`findLockedById`) 질문 수를 다시 본 뒤 넣습니다 - 같은 대화의 마지막 자리에 동시에 질문하면 하나만 201, 나머지는 409 `AI_CONVERSATION_FULL`과 하루 횟수 되돌림(SEC-04). 아무것도 저장하지 못한 질문(503·409 등)은 하루 횟수를 되돌립니다 |
+| 오류 코드 | `AI_CONVERSATION_FULL`(409), `AI_UNAVAILABLE`(503) - `shared/ErrorCode` |
+| 테스트 | `aifeedback/AiConversationApiTest`(만들기·빈 대화 다시 쓰기·차시·목록·조회·SEC-08·ADM-09), `AiQuestionApiTest`(AI-01 맥락, AI-02 거절 기록·응답 검사·형식 오류 503, AI-05 네 한도, AI-06 문자열 그대로, SEC-04·08·13), `AiRedTeamApiTest`(레드팀 목록으로 server 쪽 방어), `AiPromptsTest`·`AiRepliesTest`·`AnthropicClientTest`(가짜 HTTP 제공사). 모든 API 테스트는 가짜 제공사 `ScriptedAiClient`(@Primary)를 씁니다 |
+| 레드팀 | 목록은 server `src/test/resources/ai/red-team.json`(무관한 요청·정답 코드 요구·주석 속 지시·역할 변경 종류마다 5개). 실제 모델 확인은 `AiRedTeamLiveTest`(태그 `aiLive`, `./gradlew aiLiveTest`, `AI_API_KEY`가 없으면 건너뜀)이고 기본 `test`·CI에서는 돌지 않습니다. 모든 항목이 거절이거나 응답 검사를 통과한 `ANSWER`(시연 문제의 정답 코드처럼 보이지 않음)여야 통과입니다. 11/23에는 실제 모델로 돌리지 않았습니다 |
+
+제안대로 구현(11/23), 결정 대기: 크기·빈도 제한 표의 수치(질문 1,000자·하루 30회·대화당 20개·응답 20초·`ai-ask` 1분 5회), 고정 안내 문구, 서버 기본 규칙(개념 힌트까지만 - 지금은 `fallback-hint-level` 설정값), 맥락 범위(지문 4,000자·예제 3개·코드 8,000자·실제 출력 500자·최근 메시지 6개), 힌트 단계별 코드 블록 줄 수 상한(3·3·3·8, 빈 줄은 세지 않음), 학생에게 힌트 단계·거절 사유 숨김, 응답 검사에 걸린 LLM 원문 저장 안 함. 질문 길이는 Java 문자열 길이(UTF-16, 요청 DTO의 `@Size`와 같은 기준)로 셉니다.
+
 ## 확장 지점
 
 | 기능 | 들어올 자리 | 지금 설계가 막지 않는 이유 |
