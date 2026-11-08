@@ -10,7 +10,7 @@
 | Redis | `rate:practice-code:{userId}`(연습 코드 저장 빈도). 실행·제출은 execution의 `rate:run`·`rate:submit`·`exec:*`를 그대로 씁니다 |
 | 스키마 변경 | db-artifacts `V8__practice_code_and_sharing.sql`: `practice_code`(기본 키 `(user_id, problem_id, language)`)와 `app_user.practice_shared`(boolean, NULL = 아직 고르지 않음). requirements.md '데이터 모델 변경 사항'의 자유 연습 문단대로입니다 |
 | 주차 | 4주 조건부(11/23~11/25, 세션 C - 뱃지 축소판 다음) |
-| 구현 상태 | 11/23 server: 목록·풀이 화면·연습 코드 저장·실행 기록·서버 실행·제출·내 연습 제출과 수업 잠금(PRAC-01·02·03·06), 문제 통계(PRAC-04), 풀이 공개 고르기·교사 열람과 `GET /api/submissions/{id}` 범위 추가(PRAC-05). web 화면은 아직입니다(아래 '11/23 구현 메모') |
+| 구현 상태 | 11/23 server: 목록·풀이 화면·연습 코드 저장·실행 기록·서버 실행·제출·내 연습 제출과 수업 잠금(PRAC-01·02·03·06), 문제 통계(PRAC-04), 풀이 공개 고르기·교사 열람과 `GET /api/submissions/{id}` 범위 추가(PRAC-05). 11/23 web: 학생 앱 막대 섹션 메뉴·자유 연습 목록·풀이 화면·풀이 공개 고르기·바꾸기·학생 상세의 연습 기록(아래 '11/23 web 구현 메모') |
 
 ## 개요
 
@@ -65,7 +65,16 @@
 - **교사 열람(PRAC-05):** 세 분반 경로는 `PracticeAccess.requireRecordViewer`(분반 운영 `CLASS_RECORD_VIEW` - 분반 학생·관리자 403, 볼 수 없는 분반 404, `userId`가 그 분반의 지금 학생이 아니면 404) 뒤, 코드·제출은 `TEACHERS`가 아니면 403 `PRACTICE_NOT_SHARED`, 연습 문제가 아니면 404입니다(제안 - 보관 등으로 연습 문제에서 빠진 문제의 지난 기록도 보이지 않음). **고르기 전(null)은 나만 보기와 같게** 봅니다(요약은 푼 문제 수만, 코드·제출 403 - 제안). 요약의 `problems`는 문제 ID 내림차순(목록의 최신순과 같음, 제안), `lastSubmittedAt`은 마지막 **연습** 제출(과제 제출 제외), `codeUpdatedAt`은 언어와 상관없이 마지막 저장입니다. `solvedCount`는 학생 목록의 '푼 문제' 탭과 같은 기준(지금 연습 문제 중 `SOLVED`)입니다.
 - **제출 상세 범위(PRAC-05):** 기존 `GET /api/submissions/{id}`에서 연습 제출(`assignmentId = null`)은 본인, 또는 학생이 `TEACHERS`이고 학생의 지금 수강 분반(STUDENT) 중 호출자가 담당 교사·조교인 분반이 있을 때 `forTeacher`입니다. 그 밖은 404이고, execution이 identity `practiceSharing`·organization `sectionIdsOf`로 직접 판정합니다(practice를 부르지 않음).
 - 테스트는 server `practice/` 일곱 클래스입니다: `PracticeListApiTest`·`PracticeSolveApiTest`·`PracticeSubmissionApiTest`·`PracticeLockApiTest`·`PracticeIsolationApiTest`·`PracticeStatsApiTest`·`PracticeSharingApiTest`('수용 기준 대응' 표).
-- 남은 것: web 목록·풀이 화면·고르기 화면·학생 메뉴 자물쇠·학생 상세의 연습 기록과 API 스냅숏.
+- web은 같은 날 이어서 구현했습니다(아래 '11/23 web 구현 메모').
+
+**11/23 web 구현 메모**(web `src/practice/`, `pages/student/PracticeListPage`·`PracticeSolvePage`, `layouts/SectionMenu`, `dashboard/PracticeRecord`)
+
+- 경로는 목록 `/s/practice`, 풀이 `/s/practice/{problemId}`입니다. 학생 앱 막대에 섹션 메뉴(내 과제·자유 연습·게시판, design-system.md 결정)를 두고, 자유 연습 공간은 막대 색 brand indigo(`--brand-indigo` 토큰 - bundle.css에 막대 클래스가 없어 web app.css에 더함)입니다. 풀이 화면(과제·자유 연습)은 ☰ 전체 메뉴 하나로 접고, 큰 글자 150% 이상도 CSS로 접습니다.
+- 목록: 응답 `sharing`이 null이면 목록 대신 고르기 화면(두 줄 중 하나를 골라 '고르고 시작하기', 저장 뒤 목록 다시 받기)이고, 고른 뒤에는 목록 오른쪽 스위치('선생님에게 풀이 보여 주기', 누르면 바로 `PUT /api/me/practice-sharing`)로 언제든 바꿉니다. 탭 개수는 `statusCounts` 그대로이고(0이면 숫자 없음 - 기존 탭 관례), 전체 탭은 셋의 합입니다. 난이도·언어·단원은 고르기 칸, 정렬은 최신순·난이도순 세그먼트이고, 거르기를 바꾸면 첫 쪽부터 받습니다. 한 줄에 Lv(없으면 '—')·단원·언어 이름과 '푼 사람 n명 · 보통 k번 만에 통과'(최빈값이 null이면 표시하지 않음)를 보입니다.
+- 풀이 화면: 처음 언어는 `codes` 첫 항목(마지막 저장), 없으면 첫 언어·빈 코드입니다. 코드는 collab 코드 문서 없이 편집기에 두고 **입력이 2초 멈추면·언어를 바꾸기 전·화면을 떠날 때(수업 잠금으로 닫힐 때 포함)·탭을 닫을 때(`pagehide`, `keepalive`)** 저장하며, server에 있는 코드(저장한 적 없으면 빈 코드)와 같으면 보내지 않습니다. 제안대로 구현(11/23), 결정 대기. 실행·제출 결과는 과제와 같은 실행 결과·대기 순번(QueueStatus)·채점 결과(TestResult)·내 제출 부품이고, 통과하면 묶음을 다시 받아 '푼 문제'가 됩니다. 409 `PRACTICE_PROBLEM_UPDATED`면 '새 문제 받기' 띠이고 받아도 쓰던 코드는 그대로입니다.
+- 수업 잠금(PRAC-06): web은 내 분반 중 어느 진행 중 수업이든 `controlLocked`이면(server 판정과 같음) 목록·풀이 대신 잠김 안내를 그리고 섹션 메뉴의 자유 연습에 자물쇠(누를 수 없음)를 답니다. 풀이 화면은 닫히면서 쓰던 코드를 저장합니다. 수업 채널로 잠금이 풀리면 화면을 다시 그려 바로 다시 받습니다. web이 늦어 server 409 `PRACTICE_LOCKED`를 먼저 받으면 같은 안내에 '다시 들어가기'입니다. 자료 모드와 잠긴 과제 화면(LIVE-04 고정)에서는 기존대로 섹션 메뉴 자체를 숨기므로, 자물쇠는 코딩 모드에서 연 과제 없이 잠근 경우에 보입니다(결정 대기).
+- 활동 보고: 자유 연습 화면(`/s/practice/*`)의 키 입력은 수업 활동 보고에 세지 않고(화면 이탈은 셈), 편집기 입력(붙여넣기·한 번에 넣은 글자)도 보내지 않습니다. 제안대로 구현(11/23), 결정 대기.
+- 교사 열람: 대시보드 학생 상세 맨 아래 '자유 연습'에서 `practice-records`로 푼 문제 수를 늘 보이고, 보여 주기면 문제별 상태·마지막 연습 제출·코드 저장 시각과 펼쳐 보는 언어별 연습 코드·연습 제출(누르면 기존 제출 상세 - 연습 제출은 선정 버튼 없음)을 보입니다. 나만 보기·고르기 전은 수와 안내 한 줄이고 코드·제출을 요청하지 않습니다.
 
 - 경로는 README '경로와 메서드'대로 자원(`practice-problems`) 아래 한 단계입니다. `{problemId}`는 문제 ID이고 버전 ID가 아닙니다(학생은 늘 최신 공개 버전을 풂).
 - 학생 경로의 공통 순서: 학생이 아니면 403 → 수업 잠금 중이면 409 `PRACTICE_LOCKED`(코드 저장 제외) → 연습 문제가 아니면 404 → 엔드포인트별 검사.
@@ -111,7 +120,7 @@
 - 규칙
   - `INSERT … ON CONFLICT (user_id, problem_id, language) DO UPDATE`(코드·저장 시각) 한 문장이라 두 탭이 동시에 저장해도 한 행이고, 마지막에 도착한 것이 남습니다(SEC-04).
   - **수업 잠금 중에도 받습니다(PRAC-06 '쓰던 코드를 잃지 않게').** 잠금 판정을 하지 않는 유일한 학생 경로입니다.
-  - web은 입력이 멈추고 2초 뒤·언어를 바꾸기 전·화면을 떠나기 전에 저장합니다(제안). 바뀌지 않은 코드는 보내지 않습니다.
+  - web은 입력이 멈추고 2초 뒤·언어를 바꾸기 전·화면을 떠나기 전에 저장합니다(제안). 바뀌지 않은 코드는 보내지 않습니다. 제안대로 구현(11/23), 결정 대기 - 탭을 닫을 때(`pagehide`)도 `keepalive`로 저장합니다.
 
 ### 실행 기록·서버 실행·제출 `POST /api/practice-problems/{problemId}/browser-runs`·`server-runs`·`submissions`
 
@@ -226,17 +235,17 @@ execution은 practice를 부르지 않습니다. 연습 제출의 교사 열람 
 | ID | 수용 기준 | 만족하는 곳 |
 | --- | --- | --- |
 | PRAC-01 | 교사 문제·학교 문제·초안·보관한 문제는 목록에 없음 | '연습 문제' 범위(템플릿·보관 아님·최신 공개 버전 제작 전용). 수정 활동이 있는 템플릿, 최신 공개 버전이 제작 전용이 아닌 문제, 켜진 언어가 없는 문제도 빠짐. 테스트 `PracticeListApiTest` 'PRAC-01 교사 문제·학교 문제·초안·보관한 문제는 목록에 없음'(11/23) |
-| PRAC-01 | 거른 결과 개수와 탭에 표시한 개수가 일치 | `statusCounts`를 `status` 밖 조건으로 거른 같은 목록에서 셈. 테스트 'PRAC-01 PRAC-03 거른 결과 개수와 탭에 표시한 개수가 일치'(11/23) |
-| PRAC-02 | 언어를 바꿨다가 돌아와도 앞 언어의 코드가 그대로, 새로 고쳐도 마지막으로 저장한 코드 | 언어별 `practice_code` 행, 풀이 화면 `codes`(마지막 저장 순). 테스트 `PracticeSolveApiTest` 같은 이름(11/23) |
+| PRAC-01 | 거른 결과 개수와 탭에 표시한 개수가 일치 | `statusCounts`를 `status` 밖 조건으로 거른 같은 목록에서 셈. 테스트 'PRAC-01 PRAC-03 거른 결과 개수와 탭에 표시한 개수가 일치'(11/23). web은 탭에 `statusCounts`를 그대로 보임 - web `PracticeListPage.test` 'PRAC-01 탭에 server 가 센 개수를 그대로 보이고, 탭·찾기·난이도·언어·단원·정렬을 바꾸면 그 조건으로 첫 쪽부터 다시 받는다'(11/23) |
+| PRAC-02 | 언어를 바꿨다가 돌아와도 앞 언어의 코드가 그대로, 새로 고쳐도 마지막으로 저장한 코드 | 언어별 `practice_code` 행, 풀이 화면 `codes`(마지막 저장 순). 테스트 `PracticeSolveApiTest` 같은 이름(11/23). web은 언어별 코드를 따로 들고 언어를 바꾸기 전에 저장 - web `PracticeSolvePage.test` 같은 이름(11/23) |
 | PRAC-02 | 연습 제출이 과제 진도와 대시보드 집계에 들어가지 않음 | `assignment_id`·`session_id` NULL, `SubmissionAccepted`·`CodeRunRecorded` 없음, 진행 갱신이 `assignmentId = null`을 건너뜀. 테스트 `PracticeIsolationApiTest`(같은 버전을 과제로도 배정한 수업 중 분반 - 과제 진도·대시보드 진행률·구간 실행·제출 수·반복 제출 신호·분반 제출 목록·뱃지, 같은 버전을 과제로 내면 들어감까지)와 '연습 제출은 제출 게시판과 우수 코드 선정에 들어가지 않는다'(11/23) |
 | PRAC-03 | 과제를 통과하면 연습 목록에서 '푼 문제' | 상태 `SOLVED`는 그 문제 어느 버전이든 `ACCEPTED` 제출(과제 포함). 테스트 `PracticeIsolationApiTest`(이전 버전 과제 통과도 푼 문제, 복제한 문제의 통과는 원본과 다른 문제, 11/23) |
 | PRAC-03 | 연습에서 통과해도 같은 문제의 과제는 미통과이고 과제의 처음 코드로 열림 | 과제 진행(`assignment_progress`)은 과제 제출만 갱신, 과제 코드 문서(`code_document`)는 `practice_code`를 읽지 않음. 테스트 `PracticeIsolationApiTest` 같은 이름(학생 홈·풀이 화면 미통과, 코드 문서 빈 코드, 11/23) |
-| PRAC-04 | 세 학생이 1·2·2번 만에 통과하면 2번, 1·2번이면 1번, 통과한 학생이 없으면 표시하지 않음 | '문제 통계'. 테스트 `PracticeStatsApiTest` 'PRAC-04 세 학생이 1·2·2번 만에 통과하면 2번', '두 학생이 1·2번 만에 통과하면 같은 수라 작은 값 1번', '통과한 학생이 없으면 표시하지 않음', '채점 서버 오류 제출은 셈에서 빼고, 과제·연습과 버전에 상관없이 그 문제의 제출을 접수 시각 순으로 센다'(목록 항목과 풀이 화면 모두, 11/23) |
-| PRAC-05 | 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부 | `practice-codes`·`practice-submissions` 403 `PRACTICE_NOT_SHARED`, `GET /api/submissions/{id}` 404. 테스트 `PracticeSharingApiTest` 'PRAC-05 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부하고 푼 문제 수만 보이며, 고르기 전도 같다'(11/23) |
+| PRAC-04 | 세 학생이 1·2·2번 만에 통과하면 2번, 1·2번이면 1번, 통과한 학생이 없으면 표시하지 않음 | '문제 통계'. 테스트 `PracticeStatsApiTest` 'PRAC-04 세 학생이 1·2·2번 만에 통과하면 2번', '두 학생이 1·2번 만에 통과하면 같은 수라 작은 값 1번', '통과한 학생이 없으면 표시하지 않음', '채점 서버 오류 제출은 셈에서 빼고, 과제·연습과 버전에 상관없이 그 문제의 제출을 접수 시각 순으로 센다'(목록 항목과 풀이 화면 모두, 11/23). web은 최빈값이 null이면 표시하지 않음 - web `practiceText.test`·`PracticeListPage.test` 'PRAC-01 PRAC-04 … 통과한 학생이 없으면 통계를 표시하지 않는다'(11/23) |
+| PRAC-05 | 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부 | `practice-codes`·`practice-submissions` 403 `PRACTICE_NOT_SHARED`, `GET /api/submissions/{id}` 404. 테스트 `PracticeSharingApiTest` 'PRAC-05 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부하고 푼 문제 수만 보이며, 고르기 전도 같다'(11/23). web 학생 상세는 나만 보기·고르기 전이면 코드·제출을 요청하지 않음 - web `PracticeRecord.test`(11/23) |
 | PRAC-05 | 다시 보여 주기로 바꾸면 지난 기록도 보임 | 기록별 공개 여부 없이 지금 설정으로 판정. 테스트 'PRAC-05 다시 보여 주기로 바꾸면 지난 기록도 보임'·'연습 제출 상세는 … 나만 보기면 지난 제출도 404'(11/23) |
-| PRAC-05 | 고르기 전에는 목록 대신 고르기 화면 | 목록 `sharing = null`·빈 목록. 테스트 `PracticeListApiTest`·`PracticeSharingApiTest` 'PRAC-05 고르기 전에는 목록 대신 고르기 화면이고, 고르면 바로 목록이 오며 언제든 바꾼다'(11/23) |
+| PRAC-05 | 고르기 전에는 목록 대신 고르기 화면 | 목록 `sharing = null`·빈 목록. 테스트 `PracticeListApiTest`·`PracticeSharingApiTest` 'PRAC-05 고르기 전에는 목록 대신 고르기 화면이고, 고르면 바로 목록이 오며 언제든 바꾼다'(11/23). web `PracticeListPage.test` 'PRAC-05 고르기 전에는 목록 대신 고르기 화면이고, 고르지 않고 누르면 칸 오류, 고르면 바로 목록이 온다'(11/23) |
 | PRAC-06 | 잠금 중 연습 실행·제출 요청이 거부(조작한 클라이언트로 테스트) | 요청마다 server가 잠금 판정, 409 `PRACTICE_LOCKED`. 테스트 `PracticeLockApiTest`(API를 바로 불러 목록·열기·내 연습 제출·브라우저 실행·서버 실행·제출 모두 409, 기록·대기열 없음, 코드 저장 200, 자료 모드 잠금·Redis 키 유실도 거부, 11/23) |
-| PRAC-06 | 잠금이 풀리면 바로 다시 들어감 | 잠금 상태를 저장·캐시하지 않고 요청마다 수업 상태를 읽음. 테스트 `PracticeLockApiTest`(잠금 해제·차시 종료 바로 다음 요청 200, 11/23) |
+| PRAC-06 | 잠금이 풀리면 바로 다시 들어감 | 잠금 상태를 저장·캐시하지 않고 요청마다 수업 상태를 읽음. 테스트 `PracticeLockApiTest`(잠금 해제·차시 종료 바로 다음 요청 200, 11/23). web은 수업 채널로 잠금이 풀리면 화면을 다시 그려 바로 다시 받음 - web `PracticeListPage.test` 'PRAC-06 내 분반 수업이 잠기면 학생 메뉴의 자유 연습에 자물쇠와 목록 대신 잠김 안내이고, 잠금이 풀리면 바로 목록을 다시 받아 들어간다', `PracticeSolvePage.test` 'PRAC-06 풀던 중 수업이 잠기면 쓰던 코드를 저장하고 잠김 안내로 바뀌며, 잠금이 풀리면 바로 다시 들어가 저장한 코드로 연다'(11/23) |
 | SEC-08 | 학생 A가 학생 B의 연습 제출·코드를 볼 수 없음 | 연습 코드는 본인 경로와 공개한 학생의 수강 분반 운영 경로뿐, 제출 상세는 본인·공개한 학생의 수강 분반 운영만(그 밖 404). 테스트 `PracticeSubmissionApiTest`·`PracticeSolveApiTest`의 SEC-08, `PracticeSharingApiTest`의 SEC-08 세 가지(같은 반 학생·관리자 403, 다른 분반 교사·떠난 학생·연습 문제 아님 404, 공개한 학생의 제출 상세도 같은 반 학생·다른 분반·떠난 분반 교사·관리자 404, 풀이 공개는 학생 본인만, 11/23) |
 
 ## 실시간 메시지
