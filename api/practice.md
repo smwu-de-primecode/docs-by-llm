@@ -10,7 +10,7 @@
 | Redis | `rate:practice-code:{userId}`(연습 코드 저장 빈도). 실행·제출은 execution의 `rate:run`·`rate:submit`·`exec:*`를 그대로 씁니다 |
 | 스키마 변경 | db-artifacts `V8__practice_code_and_sharing.sql`: `practice_code`(기본 키 `(user_id, problem_id, language)`)와 `app_user.practice_shared`(boolean, NULL = 아직 고르지 않음). requirements.md '데이터 모델 변경 사항'의 자유 연습 문단대로입니다 |
 | 주차 | 4주 조건부(11/23~11/25, 세션 C - 뱃지 축소판 다음) |
-| 구현 상태 | 11/23 server: 목록·풀이 화면·연습 코드 저장·실행 기록·서버 실행·제출·내 연습 제출과 수업 잠금(PRAC-01·02·03·06), 풀이 공개를 고르기 전 목록 자리(PRAC-05 읽기만). 풀이 공개 설정 API·교사 열람(PRAC-05)·문제 통계(PRAC-04)·web 화면은 아직입니다(아래 '11/23 구현 메모') |
+| 구현 상태 | 11/23 server: 목록·풀이 화면·연습 코드 저장·실행 기록·서버 실행·제출·내 연습 제출과 수업 잠금(PRAC-01·02·03·06), 문제 통계(PRAC-04), 풀이 공개 고르기·교사 열람과 `GET /api/submissions/{id}` 범위 추가(PRAC-05). web 화면은 아직입니다(아래 '11/23 구현 메모') |
 
 ## 개요
 
@@ -35,33 +35,37 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/practice-problems` | 연습 문제 목록(찾기·거르기·정렬·상태 탭과 탭 개수, 풀이 공개 설정) | 연습 학생 | PRAC-01·03·05·06 | 구현됨(11/23, 통계 필드는 PRAC-04와 함께) |
-| GET | `/api/practice-problems/{problemId}` | 풀이 화면 묶음(최신 공개 버전, 저장한 코드) | 연습 학생 | PRAC-02·06 | 구현됨(11/23) |
+| GET | `/api/practice-problems` | 연습 문제 목록(찾기·거르기·정렬·상태 탭과 탭 개수, 풀이 공개 설정, 문제 통계) | 연습 학생 | PRAC-01·03·04·05·06 | 구현됨(11/23) |
+| GET | `/api/practice-problems/{problemId}` | 풀이 화면 묶음(최신 공개 버전, 저장한 코드, 문제 통계) | 연습 학생 | PRAC-02·04·06 | 구현됨(11/23) |
 | PUT | `/api/practice-problems/{problemId}/codes/{language}` | 언어별 연습 코드 저장(잠금 중에도) | 연습 학생 | PRAC-02·06 | 구현됨(11/23) |
 | POST | `/api/practice-problems/{problemId}/browser-runs` | 브라우저 실행 결과 기록 | 연습 학생 | PRAC-02·06, JUDGE-07 | 구현됨(11/23) |
 | POST | `/api/practice-problems/{problemId}/server-runs` | 서버 실행 접수(202). 결과는 기존 `GET /api/server-runs/{id}` | 연습 학생 | PRAC-02·06, JUDGE-07·11 | 구현됨(11/23) |
 | POST | `/api/practice-problems/{problemId}/submissions` | 연습 제출 접수(202, 같은 멱등 키면 200). 결과는 기존 `GET /api/submissions/{id}` | 연습 학생 | PRAC-02·03·06, JUDGE-09·11·15 | 구현됨(11/23) |
 | GET | `/api/practice-problems/{problemId}/submissions` | 내 연습 제출 목록(그 문제, 최근 순) | 연습 학생 | PRAC-02 | 구현됨(11/23) |
-| PUT | `/api/me/practice-sharing` | 풀이 공개 고르기·바꾸기 | 연습 학생(본인) | PRAC-05 | 4주 조건부 |
-| GET | `/api/sections/{sectionId}/practice-records?userId=` | 학생 한 명의 연습 요약(공개 설정, 푼 문제 수, 공개면 문제별 상태) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 4주 조건부 |
-| GET | `/api/sections/{sectionId}/practice-codes?userId=&problemId=` | 그 학생의 연습 코드(공개한 학생만) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 4주 조건부 |
-| GET | `/api/sections/{sectionId}/practice-submissions?userId=&problemId=` | 그 학생의 연습 제출 목록(공개한 학생만) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 4주 조건부 |
-| GET | `/api/submissions/{submissionId}`(기존) | 연습 제출 상세 - 범위에 '공개한 학생의 수강 분반 운영'을 더함 | 본인 · 공개한 학생의 수강 분반 운영 | PRAC-05 | 범위 추가 4주 조건부 |
+| PUT | `/api/me/practice-sharing` | 풀이 공개 고르기·바꾸기 | 연습 학생(본인) | PRAC-05 | 구현됨(11/23) |
+| GET | `/api/sections/{sectionId}/practice-records?userId=` | 학생 한 명의 연습 요약(공개 설정, 푼 문제 수, 공개면 문제별 상태) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 구현됨(11/23) |
+| GET | `/api/sections/{sectionId}/practice-codes?userId=&problemId=` | 그 학생의 연습 코드(공개한 학생만) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 구현됨(11/23) |
+| GET | `/api/sections/{sectionId}/practice-submissions?userId=&problemId=` | 그 학생의 연습 제출 목록(공개한 학생만) | `CLASS_RECORD_VIEW @ 분반 운영` | PRAC-05 | 구현됨(11/23) |
+| GET | `/api/submissions/{submissionId}`(기존) | 연습 제출 상세 - 범위에 '공개한 학생의 수강 분반 운영'을 더함 | 본인 · 공개한 학생의 수강 분반 운영 | PRAC-05 | 범위 추가 구현됨(11/23) |
 
-**11/23 구현 메모**(db-artifacts `V8__practice_code_and_sharing.sql`, server `practice` 패키지와 problem `TemplateProblems`·execution·lesson·identity의 새 함수)
+**11/23 구현 메모**(db-artifacts `V8__practice_code_and_sharing.sql`, server `practice` 패키지와 problem `TemplateProblems`·execution·lesson·identity의 새 함수. PRAC-04·05는 같은 날 뒤이어 구현)
 
 - 위 설계대로 구현했고, 아래 '제안'이라고 적은 동작은 제안대로 구현(11/23), 결정 대기입니다([open-questions.md](open-questions.md) '4주 조건부').
 - 연습 문제 판정은 problem `TemplateProblems`(네이티브 쿼리 `ProblemVersionRepository.findPracticeVersions` 하나 - 보관하지 않은 템플릿의 최신 공개 버전 중 활동이 하나 이상이고 모두 `MAKE`) 뒤 허용 ∩ 켜진 언어가 비면 뺍니다. 활동이 없는 템플릿은 '제작 전용'이 아니라 빠집니다(제안).
 - 목록은 server가 연습 문제 전체를 읽어 거르고 세고 자릅니다(`PracticeService.listProblems`). 상태 탭 개수는 `status` 밖 조건으로 센 것이라 각 탭 목록의 `totalCount`와 같습니다(테스트 `PracticeListApiTest`가 거르기 여섯 가지마다 확인). 최신순은 문제 ID 내림차순(제안), 난이도순은 난이도 오름차순·없으면 뒤·같으면 최신순입니다.
 - 상태: `SOLVED`는 그 문제 어느 버전이든 `ACCEPTED` 제출(과제·진로·연습)이 있을 때라 맞춤 진로 문제를 통과해도 푼 문제입니다(제안). `IN_PROGRESS`는 연습 코드 행이나 연습 제출이 있을 때이고, 빈 코드를 저장한 행도 셉니다(제안 - web은 바뀌지 않은 코드를 보내지 않음).
-- 풀이 공개는 identity `Accounts.practiceSharing`(칸 하나 읽기)로 읽기만 하고, 고르기 전이면 목록만 `sharing = null`·빈 목록입니다(제안). 설정 API(`PUT /api/me/practice-sharing`)와 교사 열람은 아직입니다.
+- 풀이 공개는 identity `Accounts.practiceSharing`(칸 하나 읽기)·`setPracticeSharing`(칸 하나 `UPDATE`)으로 읽고 씁니다. 고르기 전이면 목록만 `sharing = null`·빈 목록입니다(제안).
 - 실행·제출은 execution 새 함수(`createPracticeSubmission`·`createPracticeServerRun`·`recordPracticeBrowserRun`, 언어 검사는 `ExecutionTargets.requireVersion`)로 과제와 같은 대기열·빈도·대기 1건·멱등 키를 쓰고, `assignment_id`·`session_id` NULL과 단계 `MAKE`로 남깁니다. 연습은 `SubmissionAccepted`·`CodeRunRecorded`를 내지 않습니다. 서버 실행 작업 `ServerRunJob`의 `assignmentId`·`sectionId`는 nullable로 바꿨습니다(Redis 작업 JSON, 읽는 곳 없음).
 - 그사이 새 버전이 공개되면 이전 버전으로 낸 실행·제출은 409 `PRACTICE_PROBLEM_UPDATED`입니다(제안). 다른 문제의 버전 ID도 같습니다.
 - 수업 잠금은 lesson `ActiveLessons.isControlLocked(sectionIds)`(새 함수)로 요청마다 보고, 목록·열기·실행·제출에 더해 내 연습 제출 목록도 거부합니다(제안 - 자유 연습 화면 전체가 잠기므로). 코드 저장만 받습니다. 학생이 떠난 분반·수강하지 않는 분반의 잠금은 막지 않습니다.
 - 수업 중 자유 연습의 입력·실행·제출은 그 차시의 반응으로 세지 않습니다(제안 - 연습 실행·제출은 이벤트를 내지 않고, web은 자유 연습 화면의 입력을 활동 보고에 넣지 않음). 잠그지 않은 수업 중 자유 연습만 한 학생은 무반응 신호를 받을 수 있습니다.
 - 경로의 `{language}`(코드 저장)는 제약 어노테이션 없이 서비스가 이 문제 언어와 대조합니다(400 `language`). 경로 매개변수에 제약을 붙이면 메서드 검증으로 바뀌어 본문 검사 오류의 `field`가 `sourceCode`가 아니라 `body`로 나오기 때문입니다.
-- 테스트는 server `practice/` 다섯 클래스입니다: `PracticeListApiTest`·`PracticeSolveApiTest`·`PracticeSubmissionApiTest`·`PracticeLockApiTest`·`PracticeIsolationApiTest`('수용 기준 대응' 표).
-- 남은 것: PRAC-04 통계 필드, PRAC-05 설정 API·교사 열람 세 경로와 `GET /api/submissions/{id}`의 범위 추가, web 목록·풀이 화면·학생 메뉴 자물쇠.
+- **문제 통계(PRAC-04):** execution 새 함수 `SubmissionService.firstAcceptCounts(problemIds)`(네이티브 쿼리 하나)가 문제마다 '처음 통과까지 낸 제출 수'별 학생 수를 주고, practice가 합(푼 학생 수)과 최빈값(학생 수가 같으면 작은 값)을 냅니다. 목록은 **그 페이지의 문제만** 한 번에 세므로 쿼리 수가 문제 수와 무관합니다(설계의 '연습 문제 전체'보다 좁음 - 응답에 싣는 것은 그 페이지뿐). 문제 ID로 묶으려고 `submission`에 `problem_version`을 조인합니다(execution 쿼리가 problems 테이블을 읽는 첫 사례, 문제 ID 한 칸만). `SYSTEM_ERROR`에 더해 아직 판정이 없는 `QUEUED`·`JUDGING`도 셈에서 빼고, 첫 통과 뒤 제출은 세지 않습니다. 학생 계정만 제출할 수 있어 계정 유형은 다시 거르지 않습니다(제안). 캐시는 두지 않았습니다.
+- **풀이 공개 고르기(PRAC-05):** `PUT /api/me/practice-sharing`은 학생만(교사·관리자 403), 잠금 중에도 받고, 값은 `TEACHERS`·`PRIVATE`뿐입니다(그 밖·null은 400 `INVALID_REQUEST`). 감사 로그는 남기지 않습니다.
+- **교사 열람(PRAC-05):** 세 분반 경로는 `PracticeAccess.requireRecordViewer`(분반 운영 `CLASS_RECORD_VIEW` - 분반 학생·관리자 403, 볼 수 없는 분반 404, `userId`가 그 분반의 지금 학생이 아니면 404) 뒤, 코드·제출은 `TEACHERS`가 아니면 403 `PRACTICE_NOT_SHARED`, 연습 문제가 아니면 404입니다(제안 - 보관 등으로 연습 문제에서 빠진 문제의 지난 기록도 보이지 않음). **고르기 전(null)은 나만 보기와 같게** 봅니다(요약은 푼 문제 수만, 코드·제출 403 - 제안). 요약의 `problems`는 문제 ID 내림차순(목록의 최신순과 같음, 제안), `lastSubmittedAt`은 마지막 **연습** 제출(과제 제출 제외), `codeUpdatedAt`은 언어와 상관없이 마지막 저장입니다. `solvedCount`는 학생 목록의 '푼 문제' 탭과 같은 기준(지금 연습 문제 중 `SOLVED`)입니다.
+- **제출 상세 범위(PRAC-05):** 기존 `GET /api/submissions/{id}`에서 연습 제출(`assignmentId = null`)은 본인, 또는 학생이 `TEACHERS`이고 학생의 지금 수강 분반(STUDENT) 중 호출자가 담당 교사·조교인 분반이 있을 때 `forTeacher`입니다. 그 밖은 404이고, execution이 identity `practiceSharing`·organization `sectionIdsOf`로 직접 판정합니다(practice를 부르지 않음).
+- 테스트는 server `practice/` 일곱 클래스입니다: `PracticeListApiTest`·`PracticeSolveApiTest`·`PracticeSubmissionApiTest`·`PracticeLockApiTest`·`PracticeIsolationApiTest`·`PracticeStatsApiTest`·`PracticeSharingApiTest`('수용 기준 대응' 표).
+- 남은 것: web 목록·풀이 화면·고르기 화면·학생 메뉴 자물쇠·학생 상세의 연습 기록과 API 스냅숏.
 
 - 경로는 README '경로와 메서드'대로 자원(`practice-problems`) 아래 한 단계입니다. `{problemId}`는 문제 ID이고 버전 ID가 아닙니다(학생은 늘 최신 공개 버전을 풂).
 - 학생 경로의 공통 순서: 학생이 아니면 403 → 수업 잠금 중이면 409 `PRACTICE_LOCKED`(코드 저장 제외) → 연습 문제가 아니면 404 → 엔드포인트별 검사.
@@ -157,12 +161,14 @@
 - 기존 `GET /api/submissions/{submissionId}`: 연습 제출(`assignmentId = null`)은 본인, 또는 그 학생이 지금 수강하는 분반 중 호출자가 분반 운영인 분반이 있고 학생이 `TEACHERS`일 때 `forTeacher`, 그 밖은 404입니다(기존 '그 밖은 404'와 같음). execution이 identity `practiceSharing`·organization `SectionMembers`로 판정합니다(practice 패키지를 부르지 않음 - 패키지 순환 방지).
 - **나만 보기로 바꾸면 지난 기록도 숨김:** 기록마다 공개 여부를 저장하지 않고 지금 설정으로만 판정하므로, 바꾸는 즉시 지난 코드·제출이 거부되고 다시 `TEACHERS`로 바꾸면 지난 기록도 보입니다(PRAC-05 수용 기준).
 - 열람은 감사 로그를 남기지 않습니다(기존 제출·코드 문서 열람과 같음). 실명은 싣지 않습니다(이름은 분반 명단으로).
+- 구현(11/23): 위 설계대로이고, 고르기 전(null) 학생은 나만 보기와 같게(요약은 푼 문제 수만, 코드·제출 403), 코드·제출 경로의 `problemId`가 연습 문제가 아니면 404, 요약 `problems`는 문제 ID 내림차순입니다. 제안대로 구현(11/23), 결정 대기.
 
 ### 문제 통계 (PRAC-04)
 
 - 목록 항목과 풀이 화면에 `solvedCount`(푼 학생 수)·`typicalSubmitCount`(처음 통과까지 낸 제출 수의 최빈값, 통과한 학생이 없으면 null)를 더합니다(응답 필드 추가 - 호환).
 - 계산(저장하지 않음, requirements.md '데이터 모델 변경 사항'): 그 문제의 모든 버전 제출을 학생마다 `submitted_at`·`id` 순으로 세고, `SYSTEM_ERROR`(채점 서버 오류)·`QUEUED`·`JUDGING`은 셈에서 뺍니다. 첫 `ACCEPTED`까지의 수(그 제출 포함)가 그 학생의 값이고, 값마다 학생 수를 세어 가장 많은 값, 같으면 작은 값입니다. 과제·진로·연습 제출을 모두 셉니다(명세 '과제·연습 모두'). 플랫폼 전체 학생이고 학생 한 명의 정보는 내보내지 않습니다.
 - 목록은 연습 문제 전체를 한 쿼리(`GROUP BY problem_id`, 인덱스 `submission_problem_status_idx`·`submission_user_problem_idx`)로 셉니다. 느려지면 결과를 Redis에 짧게(예 1분) 두는 것을 그때 정합니다.
+- 구현(11/23): 그 페이지 문제만 쿼리 하나(execution `firstAcceptCounts`, `submission` ⨝ `problem_version`, `ROW_NUMBER() OVER (PARTITION BY problem_id, user_id ORDER BY submitted_at, id)`)로 셉니다. 제안대로 구현(11/23), 결정 대기.
 - 예: 세 학생이 1·2·2번 만에 통과하면 2, 1·2번이면 1(같은 수면 작은 값), 통과한 학생이 없으면 null(web은 표시하지 않음).
 
 ### 수업 잠금 (PRAC-06)
@@ -207,7 +213,9 @@
 | 부름 | 새 `ServerRunService.createPracticeServerRun`, `BrowserRunService.recordPracticeBrowserRun` | execution | 연습 실행(과제·차시 없음, `CodeRunRecorded` 없음) |
 | 부름 | 새 `ActiveLessons.isControlLocked(sectionIds)` | lesson | 수업 잠금 판정 |
 | 부름 | `SectionMembers.sectionIdsOf(userId, [STUDENT])` | organization | 잠금을 볼 분반, PRAC-05 학생의 수강 분반 |
-| 부름 | 새 `Accounts.practiceSharing(userId)`, `setPracticeSharing`(PRAC-05) | identity | 풀이 공개 설정 읽기·쓰기(칸 하나) |
+| 부름 | 새 `Accounts.practiceSharing(userId)`, `setPracticeSharing(userId, shared)`(PRAC-05) | identity | 풀이 공개 설정 읽기·쓰기(칸 하나) |
+| 부름 | 새 `SubmissionService.firstAcceptCounts(problemIds)`(PRAC-04)·`lastPracticeSubmittedAt(userId)`(PRAC-05) | execution | 문제별 '처음 통과까지 제출 수'별 학생 수(쿼리 하나), 학생의 버전별 마지막 연습 제출 시각 |
+| 부름 | `SectionAccess.require(user, sectionId, CLASS_RECORD_VIEW)`, `SectionMembers.currentStudentIds(sectionId)` | organization | 교사 열람 범위(PRAC-05) |
 | 받음 | 없음 | — | 연습은 이벤트를 받지 않습니다 |
 | 줌 | 없음(PRAC-05 교사 열람은 이 영역의 REST) | — | — |
 
@@ -223,13 +231,13 @@ execution은 practice를 부르지 않습니다. 연습 제출의 교사 열람 
 | PRAC-02 | 연습 제출이 과제 진도와 대시보드 집계에 들어가지 않음 | `assignment_id`·`session_id` NULL, `SubmissionAccepted`·`CodeRunRecorded` 없음, 진행 갱신이 `assignmentId = null`을 건너뜀. 테스트 `PracticeIsolationApiTest`(같은 버전을 과제로도 배정한 수업 중 분반 - 과제 진도·대시보드 진행률·구간 실행·제출 수·반복 제출 신호·분반 제출 목록·뱃지, 같은 버전을 과제로 내면 들어감까지)와 '연습 제출은 제출 게시판과 우수 코드 선정에 들어가지 않는다'(11/23) |
 | PRAC-03 | 과제를 통과하면 연습 목록에서 '푼 문제' | 상태 `SOLVED`는 그 문제 어느 버전이든 `ACCEPTED` 제출(과제 포함). 테스트 `PracticeIsolationApiTest`(이전 버전 과제 통과도 푼 문제, 복제한 문제의 통과는 원본과 다른 문제, 11/23) |
 | PRAC-03 | 연습에서 통과해도 같은 문제의 과제는 미통과이고 과제의 처음 코드로 열림 | 과제 진행(`assignment_progress`)은 과제 제출만 갱신, 과제 코드 문서(`code_document`)는 `practice_code`를 읽지 않음. 테스트 `PracticeIsolationApiTest` 같은 이름(학생 홈·풀이 화면 미통과, 코드 문서 빈 코드, 11/23) |
-| PRAC-04 | 세 학생이 1·2·2번 만에 통과하면 2번, 1·2번이면 1번, 통과한 학생이 없으면 표시하지 않음 | '문제 통계' |
-| PRAC-05 | 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부 | `practice-codes`·`practice-submissions` 403 `PRACTICE_NOT_SHARED`, `GET /api/submissions/{id}` 404 |
-| PRAC-05 | 다시 보여 주기로 바꾸면 지난 기록도 보임 | 기록별 공개 여부 없이 지금 설정으로 판정 |
-| PRAC-05 | 고르기 전에는 목록 대신 고르기 화면 | 목록 `sharing = null`·빈 목록 |
+| PRAC-04 | 세 학생이 1·2·2번 만에 통과하면 2번, 1·2번이면 1번, 통과한 학생이 없으면 표시하지 않음 | '문제 통계'. 테스트 `PracticeStatsApiTest` 'PRAC-04 세 학생이 1·2·2번 만에 통과하면 2번', '두 학생이 1·2번 만에 통과하면 같은 수라 작은 값 1번', '통과한 학생이 없으면 표시하지 않음', '채점 서버 오류 제출은 셈에서 빼고, 과제·연습과 버전에 상관없이 그 문제의 제출을 접수 시각 순으로 센다'(목록 항목과 풀이 화면 모두, 11/23) |
+| PRAC-05 | 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부 | `practice-codes`·`practice-submissions` 403 `PRACTICE_NOT_SHARED`, `GET /api/submissions/{id}` 404. 테스트 `PracticeSharingApiTest` 'PRAC-05 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부하고 푼 문제 수만 보이며, 고르기 전도 같다'(11/23) |
+| PRAC-05 | 다시 보여 주기로 바꾸면 지난 기록도 보임 | 기록별 공개 여부 없이 지금 설정으로 판정. 테스트 'PRAC-05 다시 보여 주기로 바꾸면 지난 기록도 보임'·'연습 제출 상세는 … 나만 보기면 지난 제출도 404'(11/23) |
+| PRAC-05 | 고르기 전에는 목록 대신 고르기 화면 | 목록 `sharing = null`·빈 목록. 테스트 `PracticeListApiTest`·`PracticeSharingApiTest` 'PRAC-05 고르기 전에는 목록 대신 고르기 화면이고, 고르면 바로 목록이 오며 언제든 바꾼다'(11/23) |
 | PRAC-06 | 잠금 중 연습 실행·제출 요청이 거부(조작한 클라이언트로 테스트) | 요청마다 server가 잠금 판정, 409 `PRACTICE_LOCKED`. 테스트 `PracticeLockApiTest`(API를 바로 불러 목록·열기·내 연습 제출·브라우저 실행·서버 실행·제출 모두 409, 기록·대기열 없음, 코드 저장 200, 자료 모드 잠금·Redis 키 유실도 거부, 11/23) |
 | PRAC-06 | 잠금이 풀리면 바로 다시 들어감 | 잠금 상태를 저장·캐시하지 않고 요청마다 수업 상태를 읽음. 테스트 `PracticeLockApiTest`(잠금 해제·차시 종료 바로 다음 요청 200, 11/23) |
-| SEC-08 | 학생 A가 학생 B의 연습 제출·코드를 볼 수 없음 | 연습 코드는 본인 경로뿐, 제출 상세는 본인·공개한 학생의 수강 분반 운영만(그 밖 404). 11/23은 본인만(교사 열람 전) - 테스트 `PracticeSubmissionApiTest`·`PracticeSolveApiTest`의 SEC-08 |
+| SEC-08 | 학생 A가 학생 B의 연습 제출·코드를 볼 수 없음 | 연습 코드는 본인 경로와 공개한 학생의 수강 분반 운영 경로뿐, 제출 상세는 본인·공개한 학생의 수강 분반 운영만(그 밖 404). 테스트 `PracticeSubmissionApiTest`·`PracticeSolveApiTest`의 SEC-08, `PracticeSharingApiTest`의 SEC-08 세 가지(같은 반 학생·관리자 403, 다른 분반 교사·떠난 학생·연습 문제 아님 404, 공개한 학생의 제출 상세도 같은 반 학생·다른 분반·떠난 분반 교사·관리자 404, 풀이 공개는 학생 본인만, 11/23) |
 
 ## 실시간 메시지
 
