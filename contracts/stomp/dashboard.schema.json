@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "primecode/stomp/dashboard.schema.json",
   "title": "/topic/sections/{sectionId}/dashboard - 분반 대시보드 채널(server → 분반 운영, DASH-01·03·05·06·09·PRIMM-09·ADM-09)",
-  "description": "분반 운영(담당 교사·조교)만 구독합니다. 학생 구독은 거부(DASH-09). 2초마다 바뀐 학생 타일만 보내고, 받는 쪽은 같은 lessonId 에서 학생마다 이미 적용한 것보다 낮은 version 을 버리며 다른 lessonId 와 모르는 type·필드는 무시합니다(api/dashboard.md '실시간 메시지'). 기준은 스냅샷 GET /api/sections/{sectionId}/dashboard 와 신호 목록 GET /api/sections/{sectionId}/alerts 이고 version 은 스냅샷과 같은 수입니다. ALERT_CREATED 는 11/19, ALERT_REVIEWED·DASHBOARD_ROSTER_CHANGED 는 11/20 에 더했습니다.",
+  "description": "분반 운영(담당 교사·조교)만 구독합니다. 학생 구독은 거부(DASH-09). 2초마다 바뀐 학생 타일만 보내고, 받는 쪽은 같은 lessonId 에서 학생마다 이미 적용한 것보다 낮은 version 을 버리며 다른 lessonId 와 모르는 type·필드는 무시합니다(api/dashboard.md '실시간 메시지'). 기준은 스냅샷 GET /api/sections/{sectionId}/dashboard 와 신호 목록 GET /api/sections/{sectionId}/alerts 이고 version 은 스냅샷과 같은 수입니다. ALERT_CREATED 는 11/19, ALERT_REVIEWED·DASHBOARD_ROSTER_CHANGED 는 11/20 에 더했고, 타일 tracks(학생별 경로)는 11/23 에 채웠습니다. 학생의 진행(통과)·진로가 바뀌면 그 학생이 다음 2초 묶음에 옵니다.",
   "$defs": {
     "student": {
       "type": "object",
@@ -19,7 +19,26 @@
         "activeSeconds": { "type": "integer", "minimum": 0 },
         "focusLostSeconds": { "type": "integer", "minimum": 0 },
         "openAlerts": { "type": "array", "items": { "type": "string" }, "description": "이 차시 미검토 신호 종류" },
-        "tracks": { "type": "array", "description": "열린 심화·보충 진로(4주 조건부, 지금은 빈 목록)" }
+        "tracks": {
+          "type": "array",
+          "description": "학생별 경로(PRIMM-10, 11/23) - 열리고 취소되지 않은 ENRICH(심화)·REMEDIAL(보충) 행, 빈 목록이면 기본 경로. AssignmentProgressResponse 모양",
+          "items": {
+            "type": "object",
+            "required": ["id", "userId", "assignmentId", "branch", "attemptCount", "createdAt"],
+            "properties": {
+              "id": { "type": "integer" },
+              "userId": { "type": "integer" },
+              "assignmentId": { "type": "integer" },
+              "branch": { "enum": ["ENRICH", "REMEDIAL"] },
+              "assignedBy": { "type": ["integer", "null"], "description": "직접 배정한 교사, null 이면 조건에 따른 자동 배정" },
+              "firstOpenedAt": { "type": ["string", "null"], "format": "date-time", "description": "진로 문제를 처음 연 시각" },
+              "passedAt": { "type": ["string", "null"], "format": "date-time", "description": "진로 문제를 처음 통과한 접수 시각" },
+              "attemptCount": { "type": "integer", "minimum": 0 },
+              "cancelledAt": { "type": ["string", "null"], "description": "타일에서는 늘 null(취소한 진로는 빠짐)" },
+              "createdAt": { "type": "string", "format": "date-time", "description": "배정 시각" }
+            }
+          }
+        }
       }
     },
     "alert": {
