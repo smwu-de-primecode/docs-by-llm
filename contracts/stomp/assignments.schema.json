@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/stomp/assignments.schema.json",
+  "title": "/user/queue/assignments - 학생 맞춤 진로 알림(server → 학생 본인, PRIMM-10)",
+  "description": "본인에게만 갑니다. 학생에게 보이는 이름(CHALLENGE '도전 문제'·PRACTICE '연습 문제')만 싣고 조건·남은 시간·ENRICH·REMEDIAL 은 싣지 않습니다. 받으면 web 은 GET /api/me/assignments(풀이 화면이면 solve-view)를 다시 받고, 기준은 REST 입니다(api/learning.md '실시간 메시지'). 모르는 type·필드는 무시합니다. 11/23 구현.",
+  "oneOf": [
+    {
+      "title": "TRACK_OPENED - 진로가 열림(진행 갱신 직후·30초 주기 판정의 자동 배정, 교사 직접 배정·다시 배정). 실제로 열렸을 때 한 번",
+      "type": "object",
+      "required": ["type", "assignmentId", "track", "title"],
+      "properties": {
+        "type": { "const": "TRACK_OPENED" },
+        "assignmentId": { "type": "integer", "description": "기본 과제" },
+        "track": { "enum": ["CHALLENGE", "PRACTICE"] },
+        "title": { "type": "string", "description": "진로 대상 문제 제목" }
+      }
+    },
+    {
+      "title": "TRACK_CLOSED - 교사가 진로 배정을 취소함. 이미 취소된 진로를 다시 취소하면 오지 않음",
+      "type": "object",
+      "required": ["type", "assignmentId", "track"],
+      "properties": {
+        "type": { "const": "TRACK_CLOSED" },
+        "assignmentId": { "type": "integer" },
+        "track": { "enum": ["CHALLENGE", "PRACTICE"] }
+      }
+    }
+  ]
+}

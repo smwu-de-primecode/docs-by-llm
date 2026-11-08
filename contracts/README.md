@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `stomp/executions.schema.json` | `/user/queue/executions`: `QUEUE_POSITION`, `SUBMISSION_UPDATED`, `SERVER_RUN_UPDATED` | server → 학생 web(JUDGE-07·09·11) |
 | `stomp/problem-verifications.schema.json` | `/user/queue/problem-verifications`: `PROBLEM_VERIFICATION_FINISHED` | server → 교사 web(JUDGE-03) |
+| `stomp/assignments.schema.json` | `/user/queue/assignments`: `TRACK_OPENED`, `TRACK_CLOSED`(11/23) | server → 학생 web(PRIMM-10) |
 | `stomp/code-documents.schema.json` | `/user/queue/code-documents`: `EDIT_LOCK_CHANGED` | server → 잠긴 학생 web(LIVE-05) |
 | `redis/collab-control.schema.json` | Redis Pub/Sub `collab:control`: `EDIT_LOCK_CHANGED`, `ACCESS_REVOKED` | server → collab(LIVE-05, SEC-08) |
 | `stomp/lessons.schema.json` | `/topic/sections/{sectionId}/lesson`: `LESSON_STARTED`, `LESSON_STATE_CHANGED`, `LESSON_ENDED`, `SECTION_SETTINGS_CHANGED`(11/19) | server → 분반 구성원 web(LIVE-01~04, AUTH-04, DASH-04) |
