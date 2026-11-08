@@ -67,7 +67,7 @@
 
 ### 학생 문서 목록 `GET /api/assignments/{assignmentId}/code-documents?userId={studentId}`
 
-- **응답:** 200 `{ "items": CodeDocumentResponse[] }`. 그 학생 문서 중 이 과제의 문제 버전들(learning `assignmentInfo(assignmentId)`의 `problemVersionId`와 진로 대상 버전들)에 해당하는 것만입니다. 길이가 정해진 목록(최대 3개)입니다.
+- **응답:** 200 `{ "items": CodeDocumentResponse[] }`. 그 학생 문서 중 이 과제의 문제 버전들(learning `assignmentInfo(assignmentId)`의 `problemVersionId`와 진로 대상 버전들)에 해당하는 것만입니다. 길이가 정해진 목록(최대 3개)입니다. 순서는 기본 과제 문서가 먼저이고 그 뒤에 진로 대상 문서입니다(11/23 PRIMM-10 검토 - web 원격 편집이 첫 문서를 열어서, 순서가 없으면 진로 문서가 먼저 올 수 있었음).
 - `userId`는 필수(없으면 400 `VALIDATION_FAILED`)이고, 이 과제 분반의 현재 수강 학생이 아니면 404입니다.
 - 학생이 아직 수정·제작 활동에 들어가지 않았으면 `items`가 비어 있고, web은 '아직 코드를 쓰지 않았어요'를 보여 줍니다. 분반 운영은 학생 문서를 만들지 않습니다.
 - **교사 원격 편집 순서(web):** 이 목록 → 토큰 발급 → collab 연결(`OPERATOR`) → 고칠 때 잠금 → 다 고치면 해제.
