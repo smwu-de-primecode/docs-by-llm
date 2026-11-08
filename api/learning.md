@@ -298,6 +298,8 @@
 | 풀 수 있는 범위 | `StudentAssignments.canSolve(userId, assignmentId, problemVersionId)`(`OK`·`CANCELLED`·`NONE`)를 더했고, 실행·제출·코드 문서·AI 가 부르는 `requireSolvable`(이름·매개변수 그대로)이 이것으로 404·409 `PROBLEM_VERSION_NOT_AVAILABLE`을 냅니다. '문서의 분반 운영'·출제 화면 '분반 과제 문제'(`hasVersionInSections`)와 학생 문서 목록에 진로 대상 버전이 들어갑니다 |
 | 조건이 겹칠 때 | 심화·보충이 둘 다 열릴 수 있게 둠(저장 때 막지 않음) - 제안대로 구현(11/23), 결정 대기([open-questions.md](open-questions.md)) |
 | 테스트 | server `BranchConditionsTest`(경계값 15분 0초·3회 → 심화, 15분보다 1밀리초·4회 → 아님, 19분 59초·4회 실패 → 아님, 20분 0초·5회 실패 → 보충), `BranchRuleApiTest`, `TrackJudgeApiTest`(제출로 판정·코드가 같은 재제출은 시도 아님·아무것도 하지 않아도 주기 작업이 보충을 엶·채점 결과와 주기 작업 동시 8건에 한 번·취소 뒤 재배정 없음), `StudentTrackApiTest`, `TrackAccessApiTest`, `TrackStudentViewApiTest`(학생 응답에 진로 조건·`ENRICH`·`REMEDIAL`·'심화'·'보충' 없음, 다른 학생 비노출, 질문 연결·제출 게시판 제외), `TrackDashboardApiTest` |
+| 규칙 응답 대상 이름(11/23 web 단계) | `AssignmentBranchRuleResponse`에 `targetProblemId`·`targetProblemTitle`·`targetVersionNo`를 더했습니다(응답 필드 추가라 호환). 규칙에는 버전 ID 만 있어 교사 화면이 대상 문제 이름을 보일 수 없었기 때문입니다. 분반 과제 목록 `branchRules`와 규칙 저장 응답 둘 다 problem `summaries`·`requireAssignable` 값을 싣습니다(server `BranchRuleApiTest`) |
+| web(11/23) | 교사: 분반 과제 표 '맞춤 진로' 칸(규칙 요약·링크) → `/t/sections/:sectionId/assignments/:assignmentId/tracks`(규칙 카드 - 진로마다 대상 문제 고르기(과제 자신·다른 진로 대상 제외)와 시간·횟수 칸, 처음 고르면 명세서 예 15분·3번 / 20분·5번, 통째 저장과 칸 오류·409 띠 / 학생별 진행 - 기본 과제 상태·시도 수와 진로 상태, 직접 배정·확인 창을 거친 취소, 조교·관리자는 보기만). 대시보드: 타일 '경로 기본·심화·보충' 배지와 학생 상세의 과제별 진로(취소 포함) - 확인 필요 신호 칩과 다른 모양. 학생: 홈 탭 위 '더 풀어 볼 문제'(탭과 상관없이 열린 도전·연습 문제, 연습 문제를 통과하고 원래 과제가 아직이면 '과제로 돌아가기'), 풀이 화면 `?track=CHALLENGE·PRACTICE`(진로 이름, '원래 과제로 돌아가기', 연습 문제 통과 띠, 열린 다른 진로 링크). 카운트다운·조건 값·심화·보충 낱말은 학생 화면에 없습니다(web `noTrackWords.test.ts`와 화면 테스트) |
 
 ## 실시간 메시지
 
@@ -307,6 +309,7 @@
 | server → 학생 | `/user/queue/assignments` | `TRACK_CLOSED` | `assignmentId`, `track` | PRIMM-10 |
 
 - 알림을 받으면 웹은 `/api/me/assignments`(풀이 화면이면 `solve-view`)를 다시 받습니다. 기준은 REST입니다.
+- web 구현(11/23): 홈·풀이 화면이 각각 구독하고 연결될 때마다(홈) 다시 받습니다. 받으면 '도전 문제가 열렸어요 · 문제 이름'·'연습 문제가 목록에서 빠졌어요' 알림을 띄웁니다. 풀이 화면이 지금 보는 진로의 `TRACK_CLOSED`를 받으면 다시 받지 않고(409 가 되므로) 쓰던 화면 위에 '이제 풀 수 없어요' 띠와 원래 과제 링크를 보입니다.
 - 구현(11/23): 형식은 [contracts/stomp/assignments.schema.json](../contracts/stomp/assignments.schema.json)이고 server `TrackNotifier`가 커밋 뒤 보냅니다. 실제로 열렸을 때(자동 배정 `INSERT`가 넣었거나 교사가 새로·다시 배정) 한 번, 이미 취소된 진로를 다시 취소하면 `TRACK_CLOSED`를 보내지 않습니다.
 - PRIMM-09 현재 단계 보고는 [dashboard.md](dashboard.md)의 활동 보고 메시지입니다. 교사 화면의 경로 갱신도 dashboard.md 묶음 메시지입니다.
 
@@ -319,7 +322,7 @@
 | `activity_response` | `assignment_id bigint NOT NULL REFERENCES assignment (id)` 추가, 고유 제약을 `(assignment_id, activity_id, user_id, attempt_no)`로 | 같은 문제 버전을 배정한 다른 분반(분반 이동 전후 포함)의 응답과 섞이지 않게(SEC-08, ADM-09). 시도 번호도 과제마다 |
 | `ActivityResponse`(엔티티) | `val assignmentId: Long` | 위 컬럼 |
 
-기존 그대로 쓰는 것: `AssignmentResponse`, `AssignmentBranchRuleResponse`(교사 전용), `AssignmentProgressResponse`(교사 전용), `SaveBranchRuleRequest`·`BranchConditionRequest`, `ProgrammingLanguageResponse`.
+기존 그대로 쓰는 것: `AssignmentResponse`, `AssignmentBranchRuleResponse`(교사 전용, 11/23 대상 문제 ID·제목·버전 번호 필드 추가 - 위 '맞춤 진로 구현'), `AssignmentProgressResponse`(교사 전용), `SaveBranchRuleRequest`·`BranchConditionRequest`, `ProgrammingLanguageResponse`.
 
 **바꾸는 요청·응답**(web이 아직 쓰지 않아 지금 바꿈)
 
