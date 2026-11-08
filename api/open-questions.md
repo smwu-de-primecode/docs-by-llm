@@ -44,7 +44,7 @@
 | 활동이 없는 문제 | 공개 조건에 활동 검사가 없어 활동 없이 공개·배정되지만, 학생 풀이 화면은 '이 과제에는 단계 활동이 없어요'만 보이고 편집기·실행·제출이 없어 학생이 제출할 수 없음(11/22 JUDGE-10 시연에서 발견, server 는 codeStart `STARTER`). 활동 1개 이상을 공개 조건으로 막을지, 활동이 없으면 제작처럼 편집기를 보일지 결정 필요 | [learning.md](learning.md), [problems.md](problems.md) |
 | 예측 정답 비교 | 앞뒤 공백만 지우고 비교, 맞았는지는 바로 보여 주고 정답 원문은 보내지 않음 | [learning.md](learning.md) |
 | 기록이 있는 과제 치우기 | 해제 불가(409). 숨김이 필요하면 `assignment.archived_at` 추가(db-artifacts) | [learning.md](learning.md) |
-| 심화·보충 조건이 겹칠 때 | 둘 다 열릴 수 있게 둠(저장 때 막지 않음) | [learning.md](learning.md) |
+| 심화·보충 조건이 겹칠 때 | 둘 다 열릴 수 있게 둠(저장 때 막지 않음). 제안대로 구현(11/23), 결정 대기 | [learning.md](learning.md) |
 | collab 저장 끝내 실패 뒤 문서 보관 | 마지막 연결이 끊긴 뒤 3번 재시도가 모두 실패하면 로그만 남기고 문서를 내림(마지막 변경 유실). 제안대로 구현(11/16), 메모리에 둘지 결정 대기 | [workspace.md](workspace.md) |
 | **3주** | | |
 | 차시 시작 때 화면 | 코딩 모드, 잠금 해제 | [lesson.md](lesson.md) |

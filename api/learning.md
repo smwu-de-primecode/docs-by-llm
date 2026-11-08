@@ -31,10 +31,10 @@
 | GET | `/api/assignments/{assignmentId}/solve-view` | 풀이 화면 묶음 | 분반 학생 | PRIMM-01~05·07, JUDGE-01·02 | 구현됨 |
 | POST | `/api/assignments/{assignmentId}/activity-answers` | 예측·조사 질문 응답 | 분반 학생 | PRIMM-02·05 | 구현됨 |
 | GET | `/api/assignments/{assignmentId}/activity-answers` | 학생 한 명의 응답 열람 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-02·05 | 구현됨(11/20, DASH-02) |
-| PUT | `/api/assignments/{assignmentId}/branch-rules` | 심화·보충 규칙 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
-| GET | `/api/assignments/{assignmentId}/student-tracks` | 학생별 진행·진로 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-10 | 4주 조건부 |
-| POST | `/api/assignments/{assignmentId}/student-tracks` | 진로 직접 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
-| POST | `/api/student-tracks/{trackId}/cancel` | 진로 배정 취소 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 4주 조건부 |
+| PUT | `/api/assignments/{assignmentId}/branch-rules` | 심화·보충 규칙 저장 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 구현됨(11/23) |
+| GET | `/api/assignments/{assignmentId}/student-tracks` | 학생별 진행·진로 | `CLASS_RECORD_VIEW` @ 분반 운영 | PRIMM-10 | 구현됨(11/23) |
+| POST | `/api/assignments/{assignmentId}/student-tracks` | 진로 직접 배정 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 구현됨(11/23) |
+| POST | `/api/student-tracks/{trackId}/cancel` | 진로 배정 취소 | `ASSIGNMENT_MANAGE` @ 분반 교사 | PRIMM-10 | 구현됨(11/23) |
 
 공통 범위 규칙
 
@@ -86,7 +86,7 @@
 - `status`(홈 상태 3종, 위에서부터 먼저 맞는 것): MAIN `passedAt` 있음 → `PASSED`, `firstOpenedAt` 있음 → `IN_PROGRESS`, 그 밖(행 없음 포함) → `TODO`.
 - 진행률은 `PASSED` 수 ÷ `items` 수입니다(웹 계산). 대시보드 진행률(DASH-01)과 같은 기준입니다.
 - 마감 표시는 `dueAt`으로 웹이 정합니다. 분반 이름과 학생용 분반 설정은 `/api/me/sections`([organization.md](organization.md))입니다.
-- `tracks`(4주 조건부): 열렸고 취소되지 않은 진로만, `CHALLENGE`·`PRACTICE`로 보냅니다.
+- `tracks`(4주 조건부, 구현(11/23)): 열렸고 취소되지 않은 진로만, `CHALLENGE`·`PRACTICE`로 보냅니다.
 
 #### POST `/api/assignments/{assignmentId}/open`
 
@@ -199,7 +199,7 @@
 - execution `SubmissionJudged`(`AFTER_COMMIT`)를 받아, 제출의 문제 버전이 과제 버전이면 MAIN 행, 진로 대상 버전이면 그 진로 행을 고릅니다. 행이 없으면 만듭니다(`firstOpenedAt`은 null로 둠).
 - 그 행의 `attemptCount`·`passedAt`을 execution `attempts(userId, problemVersionId, includeRuns = false)`의 `attempts`·`firstAcceptedAt`으로 **다시 계산해 저장**합니다(정의는 아래 표의 '시도'·'통과 시각'). 더하지 않으므로 같은 이벤트를 두 번 받아도 같은 값입니다. 같은 학생 처리는 행을 `SELECT … FOR UPDATE`로 잡아 차례로 합니다. 커밋 뒤 `AssignmentProgressChanged`를 냅니다(아래 서비스 표).
 - 2주에는 여기까지(홈 상태·진행률·`AFTER_SOLVE`)이고, 4주에 PRIMM-10을 하면 저장 직후 아래 판정 함수를 부릅니다.
-- 2주 구현은 `passed_at`만 채웁니다(아래 '학생 학습 구현'의 진행 갱신 행, 값은 위와 같은 첫 `ACCEPTED`의 `submittedAt`). 시도 수 다시 계산·`FOR UPDATE`·`AssignmentProgressChanged`는 PRIMM-10과 함께 넣습니다(PRIMM-09 는 단계 기록만이고 11/18 DASH-01 과 함께 끝남).
+- 2주 구현은 `passed_at`만 채웁니다(아래 '학생 학습 구현'의 진행 갱신 행, 값은 위와 같은 첫 `ACCEPTED`의 `submittedAt`). 시도 수 다시 계산·`FOR UPDATE`·`AssignmentProgressChanged`는 PRIMM-10과 함께 넣습니다(PRIMM-09 는 단계 기록만이고 11/18 DASH-01 과 함께 끝남). 구현(11/23): 아래 '맞춤 진로 구현'.
 
 ### 맞춤 진로 판정(server 작업, 4주 조건부)
 
@@ -259,12 +259,12 @@
 
 | 항목 | 구현 |
 | --- | --- |
-| 범위 | assignment `StudentAssignments.requireStudent`(분반 학생·공개일), 실행·제출의 `requireSolvable`도 이것을 거칩니다. 진로(`track` `CHALLENGE`·`PRACTICE`)는 PRIMM-10과 함께 넣고 지금은 404입니다 |
+| 범위 | assignment `StudentAssignments.requireStudent`(분반 학생·공개일), 실행·제출의 `requireSolvable`도 이것을 거칩니다. 진로(`track` `CHALLENGE`·`PRACTICE`)는 11/23 PRIMM-10과 함께 넣었습니다(배정된 적 없으면 404, 취소됐으면 409 - 아래 '맞춤 진로 구현') |
 | 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제 - 학생에게 보내도 되는 값만)와 활동 원본 `SolveContents.activities`(공개 버전만, ⚠️ 정답 포함, learning만 - 11/15 코드 검토로 나눔). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
 | 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
 | 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다(커밋 전 같은 번호를 기다린 뒤 다시 매김·동시 두 건은 `LearningApiTest`로 확인). 재시도가 한 번뿐이라 같은 학생이 같은 활동에 세 건 이상을 동시에 보내면 500이 날 수 있습니다(웹은 응답을 받을 때까지 보내기 버튼을 잠금). 응답에 정답 원문은 없습니다 |
-| 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 위 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 PRIMM-10과 함께(지금 `attempt_count`는 늘 0) |
-| 학생 홈(11/14, PRIMM-08) | `MyAssignmentController`의 `GET /api/me/assignments`. 분반은 organization `SectionMembers.openSectionIdsOf`(현재 학생이고 마감되지 않은 분반 - `/api/me/sections`와 같은 기준), 과제는 공개일이 지났거나 없는 것만 분반 → 순서 → ID 순, 상태는 풀이 화면과 같은 규칙입니다. 학생이 아니면 빈 목록입니다. 열린 진로 `tracks`는 아직 응답에 없고 PRIMM-10과 함께 더합니다(필드 추가라 하위 호환) |
+| 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 위 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 11/23 PRIMM-10과 함께 넣었습니다(아래 '맞춤 진로 구현' - 다시 계산해 저장) |
+| 학생 홈(11/14, PRIMM-08) | `MyAssignmentController`의 `GET /api/me/assignments`. 분반은 organization `SectionMembers.openSectionIdsOf`(현재 학생이고 마감되지 않은 분반 - `/api/me/sections`와 같은 기준), 과제는 공개일이 지났거나 없는 것만 분반 → 순서 → ID 순, 상태는 풀이 화면과 같은 규칙입니다. 학생이 아니면 빈 목록입니다. 열린 진로 `tracks`는 11/23 PRIMM-10과 함께 더했습니다(필드 추가라 하위 호환) |
 | 교사의 응답 열람(11/20) | GET `activity-answers?userId=`(DASH-02, 위 상세의 '구현') |
 | web | 학생 홈 `/s`(11/14: 해야 할 과제·끝낸 과제·전체 탭, 과제마다 오늘 마감·마감 지남·통과 배지와 시작하기·이어서 하기·다시 보기 링크, 진행률 = 통과 수 ÷ 과제 수, 받은 과제 없음과 탭 결과 없음을 나눈 빈 상태). 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
 | 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문은 아래 11/13 |
@@ -279,8 +279,25 @@
 | 배정할 버전 | problems `AssignableVersions.requireAssignable`(위 `findUsableVersion`): 볼 수 없는 버전(남의 초안·범위 밖)은 404, 볼 수 있지만 공개 전(본인 초안)이면 409 `PROBLEM_NOT_PUBLISHED`. 목록의 제목·버전 번호는 `summaries`(위 `problemSummaries`) |
 | 순서 | 분반 과제 행을 잠그고(`SELECT … FOR UPDATE`) 목록 순서대로 1부터 다시 매깁니다. 배정의 `seq`가 null이면 그때의 가장 큰 `seq` + 1 |
 | 해제 | 진로 규칙을 지운 뒤 과제 행을 지우고, 외래 키 위반(진행·활동 응답·제출·수업 기록·AI 대화)은 모두 409 `ASSIGNMENT_IN_USE` |
-| 응답 | `SectionAssignmentResponse`에 `branchRules`는 아직 없습니다(PRIMM-10과 함께 더함 - 응답 필드 추가는 호환) |
+| 응답 | `SectionAssignmentResponse.branchRules`는 11/23 PRIMM-10과 함께 더했습니다(ENRICH → REMEDIAL 순, 없으면 `[]` - 응답 필드 추가는 호환) |
 | web | 교사 분반 과제 화면 `/t/sections/:sectionId/assignments`(순서·기간·연 학생·통과 학생 수, 위아래 옮기면 바로 순서 저장, 과제 배정 창은 문제 목록 API의 `publishedVersionId`로 고름, 기간 바꾸기, 배정 해제). 조교·관리자는 보기만 |
+
+### 맞춤 진로 구현(11/23, PRIMM-10)
+
+| 항목 | 구현 |
+| --- | --- |
+| 교사 경로 | server `assignment/web/TrackController`(`saveBranchRules`·`listStudentTracks`·`assignStudentTrack`·`cancelStudentTrack`) → `TrackService`. 같은 과제의 규칙 저장·직접 배정·취소는 과제 행을 잠가(`SELECT … FOR UPDATE`) 차례로 합니다 |
+| 규칙 저장 | 설계 표대로입니다. 검사 순서는 400(`rules[i].branch` - `MAIN`·같은 진로 두 번, `rules[i].condition` - 진로에 맞는 항목 하나 이상이고 다른 진로 항목 없음, `rules[i].targetProblemVersionId` - 과제 자신의 버전·두 진로의 같은 대상, 항목 범위는 기존 `BranchConditionRequest`의 분 1~180·횟수 1~50) → 대상 버전 404·409 `PROBLEM_NOT_PUBLISHED` → 409 `BRANCH_RULE_IN_USE`입니다. 조건 JSON 에는 값이 있는 항목만 저장합니다 |
+| 학생별 진로 | 그 과제의 모든 진행 행(MAIN·ENRICH·REMEDIAL, 취소 포함, 분반을 떠난 학생 포함)을 `userId` → `id` 순으로 줍니다. 조교·담당 교사 200, 학생·관리자 403, 다른 학교 교사 404 |
+| 직접 배정·취소 | 설계대로입니다. 지금 이 분반 학생이 아니면 404, 규칙 없으면 409 `BRANCH_RULE_MISSING`, `MAIN`은 400 `branch`. 동시 배정 5건에도 행 하나·201 하나입니다. 취소는 `cancelledAt`만 채우고 이미 취소됐으면 그대로(알림 없음), 다시 배정하면 `cancelledAt` null·`assignedBy` 호출자입니다 |
+| 시도 수·통과 시각 | execution `SubmissionAttempts.count(userId, assignmentId, problemVersionId)`가 제출 이력을 접수 순으로 읽어 셉니다('코드 변경 판정' - 직전 제출(`SYSTEM_ERROR`·채점 전 제외)과 언어나 정규화한 코드가 다르면 시도, 첫 `ACCEPTED`까지, 통과 시각은 그 제출의 `submittedAt`). execution.md의 `attempts(userId, problemVersionId, includeRuns)`와 달리 과제로도 거르고 실행은 세지 않습니다(같은 버전을 배정한 다른 분반 과제의 제출이 섞이지 않게 - 분반 이동 학생. AI-03 의 `includeRuns`는 AI 영역 몫) |
+| 진행 갱신 | `ProgressUpdates`가 `SubmissionJudged`를 커밋 뒤 새 트랜잭션으로 받아, 과제 버전이면 MAIN 행(없으면 만듦 - 오답 판정에도), 규칙 대상 버전이면 배정된 그 진로 행(없으면 아무것도 안 함)을 고르고 MAIN 행을 `FOR UPDATE`로 잠근 뒤(진로 행도 잠금) `attemptCount`·`passedAt`을 다시 계산해 저장합니다. `AssignmentProgressChanged`를 내고, MAIN 이면 같은 트랜잭션에서 판정 함수를 부릅니다 |
+| 판정 | `TrackJudge.judge(userId, assignmentId)` 하나를 진행 갱신 직후와 30초 주기 작업(`AssignmentSchedules`, `fixedRate` 30초, `primecode.assignment.scheduled=false`면 꺼짐)이 부릅니다. MAIN 행 잠금 → 과제 행 공유 잠금(`FOR SHARE` - 판정 중 규칙 저장·배정이 끼어들지 않게) → 공개된 과제·지금 수강 학생만 → 규칙마다 조건(`BranchConditions`, 위 표 - 처음 연 시각이 없으면 시간 항목은 만족하지 않음) → `INSERT … ON CONFLICT DO NOTHING`이 넣었을 때만 알림. 주기 작업은 공개된 과제의 MAIN 행 중 규칙이 있는데 그 진로 행이 없는 것마다 따로 트랜잭션으로 판정합니다. 시각은 주입한 `Clock`(테스트는 고정 시계)입니다. 30초 주기, ShedLock 없이 시작(이 문서 설계대로 - plan.md 11/23 행의 '1분 주기 작업에 ShedLock'과 다름) |
+| 이벤트 | `AssignmentProgressChanged(userId, assignmentId, sectionId)`, `StudentTrackChanged(userId, assignmentId, sectionId, branch, OPENED·CLOSED)`. 위 서비스 표에 없는 `sectionId`를 더했습니다(대시보드가 진행 중 차시를 찾으려고) |
+| 학생 화면 | 홈 `tracks`와 `solve-view`의 `tracks`(이 과제에서 열린 다른 진로 - 지금 보는 진로 제외), `MyTrackResponse`는 `track`·`title`(대상 문제 제목)·`status`(그 진로 기준). 연습 문제 통과 뒤 원래 과제로 안내하는 값은 따로 두지 않고 `PRACTICE`의 `status = PASSED`입니다(web 이 원래 과제 `track` 없이 다시 엶). 진로 열기는 그 진로 행의 `firstOpenedAt`만 채우고 MAIN 시간은 다시 재지 않습니다. 예측·조사 응답은 과제 버전이나 나에게 열린 진로 대상 버전의 활동만(배정된 적 없는 진로의 활동 400, 취소 409) |
+| 풀 수 있는 범위 | `StudentAssignments.canSolve(userId, assignmentId, problemVersionId)`(`OK`·`CANCELLED`·`NONE`)를 더했고, 실행·제출·코드 문서·AI 가 부르는 `requireSolvable`(이름·매개변수 그대로)이 이것으로 404·409 `PROBLEM_VERSION_NOT_AVAILABLE`을 냅니다. '문서의 분반 운영'·출제 화면 '분반 과제 문제'(`hasVersionInSections`)와 학생 문서 목록에 진로 대상 버전이 들어갑니다 |
+| 조건이 겹칠 때 | 심화·보충이 둘 다 열릴 수 있게 둠(저장 때 막지 않음) - 제안대로 구현(11/23), 결정 대기([open-questions.md](open-questions.md)) |
+| 테스트 | server `BranchConditionsTest`(경계값 15분 0초·3회 → 심화, 15분보다 1밀리초·4회 → 아님, 19분 59초·4회 실패 → 아님, 20분 0초·5회 실패 → 보충), `BranchRuleApiTest`, `TrackJudgeApiTest`(제출로 판정·코드가 같은 재제출은 시도 아님·아무것도 하지 않아도 주기 작업이 보충을 엶·채점 결과와 주기 작업 동시 8건에 한 번·취소 뒤 재배정 없음), `StudentTrackApiTest`, `TrackAccessApiTest`, `TrackStudentViewApiTest`(학생 응답에 진로 조건·`ENRICH`·`REMEDIAL`·'심화'·'보충' 없음, 다른 학생 비노출, 질문 연결·제출 게시판 제외), `TrackDashboardApiTest` |
 
 ## 실시간 메시지
 
@@ -290,6 +307,7 @@
 | server → 학생 | `/user/queue/assignments` | `TRACK_CLOSED` | `assignmentId`, `track` | PRIMM-10 |
 
 - 알림을 받으면 웹은 `/api/me/assignments`(풀이 화면이면 `solve-view`)를 다시 받습니다. 기준은 REST입니다.
+- 구현(11/23): 형식은 [contracts/stomp/assignments.schema.json](../contracts/stomp/assignments.schema.json)이고 server `TrackNotifier`가 커밋 뒤 보냅니다. 실제로 열렸을 때(자동 배정 `INSERT`가 넣었거나 교사가 새로·다시 배정) 한 번, 이미 취소된 진로를 다시 취소하면 `TRACK_CLOSED`를 보내지 않습니다.
 - PRIMM-09 현재 단계 보고는 [dashboard.md](dashboard.md)의 활동 보고 메시지입니다. 교사 화면의 경로 갱신도 dashboard.md 묶음 메시지입니다.
 
 ## 새로 만들거나 바꿀 DTO
