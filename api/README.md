@@ -18,6 +18,7 @@
 | [dashboard.md](dashboard.md) | 활동 보고·접속·대시보드·확인 필요 신호 | DASH-01~06·08·09, PRIMM-09 | `monitoring` | 3 |
 | [community.md](community.md) | 질문·답변·공감·제출 게시판·선정 코드·신고·뱃지 표시 | BOARD-01~07·09 | `community` | 3 (BOARD-09는 4주 조건부) |
 | [ai.md](ai.md) | AI 대화·힌트 공개 규칙·교사 열람 | AI-01~06 | `aifeedback` | 4 조건부 |
+| [practice.md](practice.md) | 자유 연습 목록·풀이·연습 코드·연습 실행·제출·수업 잠금·풀이 공개·문제 통계 | PRAC-01~06 | `practice` | 4 조건부 |
 
 설계하면서 사용자가 정해야 할 것으로 남긴 항목은 [결정 대기](open-questions.md)에 모았습니다.
 
