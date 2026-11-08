@@ -13,7 +13,7 @@
 | iPadOS 18에서 Python 브라우저 실행 | 11/12 iPad 시뮬레이터 확인: iOS 18.2 Safari는 Pyodide 314.0.7이 준비 중 실패(`RuntimeError: Out of bounds memory access`·`call_indirect to a null table entry`), iOS 27.0은 정상. 실기기 확인 뒤 (가) 지원 iPadOS를 26 이상으로 (나) 브라우저 준비가 실패하면 Python도 서버 실행으로 돌림(조사 추적은 안 됨) (다) iOS 18에서 도는 이전 Pyodide로 고정(서버 엔진과 Python 버전이 달라짐) 중 정함 | web `src/run`·`src/debugger`, ADR-003, requirements.md NFR-07 | [learning.md](learning.md), [../adr/003-browser-debugger.md](../adr/003-browser-debugger.md) | 2주 |
 | 일괄 생성 정리본 보관 | SeaweedFS 버킷 수명 규칙 1일. 없으면 `BULK_JOB_EXPIRED`가 나지 않음 | infra | [identity.md](identity.md) | 1주 |
 | 학생 보기 설정 저장 위치 | 4주에는 web localStorage(기기별), 계정 저장은 확장 지점 | design-system.md, plan.md 디자인 가정 | [identity.md](identity.md) | 1주 |
-| 뱃지 표시 위치(BOARD-09) | 실명 표시 옆에만 붙이고 별명·익명 표시에는 붙이지 않음(작성자 추정 방지). 명세 문구('별명 옆') 고침 | requirements.md | [community.md](community.md) | 4주 조건부 |
+| 뱃지 표시 위치(BOARD-09) | 실명 표시 옆에만 붙이고 별명·익명 표시에는 붙이지 않음(작성자 추정 방지). 명세 문구('별명 옆') 고침. 제안대로 구현(11/23, 분반 교사에게 실명으로 가는 익명 글도 뱃지 없음), 결정 대기 | requirements.md | [community.md](community.md) | 4주 조건부 |
 | 전체 공개 선정 시연 | 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행 추가. 대안은 4주에 전체 공개 선정을 막음 | plan.md 11/28 | [community.md](community.md) | 3주 |
 
 ## 동작 정책
@@ -62,6 +62,7 @@
 | 채택 | 질문 작성자만, 질문당 1개, 바꿀 수 없음 | [community.md](community.md) |
 | 공감·신고 응답 | 돌려줄 자원이 없어 201 대신 204 | [community.md](community.md) |
 | **4주 조건부** | | |
+| 뱃지 조건(BOARD-09) | 지표는 통과한 기본 과제 수·채택된 답변 수·우수 코드 선정 수, 연산은 `>=`만, 기간·속도 지표 없음(plan.md 2절 권장안). 제안대로 구현(11/23, V7 시드 6개), 결정 대기 | [community.md](community.md) |
 | AI 규칙이 없을 때 | 개념 힌트까지만. 제안대로 구현(11/23, server 설정 `primecode.ai.fallback-hint-level`), 결정 대기 | [ai.md](ai.md) |
 | 학생에게 힌트 단계 표시 | 숨기고 고정 안내 문구만 보임. 제안대로 구현(11/23), 결정 대기 | [ai.md](ai.md) |
 | 응답 검사에 걸린 LLM 원문 | 저장하지 않음. 제안대로 구현(11/23), 결정 대기 | [ai.md](ai.md) |
