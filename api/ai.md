@@ -6,6 +6,7 @@
 | --- | --- |
 | 요구사항 | AI-01~06 (함께 보는 것: SEC-12, SEC-08의 AI 대화 조회, SEC-13의 AI 요청 빈도, SEC-01의 AI 응답 렌더링) |
 | server 패키지 | `aifeedback` (제공사 연동은 `aifeedback/provider`) |
+| 모델 | Anthropic Claude Haiku 5.5(`claude-haiku-5-5`, 11/22 사용자 결정). 모델 이름은 server 설정이고 계약에 드러내지 않습니다 |
 | 관련 테이블 | 쓰기 `ai_conversation`, `ai_message`, `ai_feedback_rule` / 읽기(다른 패키지 서비스로) `assignment`, `problem_version`, `test_case`, `code_document`, `code_run`, `submission`, `submission_result`, `section_member`, `lesson_session` |
 | Redis | `rate:ai-ask:{userId}`·`rate:ai-rule:{userId}`(README '빈도 제한'), `ai:quota:{userId}:{yyyyMMdd}`(하루 질문 수) |
 | 스키마 변경 | **DB 변경 필요(결정 대기)**: 다음 번호 V 파일로 `ai_conversation.assignment_id` 추가('새로 만들거나 바꿀 DTO') |
