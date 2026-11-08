@@ -36,7 +36,7 @@
 | 공개 전 문제의 새 버전 초안 | 설계 문장('이미 초안이 있으면 그 초안 200')대로면 1번 초안을 200으로 돌려줌. 구현(11/7)은 공개 버전을 먼저 찾아 409 `PROBLEM_NOT_PUBLISHED`라 설계와 다름. 어느 쪽으로 할지 결정 대기(정하면 문서나 구현을 고침) | [problems.md](problems.md) |
 | **2주** | | |
 | 마감 뒤 제출 | 받고 `isLate = true`로 표시. 거부로 정하면 409 `ASSIGNMENT_CLOSED` 추가 | [execution.md](execution.md), [learning.md](learning.md) |
-| 시도 판정 | 직전 시도와 코드가 다를 때만 셈. 실행과 제출을 따로 비교하면 같은 코드로 실행 뒤 제출이 2회가 됨(AI 힌트 단계에 영향) | [execution.md](execution.md), [ai.md](ai.md) |
+| 시도 판정 | 직전 시도와 코드가 다를 때만 셈. 실행과 제출을 따로 비교하면 같은 코드로 실행 뒤 제출이 2회가 됨(AI 힌트 단계에 영향). AI-03 판정(실행 포함)은 실행·제출을 한 줄로 놓고 직전 것과 비교하고, 같은 코드 묶음에서 하나라도 실패면 실패 시도 하나로 셈 - 제안대로 구현(11/23), 결정 대기 | [execution.md](execution.md), [ai.md](ai.md) |
 | 숨김 케이스의 오류 정보 | 학생에게 상태만 보이고 오류 이름·줄·시간·메모리는 숨김 | [execution.md](execution.md) |
 | 출력 초과 | 새 상태 없이 `RUNTIME_ERROR` + `errorType = OutputLimitExceeded` | [execution.md](execution.md) |
 | Python 함수형 문제의 브라우저 실행 | (가) solve-view가 래퍼를 줌 (나) web이 언어별 래퍼를 가짐. 11/11 실행(`runner.py`)·11/12 조사 추적(`tracer.py`) 모두 (나)로 구현, 확인 대기 | [learning.md](learning.md) |
