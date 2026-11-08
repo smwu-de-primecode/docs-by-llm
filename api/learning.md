@@ -309,7 +309,7 @@
 | server → 학생 | `/user/queue/assignments` | `TRACK_CLOSED` | `assignmentId`, `track` | PRIMM-10 |
 
 - 알림을 받으면 웹은 `/api/me/assignments`(풀이 화면이면 `solve-view`)를 다시 받습니다. 기준은 REST입니다.
-- web 구현(11/23): 홈·풀이 화면이 각각 구독하고 연결될 때마다(홈) 다시 받습니다. 받으면 '도전 문제가 열렸어요 · 문제 이름'·'연습 문제가 목록에서 빠졌어요' 알림을 띄웁니다. 풀이 화면이 지금 보는 진로의 `TRACK_CLOSED`를 받으면 다시 받지 않고(409 가 되므로) 쓰던 화면 위에 '이제 풀 수 없어요' 띠와 원래 과제 링크를 보입니다.
+- web 구현(11/23): 홈·풀이 화면이 각각 구독하고 연결될 때마다(홈) 다시 받습니다. 받으면 '도전 문제가 열렸어요 · 문제 이름'·'연습 문제가 목록에서 빠졌어요' 알림을 띄웁니다. 풀이 화면이 지금 보는 진로의 `TRACK_CLOSED`를 받으면 다시 받지 않고(409 가 되므로) 쓰던 화면 위에 '이제 풀 수 없어요' 띠와 원래 과제 링크를 보입니다. 그 뒤 같은 진로의 `TRACK_OPENED`(선생님이 다시 배정)를 받으면 띠를 지우고 다시 받습니다(11/23 검토로 고침).
 - 구현(11/23): 형식은 [contracts/stomp/assignments.schema.json](../contracts/stomp/assignments.schema.json)이고 server `TrackNotifier`가 커밋 뒤 보냅니다. 실제로 열렸을 때(자동 배정 `INSERT`가 넣었거나 교사가 새로·다시 배정) 한 번, 이미 취소된 진로를 다시 취소하면 `TRACK_CLOSED`를 보내지 않습니다.
 - PRIMM-09 현재 단계 보고는 [dashboard.md](dashboard.md)의 활동 보고 메시지입니다. 교사 화면의 경로 갱신도 dashboard.md 묶음 메시지입니다.
 
