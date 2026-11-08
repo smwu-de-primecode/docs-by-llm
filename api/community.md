@@ -10,7 +10,7 @@
 | Redis | `rate:board:{userId}` (게시판 쓰기 빈도, README '빈도 제한') |
 | 스키마 변경 | 결정됨(11/18 사용자 결정): db-artifacts `V4__curation_section.sql`로 `curation.section_id`(원 분반, NOT NULL, FK `section`, 인덱스 `curation_section_idx`)를 더했습니다('결정과 이유') |
 | 주차 | 3주 (BOARD-09는 4주 조건부) |
-| 구현 상태 | 11/16: 질문 목록·작성·상세(BOARD-01·02)와 작성자 표시(`PostAuthors`), 숨긴 질문·답변 제외(BOARD-07 읽기 쪽). 모든 분반을 보는 관리자는 분반 구성원이 아니라 질문 경로가 403입니다(볼 수 없는 분반 404와 구분). 11/17: 답변·채택·공감(BOARD-03), 제출 게시판과 교사 공개·취소(BOARD-04). 11/18: 선정·선정 목록·하나(BOARD-05, 코드 잠금 BOARD-04), 신고·분반·관리자 신고 목록과 처리 기록·조치 없음 처리(BOARD-06·07), 숨김·복구(답변이면 질문 상태 다시 계산, 미처리 신고 `HIDDEN`, 감사 `POST_HIDDEN`·`POST_RESTORED`), 별명 표시 선정 코드 작성자 확인(감사 1행). 범위 판정은 `PostAccess` 한 곳(아래 '11/18 구현 메모'). 11/19 web: 학생 질문 목록(분반 고르기·찾기·연결 문제 거르기·KLAS 글 번호)·질문 쓰기(여러 문제 연결·코드 붙여 넣기·실명·익명)·질문 화면(공감·답변·채택·신고), 교사 게시판(질문·신고·처리 기록 탭, 숨기기·다시 보이기·조치 없이 끝내기·별명 표시 선정 코드 작성자 확인)·교사 질문 화면(아래 '11/19 구현 메모'). 11/22 web: 학생·교사 제출 게시판, 선정 창, 학생 '우수 코드'·교사 '선정 코드' 탭과 선정 코드 화면(아래 '11/22 구현 메모'). 뱃지는 4주 조건부 |
+| 구현 상태 | 11/16: 질문 목록·작성·상세(BOARD-01·02)와 작성자 표시(`PostAuthors`), 숨긴 질문·답변 제외(BOARD-07 읽기 쪽). 모든 분반을 보는 관리자는 분반 구성원이 아니라 질문 경로가 403입니다(볼 수 없는 분반 404와 구분). 11/17: 답변·채택·공감(BOARD-03), 제출 게시판과 교사 공개·취소(BOARD-04). 11/18: 선정·선정 목록·하나(BOARD-05, 코드 잠금 BOARD-04), 신고·분반·관리자 신고 목록과 처리 기록·조치 없음 처리(BOARD-06·07), 숨김·복구(답변이면 질문 상태 다시 계산, 미처리 신고 `HIDDEN`, 감사 `POST_HIDDEN`·`POST_RESTORED`), 별명 표시 선정 코드 작성자 확인(감사 1행). 범위 판정은 `PostAccess` 한 곳(아래 '11/18 구현 메모'). 11/19 web: 학생 질문 목록(분반 고르기·찾기·연결 문제 거르기·KLAS 글 번호)·질문 쓰기(여러 문제 연결·코드 붙여 넣기·실명·익명)·질문 화면(공감·답변·채택·신고), 교사 게시판(질문·신고·처리 기록 탭, 숨기기·다시 보이기·조치 없이 끝내기·별명 표시 선정 코드 작성자 확인)·교사 질문 화면(아래 '11/19 구현 메모'). 11/22 web: 학생·교사 제출 게시판, 선정 창, 학생 '우수 코드'·교사 '선정 코드' 탭과 선정 코드 화면(아래 '11/22 구현 메모'). 11/23: 뱃지 축소판(BOARD-09) - db-artifacts V7 기본 뱃지 시드 6개, 통과·채택·우수 코드 선정 커밋 뒤 자동 부여, `GET /api/me/badges`, `AuthorResponse.badges`, web 게시판 작성자 뱃지와 학생 내 메뉴의 내 뱃지(아래 '11/23 구현 메모'). 관리 화면(OPS-06)은 다음 단계 |
 
 ## 개요
 
@@ -56,6 +56,15 @@
 - 선정 창은 제출 판정으로 종류가 하나로 정해져 고르지 않습니다(통과 = 우수 코드, 판정된 오답 = 잦은 오답, '선정할 수 있는 제출'). 이유는 필수 500자, 공개 범위 기본 '이 분반', '작성자 이름 보이기' 기본 꺼짐이고 전체 공개면 꺼지고 막히며 '학교 밖 공개는 별명으로만 보여요'. 409 `PUBLIC_SHARING_CONSENT_REQUIRED`는 공개 범위 칸 오류로, `CURATION_DUPLICATE`·`SUBMISSION_NOT_CURATABLE`은 창 안 띠(server 문구)로 보입니다. 여는 곳은 교사 제출 게시판 카드와 대시보드 학생 상세의 제출 코드이고 담당 교사에게만 보입니다(조교는 server 403).
 - 학생 게시판은 '질문'·'우수 코드' 탭(`?tab=curations`, 안에서 전체·우수 코드·잦은 오답 거르기), 교사 게시판은 '선정 코드' 탭(숨김 배지)을 더했고 교사 탭은 주소 `?tab=`에 남아 뒤로 가기·새로 고침에도 유지됩니다. 선정 코드 화면(학생 `/s/board/curations/{id}`, 교사 `/t/sections/{id}/board/curations/{id}`)은 이유를 마크다운으로, `codeLocked`면 코드 대신 '이 문제를 통과하면 볼 수 있어요' 안내, 학생은 신고(`CURATION`), 원 분반 운영은 숨기기·다시 보이기(목록 카드는 링크라 화면에서)입니다.
 - 작성자를 숨긴 선정 코드는 교사·조교 화면에서 '익명'으로 보입니다(server 가 `name` null, '작성자 표시' 표대로 - 실명은 신고 카드의 작성자 확인으로). 목록의 이유 앞부분은 마크다운 원문 글자입니다.
+
+**11/23 구현 메모**(db-artifacts `V7__default_badges.sql`, server `community/service/BadgeAwards`·`BadgeService`·`PostAuthors`, web `src/board/AuthorBadges`·`MyBadgeList`)
+
+- 기본 뱃지는 V7 시드 6개입니다: `SOLVED_1`·`SOLVED_5`·`SOLVED_10`(통과한 기본 과제 1·5·10개), `HELPER_1`·`HELPER_3`(채택된 답변 1·3개), `EXEMPLARY_1`(우수 코드 선정 1번). 조건은 `{"metric", "op": ">=", "value"}`만 쓰고 기간·속도 지표는 없습니다. 지표·연산·기간은 '뱃지 부여'의 제안대로 구현(11/23), 결정 대기입니다(속도 지표 제외는 plan.md 2절 권장안).
+- 부여는 근거 이벤트 커밋 뒤 새 트랜잭션에서 그 학생만 다시 셉니다. `SubmissionJudged`는 learning 진행 갱신(통과 시각)이 먼저 돌도록 순서를 정했고(`ProgressUpdates`가 `@Order(HIGHEST_PRECEDENCE)`), 채택·우수 코드 선정은 community 이벤트 `BadgeEvidenceAdded`로 받습니다. 학생 계정만 받고(선생님 답변이 채택돼도 없음), `INSERT … ON CONFLICT (user_id, badge_id) DO NOTHING`이라 다시 통과하거나 동시에 판정해도 한 행입니다. `source_ref`에는 근거 하나(`submissionId`·`replyId`·`curationId`)를 남깁니다. 우수 코드 선정 수는 execution `acceptedSubmissionIds(userId)`(학생의 통과 제출 ID)로 센 숨기지 않은 우수 코드 선정입니다.
+- 키가 `metric`·`op`·`value` 밖이거나(`period` 포함) 연산이 `>=`가 아니거나 모르는 지표인 뱃지는 부여하지 않고 경고 로그를 남깁니다. 꺼진 뱃지(`is_active = false`)는 새로 부여하지 않고, 이미 받은 것은 내 뱃지에 그대로 보입니다.
+- `AuthorResponse.badges`는 학생이 실명으로 쓴 질문·답변과 이름을 보인 선정 코드에만 붙습니다(받은 최근 순). '게시판 별명 옆'(BOARD-09 문구)이 아니라 실명 옆에만 붙이는 것은 '결정과 이유'의 제안대로 구현(11/23), 결정 대기입니다. 익명 글은 분반 교사에게 실명(`REAL_NAME`)으로 가도 뱃지를 붙이지 않습니다(수용 기준 '익명 글에는 뱃지를 표시하지 않음'을 조회자와 무관하게 지킴 - 위 DTO 표의 'REAL_NAME 인 학생만'보다 좁음, 결정 대기). 선생님 글·별명 표시는 늘 `[]`입니다.
+- `UserBadgeResponse`는 기존 필드(`userId`·`badgeId`·`level`·`awardedAt`)에 `code`·`name`·`description`을 더했습니다. 내 뱃지는 받은 최근 순이고 학생이 아니면 빈 목록입니다.
+- web: 게시판 목록·질문 화면·답변·선정 코드 목록·화면의 작성자 이름 옆에 뱃지 칩(award 아이콘)을 둘까지 이름으로, 나머지는 '외 n개'(마우스를 올리면 이름)로 보입니다. 학생 프로필 화면이 없어 '내 뱃지'는 학생 앱 막대 내 메뉴의 이름 아래에 두었고 메뉴를 열 때마다 받습니다(위 표의 '쓰는 화면: 학생 프로필'과 다름).
 
 **선정 코드 공개 범위**
 
@@ -108,7 +117,7 @@
 | 선정 코드, `showAuthor = false`이거나 조회자가 다른 학교(관리자 포함) | `NICKNAME` · 별명 · null | `NICKNAME` · null · null |
 
 - **별명은 학생 조회자에게만 보내고, 실명·계정 ID·`submissionId`와 이어지지 않게 합니다.** 별명이 한 번 사람과 이어지면 그 사람의 익명 글이 모두 드러나기 때문입니다. 교사·조교·관리자는 별명이 필요 없고, 분반 운영은 제출 기록(`submissionId`·`userId`)으로 별명 표시 선정 코드의 작성자를 알 수 있으므로 별명을 받지 않습니다. 학생에게 가는 응답에는 여러 응답을 이을 공통 키(`submissionId`)를 싣지 않습니다.
-- 뱃지(4주 조건부)는 학생 작성자의 `REAL_NAME` 표시에만 붙입니다. 드문 뱃지도 별명을 사람과 잇는 단서가 되기 때문입니다(**요구사항 문구 확인 대기**: BOARD-09 '별명 옆'과 다름, '결정과 이유').
+- 뱃지(4주 조건부)는 학생 작성자의 `REAL_NAME` 표시에만 붙입니다. 드문 뱃지도 별명을 사람과 잇는 단서가 되기 때문입니다(**요구사항 문구 확인 대기**: BOARD-09 '별명 옆'과 다름, '결정과 이유'). 제안대로 구현(11/23), 결정 대기 - 분반 교사에게 실명으로 가는 익명 글에도 붙이지 않습니다('11/23 구현 메모').
 - 게시판에 싣는 실명은 identity `RealNames.display(userIds)`로 읽고 감사하지 않습니다(identity.md 실명 조회 규칙의 게시판 두 행). 교사 여부는 identity `Accounts.summaries(userIds, schoolId, schoolYear)`(학교·학년도는 기준 분반)의 `accountType`, 별명은 identity `Accounts.nicknames(userIds)`(identity가 별명을 실명·계정과 한 응답에 싣지 않으려고 따로 둠), 같은 학교 판정은 조회자 `LoginUser.schoolId`와 원 분반 `sectionInfo(sectionId).schoolId` 비교입니다.
 - 교사·조교 계정은 익명으로 쓸 수 없습니다(답변의 `isAnonymous: true`는 400). 익명 작성자의 실명은 `POST /api/posts/reveal-author`로만 봅니다.
 
@@ -326,14 +335,14 @@
 | --- | --- |
 | 응답 | 200 `ListResponse<UserBadgeResponse>`, `awardedAt` 내림차순 |
 | 규칙 | 뱃지 정의는 마이그레이션 시드입니다(관리 화면 OPS-06은 다음 단계). 게시판 이름 옆 표시는 `AuthorResponse.badges`입니다 |
-| 쓰는 화면 | 학생 프로필 |
+| 쓰는 화면 | 학생 프로필. 11/23 구현: 프로필 화면이 없어 학생 앱 막대 내 메뉴의 '내 뱃지'(아래 '11/23 구현 메모') |
 
 ### 뱃지 부여(server 작업, 4주 조건부)
 
 | 항목 | 규칙 |
 | --- | --- |
 | 대상 | 학생 계정, `is_active = true`인 뱃지 |
-| 지표(시드 `criteria.metric`) | `SOLVED_PROBLEMS`(통과한 기본 과제 수, learning `passedCount(userId)`), `ACCEPTED_REPLIES`(채택된 답변 수, 숨긴 답변 제외), `EXEMPLARY_SELECTED`(우수 코드 선정 수, 숨긴 선정 제외). 연산은 `>=`만, 기간은 쓰지 않습니다(제안). 속도 지표는 넣지 않습니다(plan.md 2절 권장안, 결정 대기) |
+| 지표(시드 `criteria.metric`) | `SOLVED_PROBLEMS`(통과한 기본 과제 수, learning `passedCount(userId)`), `ACCEPTED_REPLIES`(채택된 답변 수, 숨긴 답변 제외), `EXEMPLARY_SELECTED`(우수 코드 선정 수, 숨긴 선정 제외). 연산은 `>=`만, 기간은 쓰지 않습니다(제안). 속도 지표는 넣지 않습니다(plan.md 2절 권장안, 결정 대기). 제안대로 구현(11/23, V7 시드), 결정 대기 |
 | 판정 시점 | execution `SubmissionJudged`(`ACCEPTED`), 채택, 선정이 커밋된 뒤 그 학생만 다시 셉니다(`AFTER_COMMIT`) |
 | 한 번만 | `INSERT … ON CONFLICT (user_id, badge_id) DO NOTHING`. `level`은 1 |
 | 모르는 지표 | 부여하지 않고 경고 로그를 남깁니다(시드 실수 방어) |
@@ -474,7 +483,7 @@
 | `loginId` | String |
 | `realName` | String |
 
-**`UserBadgeResponse`** (필드 추가, 4주 조건부): `code` String, `name` String, `description` String
+**`UserBadgeResponse`** (필드 추가, 4주 조건부): `code` String, `name` String, `description` String. 11/23 구현(기존 `userId`·`badgeId`·`level`·`awardedAt` 유지)
 
 **새 열거형** `AuthorDisplayKind`: `REAL_NAME`, `NICKNAME`. 대상 종류는 기존 `ReportTargetType`을 신고·숨김·작성자 확인이 함께 씁니다.
 
@@ -520,7 +529,7 @@
 | --- | --- |
 | 익명 질문·답변은 분반 교사에게 실명(응답마다 감사), 학생에게 별명, 조교·관리자에게 '익명' | 요구사항 BOARD-02 그대로(11/16 사용자 결정 - 이전 설계의 '작성자 확인으로만'을 바꿈). 조교는 작성자 확인 권한(`ANONYMOUS_AUTHOR_REVEAL`)이 없어 이름 없이 받음(README 권한 키 표). 교사에게 별명을 보내지 않으므로 별명 표시 선정 코드와 익명 글이 이어지지 않음. 목록을 볼 때마다 감사가 쌓이는 것은 받아들임(응답 하나에 1행, `question.is_anonymous` 주석 '교사에게는 항상 실명'과 같은 뜻) |
 | 별명은 학생에게만, 학생 응답에 `submissionId` 없음, 제출 게시판 항목에 작성자 없음 | 별명이 한 번 사람과 이어지면 그 사람의 익명 글이 모두 드러남. 응답 하나가 아니라 여러 응답(제출 게시판, 실명 표시 선정 코드)을 이어 봐도 공통 키가 없어야 함 |
-| 뱃지는 학생의 실명 표시에만 | 드문 뱃지가 별명을 사람과 잇는 단서가 됨. **요구사항 문구 확인 대기**: BOARD-09 '게시판 별명 옆'과 다름. 제안 문구 '게시판 작성자 이름(실명 표시) 옆, 별명·익명 표시에는 붙이지 않음' |
+| 뱃지는 학생의 실명 표시에만 | 드문 뱃지가 별명을 사람과 잇는 단서가 됨. **요구사항 문구 확인 대기**: BOARD-09 '게시판 별명 옆'과 다름. 제안 문구 '게시판 작성자 이름(실명 표시) 옆, 별명·익명 표시에는 붙이지 않음'. 제안대로 구현(11/23), 결정 대기 |
 | 실명 글은 학생에게도 실명 | 작성자가 고른 공개. 별명으로 보이면 위 규칙이 깨짐 |
 | 작성자를 `AuthorResponse` 하나로 | 질문·답변·선정·신고 대상의 표시를 한 함수에서 정해, 학생 응답의 실명 누출을 한 곳에서 테스트 |
 | 신고·숨김·복구·작성자 확인은 `POST /api/reports`·`POST /api/posts/{동사}`에 본문 `(targetType, targetId)` | README '경로와 메서드'의 여러 종류 대상 예외. 대상별 경로면 9개 |

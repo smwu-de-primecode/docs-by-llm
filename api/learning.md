@@ -233,7 +233,7 @@
 | `findSectionAssignment(sectionId, assignmentId)` | lesson(LIVE-04), dashboard(활동 보고), ai(규칙 저장) | 같은 분반 과제인지와 공개 여부 |
 | `isAssignedToOperatedSection(userId, problemVersionId)` | problems(출제 화면 '분반 과제 문제' 범위) | 호출자가 분반 운영인 분반에 그 버전이 과제 또는 진로 대상으로 배정됐는지 |
 | `hasPassed(userId, assignmentId)` | community(BOARD-04 `AFTER_SOLVE`, BOARD-09) | MAIN `passedAt` 유무 |
-| `passedCount(userId)` | community(BOARD-09 뱃지 지표 `SOLVED_PROBLEMS`, 4주 조건부) | 그 학생의 MAIN `passedAt`이 있는 과제 수(진로 제외) |
+| `passedCount(userId)` | community(BOARD-09 뱃지 지표 `SOLVED_PROBLEMS`, 4주 조건부) | 그 학생의 MAIN `passedAt`이 있는 과제 수(진로 제외). 11/23 구현 |
 | `progressOf(sectionId)` | dashboard(DASH-01 진행률, 학생별 경로) | 학생별 통과 과제 수·공개 과제 수, 과제별 진로 |
 | `studentProgress(sectionId, userId)` | dashboard(DASH-02 학생 상세) | 분반 과제 전체(공개 전 포함, `seq` 순)와 그 학생의 MAIN·진로 행(취소 포함). 이동·탈퇴 학생도 이 분반 과제만 |
 | `setBoardReleasedAt(assignmentId, at)` | community(BOARD-04 교사 공개·되돌리기) | `at`(null이면 되돌림)을 저장한 `AssignmentResponse` |
