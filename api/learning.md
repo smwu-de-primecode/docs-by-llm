@@ -74,7 +74,7 @@
 
 #### DELETE `/api/assignments/{assignmentId}`
 
-- 204. 학생 진행 행, 활동 응답(`activity_response.assignment_id`, db-artifacts V2), 제출(execution `hasSubmissions(assignmentId)`), 수업 기록(`lesson_state_log.assignment_id`, LIVE-04 원격 열기) 중 하나라도 있으면 409 `ASSIGNMENT_IN_USE`. 수업 기록은 lesson 서비스가 없어 외래 키 위반으로 알아내고, 외래 키 위반은 모두 같은 코드로 바꿉니다.
+- 204. 학생 진행 행, 활동 응답(`activity_response.assignment_id`, db-artifacts V2), 제출(execution `hasSubmissions(assignmentId)`), 수업 기록(`lesson_state_log.assignment_id`, LIVE-04 원격 열기), AI 대화(`ai_conversation.assignment_id`, db-artifacts V6) 중 하나라도 있으면 409 `ASSIGNMENT_IN_USE`. 수업 기록은 lesson 서비스가 없어 외래 키 위반으로 알아내고, 외래 키 위반은 모두 같은 코드로 바꿉니다.
 - 함께 지우는 것(학생 기록이 아닌 설정): 이 과제의 `assignment_branch_rule`, 과제별 AI 힌트 규칙(ai 서비스 `deleteAssignmentRules(assignmentId)` 호출, [ai.md](ai.md) - AI 영역과 함께 넣음, 11/12 구현에는 아직 없음).
 - 학생 기록이 있는 과제를 학생 화면에서 치우려면 공개일을 미룹니다(숨김 컬럼은 '확장 지점').
 
@@ -278,7 +278,7 @@
 | 범위 | 목록은 분반 운영과 모든 분반을 보는 관리자(`SectionAccess.requireRole(..., withManager = true)` - 명단 조회와 같음), 바꾸기는 `ASSIGNMENT_MANAGE`(담당 교사, 관리자는 키가 없어 403) |
 | 배정할 버전 | problems `AssignableVersions.requireAssignable`(위 `findUsableVersion`): 볼 수 없는 버전(남의 초안·범위 밖)은 404, 볼 수 있지만 공개 전(본인 초안)이면 409 `PROBLEM_NOT_PUBLISHED`. 목록의 제목·버전 번호는 `summaries`(위 `problemSummaries`) |
 | 순서 | 분반 과제 행을 잠그고(`SELECT … FOR UPDATE`) 목록 순서대로 1부터 다시 매깁니다. 배정의 `seq`가 null이면 그때의 가장 큰 `seq` + 1 |
-| 해제 | 진로 규칙을 지운 뒤 과제 행을 지우고, 외래 키 위반(진행·활동 응답·제출·수업 기록)은 모두 409 `ASSIGNMENT_IN_USE` |
+| 해제 | 진로 규칙을 지운 뒤 과제 행을 지우고, 외래 키 위반(진행·활동 응답·제출·수업 기록·AI 대화)은 모두 409 `ASSIGNMENT_IN_USE` |
 | 응답 | `SectionAssignmentResponse`에 `branchRules`는 아직 없습니다(PRIMM-10과 함께 더함 - 응답 필드 추가는 호환) |
 | web | 교사 분반 과제 화면 `/t/sections/:sectionId/assignments`(순서·기간·연 학생·통과 학생 수, 위아래 옮기면 바로 순서 저장, 과제 배정 창은 문제 목록 API의 `publishedVersionId`로 고름, 기간 바꾸기, 배정 해제). 조교·관리자는 보기만 |
 
@@ -406,7 +406,7 @@
 | --- | --- | --- | --- |
 | `ASSIGNMENT_DUPLICATE` | 409 | 이 분반에 이미 배정한 문제예요. | 같은 분반에 같은 문제 버전을 다시 배정 |
 | `ASSIGNMENT_ORDER_MISMATCH` | 409 | 과제 목록이 바뀌었어요. 새로 고친 뒤 다시 정렬해 주세요. | 순서 목록이 분반의 지금 과제와 다름 |
-| `ASSIGNMENT_IN_USE` | 409 | 학생 기록이 있는 과제는 배정을 해제할 수 없어요. 공개일을 미뤄 숨길 수 있어요. | 진행·활동 응답·제출·수업 기록이 있는 과제 해제 |
+| `ASSIGNMENT_IN_USE` | 409 | 학생 기록이 있는 과제는 배정을 해제할 수 없어요. 공개일을 미뤄 숨길 수 있어요. | 진행·활동 응답·제출·수업 기록·AI 대화가 있는 과제 해제 |
 | `BRANCH_RULE_IN_USE` | 409 | 이 문제를 받은 학생이 있어 바꿀 수 없어요. 먼저 배정을 취소해 주세요. | 배정 학생이 있는 진로의 대상 변경·삭제 |
 | `BRANCH_RULE_MISSING` | 409 | 먼저 이 과제의 심화·보충 문제를 정해 주세요. | 규칙 없는 진로에 직접 배정 |
 | `TRACK_NOT_CANCELLABLE` | 409 | 기본 과제는 취소할 수 없어요. | MAIN 행 취소 |

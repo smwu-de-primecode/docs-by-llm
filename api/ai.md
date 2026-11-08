@@ -9,7 +9,7 @@
 | 모델 | Anthropic Claude Haiku 5.5(`claude-haiku-5-5`, 11/22 사용자 결정). 모델 이름은 server 설정이고 계약에 드러내지 않습니다 |
 | 관련 테이블 | 쓰기 `ai_conversation`, `ai_message`, `ai_feedback_rule` / 읽기(다른 패키지 서비스로) `assignment`, `problem_version`, `test_case`, `code_document`, `code_run`, `submission`, `submission_result`, `section_member`, `lesson_session` |
 | Redis | `rate:ai-ask:{userId}`·`rate:ai-rule:{userId}`(README '빈도 제한'), `ai:quota:{userId}:{yyyyMMdd}`(하루 질문 수) |
-| 스키마 변경 | **DB 변경 필요(결정 대기)**: 다음 번호 V 파일로 `ai_conversation.assignment_id` 추가('새로 만들거나 바꿀 DTO') |
+| 스키마 변경 | 결정됨(11/22 사용자 결정): db-artifacts `V6__ai_conversation_assignment.sql`로 `ai_conversation.assignment_id`(NOT NULL, FK `assignment`, 인덱스 `ai_conversation_assignment_user_idx`)를 더했고 server `AiConversation.assignmentId`도 넣었습니다('새로 만들거나 바꿀 DTO') |
 | 주차 | 4주 조건부(3주차 게이트 통과 시). AI-01을 내보내면 AI-02~06도 같은 배포에 넣습니다 |
 
 ## 개요
@@ -22,7 +22,7 @@
 
 ### 범위
 
-- 대화의 범위는 대화가 속한 과제(`ai_conversation.assignment_id`, **DB 변경 필요(결정 대기)**)의 분반입니다. 대화 주인과 그 분반의 분반 운영만 볼 수 있고, 다른 학생·다른 분반 교사·플랫폼 관리자는 404입니다(SEC-08, 명세 '플랫폼 관리자는 AI 대화를 일상적으로 조회하지 않음').
+- 대화의 범위는 대화가 속한 과제(`ai_conversation.assignment_id`, db-artifacts V6 - 11/22 사용자 결정)의 분반입니다. 대화 주인과 그 분반의 분반 운영만 볼 수 있고, 다른 학생·다른 분반 교사·플랫폼 관리자는 404입니다(SEC-08, 명세 '플랫폼 관리자는 AI 대화를 일상적으로 조회하지 않음').
 - 학생 동작(대화 만들기, 질문)을 분반 운영이 부르면 403, 교사용 경로(분반 대화 목록, 규칙)를 그 분반 학생이 부르면 403입니다. 분반을 볼 수 없으면(구성원도 관리자도 아님) 어느 경로든 404, 플랫폼 관리자가 분반 경로를 부르면 403입니다(organization `SectionAccess.require(user, sectionId, 범위)`). 대화 하나를 가리키는 경로는 위대로 관리자에게도 404입니다.
 - 분반을 떠나거나 옮긴 학생의 대화는 원래 분반에 남습니다(ADM-09). 본인은 계속 볼 수 있지만 질문은 할 수 없습니다(404).
 
@@ -288,7 +288,7 @@
 
 ## 새로 만들거나 바꿀 DTO
 
-**스키마·엔티티(바뀜).** **DB 변경 필요(결정 대기)**: db-artifacts에 다음 번호 V 파일로 먼저 넣습니다(11/11 결정 - 적용된 V1은 고치지 않음, `schema_check.mjs` 검사 추가).
+**스키마·엔티티(바뀜).** 결정됨(11/22 사용자 결정): db-artifacts `V6__ai_conversation_assignment.sql`(검사 3건 추가)와 server `AiConversation.assignmentId`로 넣었습니다(11/11 결정대로 적용된 V1은 고치지 않음).
 
 | 대상 | 바뀌는 점 | 이유 |
 | --- | --- | --- |
@@ -407,7 +407,7 @@
 | `compiledRule`은 열거형·정수만 | 교사 문장이 학생 프롬프트에 들어가지 않고, DTO 검증만으로 끝납니다 |
 | 미리보기와 저장을 나누고, 저장은 다시 변환하지 않음 | 교사가 확인한 값이 그대로 집행됩니다(AI-03 '교사가 확인한 규칙대로만') |
 | 시도 수는 질문마다 execution 조회로 셈 | 저장하지 않으므로 이벤트 누락·중복에 흔들리지 않고 판정이 결정적입니다 |
-| `ai_conversation.assignment_id` 추가(**DB 변경 필요(결정 대기)**) | 과제별 규칙과 분반 범위를 대화에서 바로 찾고, 분반 이동 뒤에도 기록이 원래 분반에 남습니다(ADM-09) |
+| `ai_conversation.assignment_id` 추가(11/22 사용자 결정, db-artifacts V6) | 과제별 규칙과 분반 범위를 대화에서 바로 찾고, 분반 이동 뒤에도 기록이 원래 분반에 남습니다(ADM-09) |
 | 대화당 질문 상한, 메시지는 페이지 없이 전부 | 채팅 화면이 '이전 더 보기' 없이 한 번에 그리고, LLM 맥락도 짧게 유지됩니다 |
 | 1분 빈도는 429(기록 없음), 하루 한도는 거절 기록 | 몰아치는 요청으로 기록이 늘지 않게 하면서, AI-05의 '안내하고 거절'을 교사가 볼 수 있게 남깁니다 |
 | 학생에게 `blockedReason`·`hintLevel`을 숨김 | 판정 범주를 알면 우회 시도에 쓰이고, 힌트 단계는 교사 규칙에 딸린 운영 정보입니다. 학생은 안내 문구로 충분합니다 |
