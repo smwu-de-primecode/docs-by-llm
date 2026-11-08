@@ -299,7 +299,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 
 | 변경 | 내용 | 관련 요구사항 |
 | --- | --- | --- |
-| AI 대화 구조 | `ai_feedback`을 `ai_conversation`(학생·문제 버전·차시)과 `ai_message`(역할, 내용, 차단 여부와 사유, 토큰 수)로 바꿈 | AI-01, AI-02, AI-04 |
+| AI 대화 구조 | `ai_feedback`을 `ai_conversation`(학생·문제 버전·차시, 과제는 V6 - 11/22 사용자 결정)과 `ai_message`(역할, 내용, 차단 여부와 사유, 토큰 수)로 바꿈 | AI-01, AI-02, AI-04 |
 | 일괄 작업 기록 | `bulk_job` 추가: 작업 유형(계정 생성·학년도 전환), 파일 키, 멱등 키, 상태, 행별 결과(JSONB) | ADM-03, ADM-04 |
 | 계정 생성자 | `app_user.created_by` 추가. 교사가 관리할 수 있는 학생 범위를 판단하는 데 사용 | ADM-05 |
 | 과목 책임·복제·마감 | `subject`에 `created_by`, `copied_from_subject_id`, `archived_at` 추가. `section.archived_at`은 분반 마감으로 사용 | ADM-06, ADM-10, ADM-11 |
