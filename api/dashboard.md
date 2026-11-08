@@ -31,8 +31,8 @@
 
 | 메서드 | 경로 | 하는 일 | 권한 | 요구사항 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/sections/{sectionId}/dashboard` | 대시보드 스냅샷(학생 타일 전체) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-01·06·08, PRIMM-09 | 3주(11/18 구현, `tracks`는 4주 조건부) |
-| GET | `/api/sections/{sectionId}/student-details/{userId}` | 학생 상세 묶음 | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02·04·08·09 | 3주(11/20 구현, `tracks`는 4주 조건부) |
+| GET | `/api/sections/{sectionId}/dashboard` | 대시보드 스냅샷(학생 타일 전체) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-01·06·08, PRIMM-09·10 | 3주(11/18 구현, `tracks`는 4주 조건부 - 구현(11/23)) |
+| GET | `/api/sections/{sectionId}/student-details/{userId}` | 학생 상세 묶음 | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-02·04·08·09, PRIMM-10 | 3주(11/20 구현, `tracks`는 4주 조건부 - 구현(11/23)) |
 | GET | `/api/sections/{sectionId}/alerts` | 확인 필요 신호 목록(페이지) | `CLASS_RECORD_VIEW` @ 분반 운영 | DASH-03·05·06·09 | 3주(11/19 구현) |
 | POST | `/api/alerts/{alertId}/review` | 신호 검토 기록 | `CLASS_RECORD_VIEW` @ 신호 차시의 분반 운영 | DASH-09 | 3주(11/20 구현) |
 
@@ -114,6 +114,13 @@
 - 상태 6종은 web 화면만 바꿨습니다(server 그대로). 01 수업 전: 빈 상태 '아직 수업을 시작하지 않았어요'와 '수업 시작하기'(담당 교사·조교, lesson 차시 시작 뒤 스냅샷 다시 받기, 409 도 다시 받기) 아래 진행률 타일. 위 '차시가 없을 때'의 안내 띠를 이 빈 상태로 바꿨고, '미검토 신호 링크'는 신호 목록 화면이 없어 넣지 않았습니다. 02 시작했지만 아무도 접속하지 않음: 전체 보기에서 접속 0명이면 격자 대신 '아직 아무도 들어오지 않았어요'(오프라인 거르기로 타일을 볼 수 있음). 03 거른 결과 없음: 거르기 세그먼트(전체·확인 필요·오프라인 - 상태 대지의 세 개, 본 대지의 '반응 없음·이탈'과 정렬은 넣지 않음)와 빈 상태·'전체 학생 보기'. 디자인 문구의 '왼쪽 메뉴에 숫자로'는 탐색 막대에 숫자가 없어 '위의 확인 필요 숫자로'로 바꿨습니다. 04 분반을 옮긴 학생: 명단을 `includeLeft=true`로 받아(남은 신호의 이름도 보이게) 수업 시작 뒤 분반에서 빠진 학생을 '분반에서 빠짐 · 기록 유지' 타일과 안내 한 줄로 보이고 인원 수에서는 뺍니다. 옮긴 분반 이름은 명단 응답에 없어 쓰지 않았습니다. 05 불러오는 중: 타일 모양 뼈대. 06 교사 쪽 연결이 끊김: '연결이 끊겼어요 · 학생 상태는 시:분 기준이에요' 띠, 다시 연결되면 위 '부르는 때'대로 스냅샷·신호를 다시 받고 알립니다. 대지의 ClassControl(반영 인원·버전)은 대시보드 위에 두지 않았고(수업 화면에 있음), 학생별 반영 확인 API 가 없어 `synced`·`total`도 그리지 않았습니다.
 - 봇 리허설(로컬 맥, 서버 한 대): 2초 작업은 바뀐 학생이 있을 때만 보내므로, 평소에는 10초 구간 기록이 모든 보고 학생을 바뀐 학생으로 넣어 10초마다 32명 묶음이 오고(키 입력만 한 반응은 바뀐 학생이 아님 - 위 활동 보고 Lua), 화면 모드를 바꾸면 학생들의 즉시 보고로 다음 2초 묶음에 30명이 옵니다. 묶음을 받은 지연은 p50 2~4ms·최대 9ms였습니다.
 
+**11/23 구현 메모(PRIMM-10 학생별 경로)**
+
+- 학생별 경로(기본·심화·보충)는 타일 `tracks`(취소 안 된 진로 행, 빈 목록이면 기본)와 학생 상세 `assignments[].tracks`(취소 포함)입니다. 위 표의 learning `progressOf(sectionId)`는 따로 만들지 않고 기존 assignment `StudentAssignments.passedCounts`(진행률)에 `tracks`(학생 ID → 그 분반 과제의 열린 진로 행, 공개 전 과제 포함)를 더해 스냅샷·2초 묶음이 같은 함수(`DashboardTiles.tiles`)로 씁니다. 학생 상세는 기존 `studentProgress`가 진로 행을 이미 담고 있었습니다.
+- monitoring `ProgressActivity`가 learning `AssignmentProgressChanged`(통과·시도 수가 바뀜)·`StudentTrackChanged`(진로 열림·취소)를 커밋 뒤 받아, 그 분반에 진행 중 차시가 있으면 학생을 `dirty`에 넣습니다(다음 2초 묶음). 두 이벤트에 `sectionId`를 실었습니다(learning.md '맞춤 진로 구현'). 차시가 없으면 넣지 않고 스냅샷을 다시 받을 때 보입니다.
+- 형식은 [contracts/stomp/dashboard.schema.json](../contracts/stomp/dashboard.schema.json)의 타일 `tracks`(`AssignmentProgressResponse` 모양)입니다. 학생에게는 대시보드 채널을 주지 않으므로 교사 전용 이름(`ENRICH`·`REMEDIAL`)을 그대로 씁니다.
+- 확인은 server `TrackDashboardApiTest`(자동 보충·교사 배정 심화·다른 학생의 통과가 묶음에 오고, 스냅샷 경로, 취소 뒤 타일에서 빠지고 학생 상세에는 취소 포함으로 남음)입니다.
+
 ### Redis 키
 
 모두 `monitoring`이 씁니다. 차시 키는 TTL 12시간(lesson.md와 같음, 쓸 때마다 갱신)이고 차시가 끝나면 지웁니다.
@@ -181,8 +188,8 @@
 | `LessonEndedEvent`(lesson) | 남은 구간 기록, 차시 키 삭제 |
 | `SubmissionAccepted`(execution) | `lessonId`가 있으면 `events.submits` +1, 반응, `FREQUENT_SUBMISSION` 판정 |
 | `CodeRunRecorded`(execution) | `lessonId`가 있으면(브라우저·서버 실행) `events.runs` +1, 반응 |
-| `AssignmentProgressChanged`(learning) | 그 학생을 바뀐 학생으로(진행률). 진행률은 이것으로만 받고 `SubmissionJudged`는 받지 않음(learning이 반영한 뒤라야 값이 맞음). 미구현(PRIMM-10 과 함께 - learning 이 아직 내지 않음) |
-| `StudentTrackChanged`(learning, 4주 조건부) | 그 학생을 바뀐 학생으로(경로) |
+| `AssignmentProgressChanged`(learning) | 그 학생을 바뀐 학생으로(진행률). 진행률은 이것으로만 받고 `SubmissionJudged`는 받지 않음(learning이 반영한 뒤라야 값이 맞음). 구현(11/23, PRIMM-10 과 함께 - monitoring `ProgressActivity`) |
+| `StudentTrackChanged`(learning, 4주 조건부) | 그 학생을 바뀐 학생으로(경로). 구현(11/23, `ProgressActivity`) |
 | `SectionMembershipChanged`(organization), 학생 역할 | `DASHBOARD_ROSTER_CHANGED` 전송(ADM-09) |
 
 ### 대시보드 스냅샷 `GET /api/sections/{sectionId}/dashboard`
@@ -202,7 +209,7 @@
 | `focusLostSeconds` | 이 차시 `activity_event_summary`의 합(DASH-08) |
 | `passedAssignmentCount`, 위의 `assignmentCount` | learning `progressOf(sectionId)`. 공개된 과제 중 MAIN 통과 수(학생 홈 진행률과 같은 기준) |
 | `openAlerts` | 이 차시 미검토 신호의 종류(중복 없이). `FREQUENT_SUBMISSION`이 있으면 '반복 제출'(DASH-01) |
-| `tracks` | learning `progressOf(sectionId)`의 열린·취소 안 된 진로(4주 조건부, 그전에는 빈 목록) |
+| `tracks` | learning `progressOf(sectionId)`의 열린·취소 안 된 진로(4주 조건부, 구현(11/23) - 아래 '11/23 구현 메모') |
 
 ### 학생 상세 `GET /api/sections/{sectionId}/student-details/{userId}`
 
@@ -327,7 +334,7 @@
 | `activeSeconds` | Int | 이 차시 참여 시간(반응이 있던 10초 구간 수 × 10) |
 | `focusLostSeconds` | Int | 이 차시 화면 이탈 합계(DASH-08) |
 | `openAlerts` | `List<AlertType>` | 이 차시 미검토 신호 종류 |
-| `tracks` | `List<AssignmentProgressResponse>` | 열린·취소 안 된 `ENRICH`·`REMEDIAL` 행(4주 조건부) |
+| `tracks` | `List<AssignmentProgressResponse>` | 열린·취소 안 된 `ENRICH`·`REMEDIAL` 행(4주 조건부, 구현(11/23)) |
 
 **`StudentDetailResponse`(새)**
 
@@ -363,7 +370,7 @@
 | `problemTitle` | String | 과제 문제 버전의 제목(problems `problemSummaries(problemVersionIds)`) |
 | `status` | `ProgressStatus` | MAIN 기준, learning 홈 상태와 같은 규칙 |
 | `main` | `AssignmentProgressResponse?` | MAIN 행(처음 연 시각·통과 시각·시도 수). 연 적 없으면 `null` |
-| `tracks` | `List<AssignmentProgressResponse>` | `ENRICH`·`REMEDIAL` 행(취소 포함, 4주 조건부) |
+| `tracks` | `List<AssignmentProgressResponse>` | `ENRICH`·`REMEDIAL` 행(취소 포함, 4주 조건부, 구현(11/23)) |
 
 **바꾸는 것**
 
