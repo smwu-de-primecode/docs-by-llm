@@ -120,6 +120,7 @@
 - monitoring `ProgressActivity`가 learning `AssignmentProgressChanged`(통과·시도 수가 바뀜)·`StudentTrackChanged`(진로 열림·취소)를 커밋 뒤 받아, 그 분반에 진행 중 차시가 있으면 학생을 `dirty`에 넣습니다(다음 2초 묶음). 두 이벤트에 `sectionId`를 실었습니다(learning.md '맞춤 진로 구현'). 차시가 없으면 넣지 않고 스냅샷을 다시 받을 때 보입니다.
 - 형식은 [contracts/stomp/dashboard.schema.json](../contracts/stomp/dashboard.schema.json)의 타일 `tracks`(`AssignmentProgressResponse` 모양)입니다. 학생에게는 대시보드 채널을 주지 않으므로 교사 전용 이름(`ENRICH`·`REMEDIAL`)을 그대로 씁니다.
 - 확인은 server `TrackDashboardApiTest`(자동 보충·교사 배정 심화·다른 학생의 통과가 묶음에 오고, 스냅샷 경로, 취소 뒤 타일에서 빠지고 학생 상세에는 취소 포함으로 남음)입니다.
+- web(11/23): 타일 아래 '경로' 줄에 갈래 아이콘 배지(열린 진로가 없으면 테두리만 '기본', 있으면 '심화'·'보충')를 그립니다. 확인 필요 신호는 주의 색 칩·타일 테두리라 모양이 다릅니다. 학생 상세는 과제별 진행 줄 아래 진로마다 '심화 · 통과'·'보충 · 취소됨' 배지입니다(web `DashboardPage.test`·`StudentDetailPanel.test`).
 
 ### Redis 키
 
