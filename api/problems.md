@@ -108,6 +108,7 @@
 | `validateInput(problemVersionId, input)` | execution(`server-runs`의 `stdinData`) | FUNCTION이면 테스트케이스 `inputData`와 같은 검사(인자 JSON 배열, 길이 = 매개변수 수, 원소마다 추상 타입) 결과. STDIO는 검사 없음 |
 | `startVerification(problemVersionId, jobId)` | execution(검증 작업을 꺼낼 때) | Redis 작업 ID가 같으면 상태를 `RUNNING`으로 바꾸고 `gradingInput`과 같은 값, 다르면(더 새 작업이 있음) null이고 execution은 작업을 버림 |
 | `finishVerification(problemVersionId, jobId, solutions[])` | execution(검증 작업을 끝냈을 때, 11/10) | 없음. 위 'POST verify'의 반영과 알림 |
+| `TemplateProblems.practiceProblems()`·`practiceProblem(problemId)`·`problemIdsOf(versionIds)`·`versionIdsOf(problemId)`·`makeTasks(versionId)`(11/23 구현) | practice(자유 연습, PRAC-01·02) | 연습 문제(보관하지 않은 템플릿의 최신 공개 버전 중 활동이 모두 `MAKE`, 허용 ∩ 켜진 언어가 있는 것)와 그 버전·난이도·태그·언어, 버전 → 문제 ID, 문제의 버전 ID, 제작 활동 할 일(정답 없음). → [practice.md](practice.md) |
 
 - 구현(11/10): `gradingInput`·`validateInput`은 `GradingInputService`(`gradingInput`·`isValidInput`), `startVerification`·`finishVerification`은 `ProblemVerificationService`이고 셋 다 버전 행을 잠가 접수와 차례로 처리합니다.
 

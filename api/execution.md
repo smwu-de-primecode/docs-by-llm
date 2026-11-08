@@ -284,6 +284,8 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | `latestAccepted(assignmentId, problemVersionId)` | community(제출 게시판) | 학생마다 가장 최근 `ACCEPTED` 제출 1건(코드 포함) |
 | `submissions(ids)` | community(우수 코드·잦은 오답 선정, 선정 코드 보기) | 제출(코드, 언어, 상태, 과제, 문제 버전) |
 | `enqueueVerification(problemVersionId, jobId)` | problems(JUDGE-03 검증 접수) | 없음. `exec:queue:grade` 맨 뒤에 `verification:{problemVersionId}:{jobId}` 추가 |
+| `createPracticeSubmission`·`createPracticeServerRun`·`recordPracticeBrowserRun`(11/23 구현) | practice(자유 연습 실행·제출, PRAC-02) | 과제 경로와 같은 언어 검사(`ExecutionTargets.requireVersion`)·빈도·학생당 대기 1건·멱등 키·대기열로 접수하되 `assignment_id`·`session_id` NULL, 단계 `MAKE`, `SubmissionAccepted`·`CodeRunRecorded` 없음. 학생·잠금·연습 문제·최신 버전은 practice가 먼저 봄. → [practice.md](practice.md) |
+| `myPracticeSubmissions(userId, versionIds, page, size)`·`acceptedProblemVersionIds(userId)`·`practiceProblemVersionIds(userId)`(11/23 구현) | practice(내 연습 제출, 목록 상태 PRAC-01·03) | 그 버전들의 과제 밖 제출(최근 순 페이지), 통과 제출이 있는 버전(과제·연습 모두), 연습 제출이 있는 버전 |
 
 ### 서버 내부 이벤트
 

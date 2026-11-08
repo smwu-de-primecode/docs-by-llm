@@ -199,6 +199,7 @@
 | `latestLessonId(sectionId)` | 분반의 가장 최근 차시(진행 중이면 그 차시), 없으면 `null` | dashboard(학생 상세의 기본 차시) |
 | `lessonIdsOf(sectionId)` | 분반의 차시 ID 전체(끝난 차시 포함) | dashboard(신호 목록·미검토 신호 수·학생 상세 신호의 분반 범위) |
 | `lessonInfo(lessonId)` | `lesson`(`LessonSessionResponse`: `sectionId`, `endedAt`)과 진행 중일 때만 `state`(`LessonStateResponse`: `screenMode`, `changedAt` 등, Redis 키가 없으면 '상태 저장과 복구'대로 채움). 없는 차시면 `null` | workspace(차시 읽기), dashboard(`INACTIVE` 판정 DASH-06, 활동 보고·`?lessonId=`·신호 검토의 범위 검사) |
+| `isControlLocked(sectionIds)`(11/23 구현) | 분반들의 진행 중 차시 중 수업 상태가 조작 잠금(`controlLocked = true`, 화면 모드 무관)인 것이 있는지. 요청마다 `currentState`로 읽음 | practice(자유 연습 수업 잠금 PRAC-06, → [practice.md](practice.md)) |
 | `currentState(lessonId)`(11/19 구현) | 진행 중 차시의 현재 상태(`LessonStateResponse`, Redis 키가 없으면 '상태 저장과 복구'대로 채움). 구현은 `lessonInfo`가 상태를 싣지 않고 이것을 따로 둠 | lesson 현재 차시·상태 변경, dashboard(`INACTIVE` 판정 DASH-06) |
 | `LessonStartedEvent`·`LessonEndedEvent`(`lessonId`, `sectionId`) | — | dashboard(접속·집계 시작과 정리), workspace(편집 잠금 정리). `AFTER_COMMIT`으로 받고 두 번 받아도 결과가 같게 |
 

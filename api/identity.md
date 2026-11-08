@@ -204,6 +204,7 @@
 | `Accounts.manageableIds(viewer, userIds)` | 호출자가 계정 조치(ADM-05)를 할 수 있는 계정 ID. 계정 조치의 판정과 같음 | identity(학생 검색), organization(명단의 `manageable`) |
 | `Accounts.classStudentIds(schoolId, schoolYear, grade, classNo)` | 그 학교·학년도·학년·반 학적이 있는 탈퇴하지 않은 학생 계정 ID(번호·로그인 ID 순) | organization(학년·반 일괄 배정) |
 | `Accounts.nicknames(userIds)` | 별명만 | community(학생 조회자에게 보내는 별명 표시) |
+| `Accounts.practiceSharing(userId)`(11/23 구현) | 자유 연습 풀이 공개 칸 `app_user.practice_shared`(true·false·null) 하나를 쿼리로 읽음. `AppUser` 엔티티에 넣지 않음(엔티티를 고쳐 저장하는 계정 조치가 덮어쓰지 않게). 쓰기는 PRAC-05와 함께 칸 하나 UPDATE | practice(PRAC-05, → [practice.md](practice.md)) |
 
 - 인증 주체 `LoginUser`에 `accountType`·`schoolId`(플랫폼 관리자는 `null`)를 더합니다. `SessionUserFilter`가 요청마다 계정을 이미 읽으므로 추가 조회가 없고, 모든 영역이 권한 키 배정과 학교 범위 판정에 이 값을 씁니다.
 
