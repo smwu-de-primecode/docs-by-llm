@@ -109,6 +109,7 @@
 
 - → 200 `SubmissionResponse`(학생은 `forStudent`, 분반 운영은 `forTeacher`)
 - 범위: 본인(분반을 떠나도 조회 가능) 또는 제출한 과제 분반의 분반 운영. 그 밖은 다른 학생과 플랫폼 관리자를 포함해 404입니다(SEC-08, '학생 A가 학생 B의 제출 ID로 조회하면 거부').
+- 자유 연습 제출(`assignmentId = null`, 11/23 구현): 본인, 또는 학생이 풀이를 '선생님에게 보여 주기'로 골랐고 학생이 지금 수강하는 분반 중 호출자가 담당 교사·조교인 분반이 있을 때 `forTeacher`. 그 밖은 404이고 나만 보기로 바꾸면 지난 제출도 404입니다(PRAC-05, → [practice.md](practice.md)).
 - 학생에게 빼는 값(JUDGE-02·14)
 
 | 값 | 학생 | 분반 운영 |
@@ -285,7 +286,9 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | `submissions(ids)` | community(우수 코드·잦은 오답 선정, 선정 코드 보기) | 제출(코드, 언어, 상태, 과제, 문제 버전) |
 | `enqueueVerification(problemVersionId, jobId)` | problems(JUDGE-03 검증 접수) | 없음. `exec:queue:grade` 맨 뒤에 `verification:{problemVersionId}:{jobId}` 추가 |
 | `createPracticeSubmission`·`createPracticeServerRun`·`recordPracticeBrowserRun`(11/23 구현) | practice(자유 연습 실행·제출, PRAC-02) | 과제 경로와 같은 언어 검사(`ExecutionTargets.requireVersion`)·빈도·학생당 대기 1건·멱등 키·대기열로 접수하되 `assignment_id`·`session_id` NULL, 단계 `MAKE`, `SubmissionAccepted`·`CodeRunRecorded` 없음. 학생·잠금·연습 문제·최신 버전은 practice가 먼저 봄. → [practice.md](practice.md) |
-| `myPracticeSubmissions(userId, versionIds, page, size)`·`acceptedProblemVersionIds(userId)`·`practiceProblemVersionIds(userId)`(11/23 구현) | practice(내 연습 제출, 목록 상태 PRAC-01·03) | 그 버전들의 과제 밖 제출(최근 순 페이지), 통과 제출이 있는 버전(과제·연습 모두), 연습 제출이 있는 버전 |
+| `myPracticeSubmissions(userId, versionIds, page, size)`·`acceptedProblemVersionIds(userId)`·`practiceProblemVersionIds(userId)`(11/23 구현) | practice(내 연습 제출, 목록 상태 PRAC-01·03, 교사 열람의 연습 제출 목록 PRAC-05) | 그 버전들의 과제 밖 제출(최근 순 페이지), 통과 제출이 있는 버전(과제·연습 모두), 연습 제출이 있는 버전 |
+| `firstAcceptCounts(problemIds)`(11/23 구현) | practice(문제 통계 PRAC-04) | 문제마다 '처음 통과까지 낸 제출 수'별 학생 수. 문제 ID 기준 모든 버전의 과제·진로·연습 제출을 학생마다 접수 시각·ID 순으로 세고 `SYSTEM_ERROR`·`QUEUED`·`JUDGING`은 뺌. 문제 수와 상관없이 쿼리 하나(`problem_version` 조인), 통과한 학생이 없는 문제는 빠짐 |
+| `lastPracticeSubmittedAt(userId)`(11/23 구현) | practice(교사 열람 요약 PRAC-05) | 학생이 연습 제출한 버전 → 마지막 접수 시각 |
 
 ### 서버 내부 이벤트
 
