@@ -16,6 +16,11 @@
 | 뱃지 표시 위치(BOARD-09) | 실명 표시 옆에만 붙이고 별명·익명 표시에는 붙이지 않음(작성자 추정 방지). 명세 문구('별명 옆') 고침. 제안대로 구현(11/23, 분반 교사에게 실명으로 가는 익명 글도 뱃지 없음), 결정 대기 | requirements.md | [community.md](community.md) | 4주 조건부 |
 | 전체 공개 선정 시연 | 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행 추가. 대안은 4주에 전체 공개 선정을 막음 | plan.md 11/28 | [community.md](community.md) | 3주 |
 | AI 제공사 키 배포(AI-01) | server 는 `AI_API_KEY`(기본값 없음, 없으면 질문만 503)만 읽음. 시연 서버 환경 변수와 `infra/.env.example`(빈 값)에 둘 방법과 월 비용 상한(명세 '확인이 필요한 사항')을 정해야 함. infra 는 11/25 까지 고치지 않음 | infra | [ai.md](ai.md) | 4주 조건부 |
+| 실행 엔진 이미지 갱신(SEC-05) | 제안값 없음 - 지금은 그대로 둠. 11/26 Trivy 로 `primecode/go-judge:1.13.3`이 CRITICAL 6·HIGH 123(베이스 `python:3.14.2-slim-trixie`의 debian 13.3 패키지, `kotlin-main-kts`의 guava 33.6.0, go-judge 바이너리의 x/net v0.61.0·Go stdlib 1.27.2). 베이스 다이제스트가 2026-02 뒤로 다시 빌드되지 않아, 고치려면 Python 3.14.10-slim-trixie(학생 Python 버전이 바뀜 - R__ 언어 버전 행·Piston 대안 버전·engineTest·vm-check 다시), go-judge v1.14.0, Kotlin 새 버전으로 올려야 함. 학생 코드는 샌드박스(네트워크 없음·seccomp) 안에서 돎. 올릴지와 시점 결정 대기 | judgement, db-artifacts | [execution.md](execution.md), [ADR-001](../adr/001-execution-engine.md) | 4주 |
+| 시연 server 런타임 이미지(SEC-05) | 제안값 없음 - 지금은 `eclipse-temurin:23.0.2_7-jre` 그대로 둠. JDK 23 지원이 끝났고 태그가 2025-02 뒤로 다시 빌드되지 않아 Trivy HIGH 16(ubuntu 24.04 패키지, 모두 수정본 있음, JDK 자체 CVE 는 Trivy 가 보지 않음). 후보 `eclipse-temurin:25.0.5_8-jre-noble`(HIGH 2). 런타임만 25 로 할지, 빌드도 JDK 25 로 옮길지 결정 대기 | infra(`deploy/compose.yaml`), server | [ADR-004](../adr/004-demo-single-server.md) | 4주 |
+| 시연 collab 이미지(SEC-05) | 제안값 없음 - 지금은 `node:25.2.1-bookworm-slim` 그대로 둠. Node 25 는 지원이 끝났고 Trivy OS CRITICAL 6·HIGH 48, 이미지 속 npm CRITICAL 1·HIGH 29(collab 은 `node src/main.ts`로 돌아 npm 은 실행 경로에 없음). ADR-002 는 Node 24 LTS 를 권함. `node:24.22.2-bookworm-slim`(OS CRITICAL 1·HIGH 34 모두 상위 미수정, 이미지 속 npm HIGH 6)으로 바꾸면 collab 검사를 Node 24 로 다시. 결정 대기 | infra(`deploy/compose.yaml`), collab | [ADR-002](../adr/002-collaborative-editing.md), [ADR-004](../adr/004-demo-single-server.md) | 4주 |
+| SeaweedFS·Redis 이미지(SEC-05) | 제안값 없음 - 지금은 그대로 둠. `chrislusf/seaweedfs:4.51`은 Trivy HIGH 2(go-jose v4.1.5, x/net v0.61.0)이고 4.53 은 x/net 이 남아 다음 릴리스를 기다림(127.0.0.1 에만 열림). `redis:7.4.12-alpine`은 0건이지만 alpine 3.21 지원이 끝나 탐지가 제한되고, 바꾸려면 Redis 8.x(major). 로컬·CI·시연 세 곳을 함께 바꿈. 결정 대기 | infra, server·collab CI | [ADR-004](../adr/004-demo-single-server.md) | 4주 |
+| REST API 퍼징 CI(SEC-07) | 수용 기준 'CI에서 짧은 퍼징 실행'. 11/26 에는 로컬 스크립트 infra `api-fuzz.sh`(Schemathesis 4.33.1, 역할마다 150초)만 둠. CI 에 넣으려면 server CI 에서 PostgreSQL·Redis 서비스 컨테이너, 스키마 적용, server 띄우기, 시험 계정 만들기, Docker 안의 Schemathesis 가 필요. 넣을 방법 결정 대기 | server(CI), infra | [README.md](README.md) | 4주 |
 
 ## 동작 정책
 
@@ -96,3 +101,8 @@
 | 뱃지 회수·내 뱃지 자리(BOARD-09) | 숨김으로 지표가 줄어도 회수하지 않고 숨김 복구는 다시 판정하지 않음. 내 뱃지는 프로필 화면 대신 학생 내 메뉴, 이름 옆 칩은 둘까지와 '외 n개'. 11/23 구현, 결정 대기 | [community.md](community.md) |
 | 섹션 메뉴와 수업 상태(PRAC-06) | 자료 모드와 잠긴 과제 화면에서는 학생 섹션 메뉴 전체를 숨기고, 잠금만이면 자유 연습에 자물쇠. 앱 막대 제목('홈')과 메뉴 이름('내 과제')이 다름. 11/23 구현, 결정 대기 | [practice.md](practice.md) |
 | 풀이 공개 설정 빈도(PRAC-05) | `PUT /api/me/practice-sharing`에 빈도 제한 없음(칸 하나 UPDATE). SEC-13 관점에서 제한이 필요한지 결정 대기 | [practice.md](practice.md) |
+| **4주 보안 검증** | | |
+| 화면 Permissions-Policy(SEC-10) | 넣지 않음(명세 SEC-10 목록에 없음). 11/26 ZAP 기본 스캔의 Low 경고. 넣으면 카메라·마이크·위치 등을 끄는 값을 시연 nginx `security-headers.conf`·web vite preview·`check-headers.sh`에 함께 넣음. 결정 대기 | [ADR-004](../adr/004-demo-single-server.md) |
+| 화면 정적 파일 CORP(SEC-10) | 넣지 않음(같은 출처 공개 정적 파일이고 페이지에 COEP `require-corp`가 있음, API 응답에는 `same-origin`이 있음). 11/26 ZAP 기본 스캔의 Low 경고. 넣으면 nginx·vite preview·`check-headers.sh`를 함께 고침. 결정 대기 | [ADR-004](../adr/004-demo-single-server.md) |
+| 인코딩한 `/`(`%2F`) 경로(SEC-07·10) | Tomcat 이 Spring 앞에서 보안 헤더 없는 HTML 400 으로 막음(고정 문구, 요청 글자를 되돌려 주지 않음). 그대로 둠. 대안은 Tomcat 설정을 바꿔 Spring 방화벽 처리(보안 헤더와 `{code, message}`, 11/26 server 에 넣음)로 넘김. 11/26 확인, 결정 대기 | [README.md](README.md) |
+| AI 맥락 힌트 실제 모델 확인(AI-01) | `./gradlew aiLiveTest`의 `AiContextLiveTest`(11/26 추가): 두 수를 한 줄로 받는 문제에 두 줄로 읽은 코드(1번 줄 ValueError)를 위치 힌트 단계로 물어, 답이 ANSWER 이고 server 답 검사를 통과하며 `ValueError`·`int(input())`·'1번 줄' 같은 맥락 단서가 있고 정답 코드가 없으면 통과. 키가 없어 돌리지 않음. 판정 기준과 실행 시점(레드팀과 함께) 결정 대기 | [ai.md](ai.md) |
