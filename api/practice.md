@@ -64,7 +64,7 @@
 - **풀이 공개 고르기(PRAC-05):** `PUT /api/me/practice-sharing`은 학생만(교사·관리자 403), 잠금 중에도 받고, 값은 `TEACHERS`·`PRIVATE`뿐입니다(그 밖·null은 400 `INVALID_REQUEST`). 감사 로그는 남기지 않습니다.
 - **교사 열람(PRAC-05):** 세 분반 경로는 `PracticeAccess.requireRecordViewer`(분반 운영 `CLASS_RECORD_VIEW` - 분반 학생·관리자 403, 볼 수 없는 분반 404, `userId`가 그 분반의 지금 학생이 아니면 404) 뒤, 코드·제출은 `TEACHERS`가 아니면 403 `PRACTICE_NOT_SHARED`, 연습 문제가 아니면 404입니다(제안 - 보관 등으로 연습 문제에서 빠진 문제의 지난 기록도 보이지 않음). **고르기 전(null)은 나만 보기와 같게** 봅니다(요약은 푼 문제 수만, 코드·제출 403 - 제안). 요약의 `problems`는 문제 ID 내림차순(목록의 최신순과 같음, 제안), `lastSubmittedAt`은 마지막 **연습** 제출(과제 제출 제외), `codeUpdatedAt`은 언어와 상관없이 마지막 저장입니다. `solvedCount`는 학생 목록의 '푼 문제' 탭과 같은 기준(지금 연습 문제 중 `SOLVED`)입니다.
 - **제출 상세 범위(PRAC-05):** 기존 `GET /api/submissions/{id}`에서 연습 제출(`assignmentId = null`)은 본인, 또는 학생이 `TEACHERS`이고 학생의 지금 수강 분반(STUDENT) 중 호출자가 담당 교사·조교인 분반이 있을 때 `forTeacher`입니다. 그 밖은 404이고, execution이 identity `practiceSharing`·organization `sectionIdsOf`로 직접 판정합니다(practice를 부르지 않음).
-- 테스트는 server `practice/` 일곱 클래스입니다: `PracticeListApiTest`·`PracticeSolveApiTest`·`PracticeSubmissionApiTest`·`PracticeLockApiTest`·`PracticeIsolationApiTest`·`PracticeStatsApiTest`·`PracticeSharingApiTest`('수용 기준 대응' 표).
+- 테스트는 server `practice/` 여덟 클래스입니다: `PracticeListApiTest`·`PracticeSolveApiTest`·`PracticeSubmissionApiTest`·`PracticeLockApiTest`·`PracticeIsolationApiTest`·`PracticeStatsApiTest`·`PracticeSharingApiTest`('수용 기준 대응' 표)와 실제 go-judge 엔진으로 하는 `PracticeLiveTest`(`engineTest`로만 - 숨김 케이스를 틀린 오답, 학생 응답에 숨김 입력·출력 없음, 통과하면 푼 문제, Java 서버 실행·제출).
 - web은 같은 날 이어서 구현했습니다(아래 '11/23 web 구현 메모').
 
 **11/23 web 구현 메모**(web `src/practice/`, `pages/student/PracticeListPage`·`PracticeSolvePage`, `layouts/SectionMenu`, `dashboard/PracticeRecord`)
