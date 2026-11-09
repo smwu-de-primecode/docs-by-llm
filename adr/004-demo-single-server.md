@@ -23,7 +23,7 @@
 - OCI arm64 서버 한 대에 nginx·server·collab·Redis·SeaweedFS·go-judge(CPU 1·2GB, 작업자 1)와 서버에 설치한 PostgreSQL 18 을 올립니다. 밖에는 SSH 와 nginx 80·443 만 열고, 나머지는 서버의 127.0.0.1 에만 엽니다.
 - 채점 엔진 컨테이너에만 AppArmor 를 풉니다(`apparmor=unconfined`).
 - nginx 가 모두 같은 출처로 내줍니다. 화면·`/api/`·`/ws`에 더해 11/22 에 동시 편집 `/collab`(collab 은 `COLLAB_HOST=127.0.0.1`), 수업 자료 PDF(server 가 권한을 확인한 뒤 X-Accel 로 `internal` 위치 → SeaweedFS filer), 화면 CSP·HSTS(`security-headers.conf` include, WebAssembly 예외는 실행·추적 Worker 만)를 더했습니다.
-- 서버 한 대 전제(STOMP 서버 안 브로커, collab 한 대)는 시연 서버도 같습니다. 두 대 구성은 11/27 부하 시험에서 로컬로 봅니다.
+- 시연 서버는 server·collab 모두 한 대입니다. 11/27 에 서버 사이 STOMP 전달(Redis Pub/Sub `stomp:relay`)과 collab Redis 확장이 코드에 들어가 두 대로 늘려도 같게 동작하고, 두 대 구성은 로컬(nginx 라운드로빈)에서만 부하·복구를 확인했습니다(infra `load/README.md` '결과(11/27)'). 시연 서버의 배포 구성(`deploy/`)은 바꾸지 않았고, 한 대에서도 같은 중계 길을 탑니다.
 
 ## 대가와 대응
 
