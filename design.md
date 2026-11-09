@@ -115,6 +115,11 @@ Redis 키는 다음과 같이 설계합니다.
 | `lesson:{sessionId}:edit-lock` | 집합 | 교사가 편집을 잠근 학생 ID. API 서버가 바꾸고 커밋 뒤 `collab:control`로 알림. 동시 편집 서버는 이 키를 직접 읽지 않고 내부 API로 다시 읽음(ADR-002) |
 | `collab:token:{token}` | 문자열 (TTL 60초) | 동시 편집 연결용 1회용 토큰(문서·사용자·역할). 동시 편집 서버가 확인을 요청하면 API 서버가 `GETDEL`로 읽고 지움 |
 | `collab:control` | Pub/Sub 채널 | API 서버 → 동시 편집 서버 알림 `{type, userId}`(`EDIT_LOCK_CHANGED`, `ACCESS_REVOKED`) |
+| `stomp:relay` | Pub/Sub 채널 | API 서버 사이 STOMP 전달 `{destination, userId, body}`(11/27, NFR-04). 보낸 서버를 포함한 모든 API 서버가 받아 자기 브로커로 넘김. `userId`가 있으면 그 사용자 연결이 있는 서버에서만 닿음 |
+| `stomp:left-section` | Pub/Sub 채널 | 분반에서 빠진 사용자 ID(숫자 글자). 모든 API 서버가 받아 자기 STOMP 연결을 닫음(11/27, SEC-08) |
+| `hocuspocus:code-document:{documentId}` | Pub/Sub 채널 | 동시 편집 서버 사이 문서·커서(awareness) 동기화(Hocuspocus Redis 확장, 11/27, NFR-04). 접두어는 `COLLAB_REDIS_PREFIX`(기본 `hocuspocus`) |
+| `hocuspocus:code-document:{documentId}:lock` | 문자열 (TTL 1초) | 같은 문서를 두 대가 함께 저장하지 않게 하는 저장 잠금. 못 잡은 쪽은 저장을 건너뜀 |
+| `hocuspocus#reply:{identifier}` | Pub/Sub 채널 | 동시 편집 서버마다 하나인 답 채널(동기화 요청에 대한 다른 서버의 답) |
 | `lesson:{sessionId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각. 무활동 학생 조회 |
 | `exec:queue:run, exec:queue:grade` | 정렬 집합 | 실행·제출 ID → 접수 시각. 실행 대기열을 먼저 처리하고, 학생당 실행·제출 빈도는 `rate:run:{userId}`·`rate:submit:{userId}`로 제한([API 공통 규칙](api/README.md) '빈도 제한'). 대기 순번 = `ZRANK` |
 | `submit:rate:{userId}` | 정렬 집합 | 최근 제출 시각. 3분 창으로 잦은 제출 판정 |
