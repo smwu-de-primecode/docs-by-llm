@@ -26,7 +26,7 @@
 
 ## 동작 정책
 
-제안대로 구현한 항목은 지우지 않고 '제안대로 구현(날짜), 결정 대기'로 표시합니다. 다르게 정하면 구현도 함께 고칩니다.
+제안대로 구현한 항목은 지우지 않고 '제안대로 구현(날짜), 결정 대기'로 표시합니다. 다르게 정하면 구현도 함께 고칩니다. '서버 사이 STOMP 전달 방식(NFR-04)'은 11/27 사용자 결정(제안대로 Redis Pub/Sub 중계 `stomp:relay`, RabbitMQ 같은 외부 STOMP 브로커 릴레이는 쓰지 않음)으로 지웠습니다.
 
 | 항목 | 제안 | 문서 |
 | --- | --- | --- |
@@ -109,7 +109,6 @@
 | 인코딩한 `/`(`%2F`) 경로(SEC-07·10) | Tomcat 이 Spring 앞에서 보안 헤더 없는 HTML 400 으로 막음(고정 문구, 요청 글자를 되돌려 주지 않음). 그대로 둠. 대안은 Tomcat 설정을 바꿔 Spring 방화벽 처리(보안 헤더와 `{code, message}`, 11/26 server 에 넣음)로 넘김. 11/26 확인, 결정 대기 | [README.md](README.md) |
 | AI 맥락 힌트 실제 모델 확인(AI-01) | `./gradlew aiLiveTest`의 `AiContextLiveTest`(11/26 추가): 두 수를 한 줄로 받는 문제에 두 줄로 읽은 코드(1번 줄 ValueError)를 위치 힌트 단계로 물어, 답이 ANSWER 이고 server 답 검사를 통과하며 `ValueError`·`int(input())`·'1번 줄' 같은 맥락 단서가 있고 정답 코드가 없으면 통과. 키가 없어 돌리지 않음. 판정 기준과 실행 시점(레드팀과 함께) 결정 대기 | [ai.md](ai.md) |
 | **4주 부하·복구** | | |
-| 서버 사이 STOMP 전달 방식(NFR-04) | Redis Pub/Sub 중계(`stomp:relay` - 새 인프라 없음, `collab:control`과 같은 방식, Redis 가 끊긴 동안의 알림은 잃고 REST 로 다시 받음). 대안은 RabbitMQ 같은 외부 STOMP 브로커 릴레이(`enableStompBrokerRelay` - 브로커 컨테이너 운영과 사용자 대상 전달 설정이 더 필요). 제안대로 구현(11/27, 2대 측정에서 상태 변경 4500/4500, Redis 재시작 뒤 529ms 안에 두 server 가 다시 구독), 결정 대기 | [README.md](README.md) |
 | 2대 구성의 대기열 작업자 수(NFR-03·04) | server 마다 `EXECUTION_WORKERS=1`(합 = 로컬 go-judge 동시 실행 2). 한 대는 기본 2 그대로. 제안대로 측정(11/27), 결정 대기 | [execution.md](execution.md) |
 | 대시보드 묶음 version 역전(DASH-01·NFR-04) | 받아들임 - 두 server 가 같은 학생을 몇 ms 사이에 꺼내면 오래된 타일이 더 높은 `version`을 받을 수 있지만 다음 10초 구간 기록으로 바로잡힘. 대안은 `exec:tick-lock` 같은 묶음 잠금. 11/27 확인, 결정 대기 | [dashboard.md](dashboard.md) |
 | 대시보드 바뀐 학생 키 TTL(DASH-01) | `ActivityWindows.record`·`InactiveStudents.clear`가 `lesson:{lessonId}:dirty`에 SADD 만 해, 차시 종료의 키 삭제 뒤에 구간 기록이 돌면 끝난 차시의 작은 집합 키가 TTL 없이 남을 수 있음(기능 영향 없음, 2대에서 더 잘 생김, 재현 테스트가 어려워 고치지 않음). 고친다면 기록 끝에 `EXPIRE` 한 줄. 11/27 확인, 결정 대기 | [dashboard.md](dashboard.md) |
