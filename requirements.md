@@ -290,7 +290,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | API 호환 | 경로에 버전을 두지 않고 호환되는 변경(엔드포인트·필드·열거형 값 추가)만 함. 의미가 바뀌면 확장 → 전환 → 정리, server를 먼저 배포. 규칙과 영역별 설계는 [API 설계](api/README.md) | 열어 둔 탭, 서버 2대 순차 배포, collab 별도 배포로 이전 코드와 새 코드가 함께 돎 |
 | 관측·부하 | Prometheus, Grafana, k6 |  |
 | 태블릿 앱 | Flutter WebView 셸(선택) | 학생 웹 화면을 그대로 사용 |
-| AI | Anthropic Claude API, 모델 Claude Haiku 5.5(`claude-haiku-5-5`, 11/22 사용자 결정) | 모델 이름은 server 설정. 월 비용 상한은 확인이 필요한 사항 참고 |
+| AI | LG EXAONE API, 모델 K-EXAONE 2.5(`k-exaone_v2.5`) 기본. 설정으로 Anthropic Claude API(Claude Haiku 5.5 `claude-haiku-5-5`)도 고를 수 있음(11/29 사용자 결정 - 11/22 Claude Haiku 5.5 결정을 바꿈) | 제공사·주소·모델은 server 설정(`AI_PROVIDER`·`AI_BASE_URL`·`AI_MODEL`). API 키(`AI_API_KEY`)는 사용자가 환경 변수로 넣고 저장소에 커밋하지 않음(SEC-14). 월 비용 상한은 확인이 필요한 사항 참고 |
 | 저장소 | 구성 요소마다 저장소를 따로 둠(GitHub 조직 smwu-de-primecode): docs-by-llm, db-artifacts(DB 형상), server(API 서버), web, judgement(실행·채점 엔진), collab, infra | 저장소별로 독립해 관리. DB 스키마는 db-artifacts 저장소만 바꾸고 server는 검증만 함. 로고 원본은 `Logo(Human)`에 그대로 둠 |
 
 ## 데이터 모델 변경 사항
@@ -343,7 +343,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 아래 항목은 현재 가정으로 작성했습니다. 결정하면 해당 요구사항을 고치고 체크합니다.
 
 - [ ] 4주 동안 지원할 언어 확정(현재 Python·Kotlin·Java로 가정, JUDGE-10)
-- [x] AI 피드백 제공사·모델: Anthropic Claude Haiku 5.5(11/22 사용자 결정)(AI-01)
+- [x] AI 피드백 제공사·모델·키: LG EXAONE K-EXAONE 2.5 기본, 설정으로 Anthropic Claude Haiku 5.5도 고를 수 있음, API 키는 사용자가 넣음(11/29 사용자 결정 - 11/22 Claude Haiku 5.5 결정을 바꿈)(AI-01)
 - [ ] AI 피드백 월 비용 상한(AI-01)
 - [ ] 뱃지에 '빨리 푼 횟수' 같은 속도 경쟁 요소를 둘지 여부(BOARD-09, OPS-06의 허용 지표). 입문 단계에서는 학생 간 격차를 키울 수 있음
 - [x] 서버 실행 엔진 최종 선택: go-judge(스파이크 S1에서 Piston과 비교, ADR-001)(JUDGE-09, SEC-05)
