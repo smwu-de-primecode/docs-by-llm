@@ -176,7 +176,7 @@
 
 - 목록 항목과 풀이 화면에 `solvedCount`(푼 학생 수)·`typicalSubmitCount`(처음 통과까지 낸 제출 수의 최빈값, 통과한 학생이 없으면 null)를 더합니다(응답 필드 추가 - 호환).
 - 계산(저장하지 않음, requirements.md '데이터 모델 변경 사항'): 그 문제의 모든 버전 제출을 학생마다 `submitted_at`·`id` 순으로 세고, `SYSTEM_ERROR`(채점 서버 오류)·`QUEUED`·`JUDGING`은 셈에서 뺍니다. 첫 `ACCEPTED`까지의 수(그 제출 포함)가 그 학생의 값이고, 값마다 학생 수를 세어 가장 많은 값, 같으면 작은 값입니다. 과제·진로·연습 제출을 모두 셉니다(명세 '과제·연습 모두'). 플랫폼 전체 학생이고 학생 한 명의 정보는 내보내지 않습니다.
-- 목록은 연습 문제 전체를 한 쿼리(`GROUP BY problem_id`, 인덱스 `submission_problem_status_idx`·`submission_user_problem_idx`)로 셉니다. 느려지면 결과를 Redis에 짧게(예 1분) 두는 것을 그때 정합니다.
+- 목록은 그 페이지의 문제만 한 쿼리(`GROUP BY problem_id`, 인덱스 `submission_problem_status_idx`·`submission_user_problem_idx`)로 셉니다. 느려지면 결과를 Redis에 짧게(예 1분) 두는 것을 그때 정합니다.
 - 구현(11/23): 그 페이지 문제만 쿼리 하나(execution `firstAcceptCounts`, `submission` ⨝ `problem_version`, `ROW_NUMBER() OVER (PARTITION BY problem_id, user_id ORDER BY submitted_at, id)`)로 셉니다. 제안대로 구현(11/23), 결정됨(11/29).
 - 예: 세 학생이 1·2·2번 만에 통과하면 2, 1·2번이면 1(같은 수면 작은 값), 통과한 학생이 없으면 null(web은 표시하지 않음).
 
