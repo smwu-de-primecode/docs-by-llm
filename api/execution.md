@@ -13,7 +13,7 @@
 ## 개요
 
 - **실행**은 결과를 보려고 돌리는 것이고 채점하지 않습니다. 브라우저 실행 엔진이 있는 언어(4주는 Python, Pyodide)는 브라우저에서 돌리고 결과를 기록만 합니다. 그 밖의 언어(Kotlin·Java)는 서버 실행 대기열에 넣어 202로 접수하고, 순번·결과를 STOMP로 알린 뒤 GET으로 돌려줍니다(JUDGE-07).
-- **제출**은 언어와 관계없이 서버 실행 엔진이 숨김 테스트케이스까지 채점합니다(JUDGE-09). 202로 접수하고, 멱등 키로 중복을 막고, 학생당 대기 제출은 1건입니다.
+- **제출**은 언어와 관계없이 서버 실행 엔진이 숨김 테스트케이스까지 채점합니다(JUDGE-09). 202로 접수하고, 멱등 키로 중복을 막고, 학생당 대기 제출은 1건입니다(서버 실행과 합쳐 처리 중 1건, 아래 제한 표).
 - 대기열은 Redis 정렬 집합 2개(실행·채점)이고 실행을 먼저 꺼냅니다. 실행 엔진(judgement) 호출은 server 내부에서만 하며 공개 API가 없습니다.
 - 실행과 제출은 학생의 과제 화면에서 일어나므로 과제 아래 경로로 받고, 범위 검사(분반 학생·공개일·문제 버전·허용 언어)를 과제 하나로 끝냅니다.
 - 실행 기록·제출 접수·채점 완료 때 서버 내부 이벤트를 냅니다. 대시보드(반복 제출 신호, 활동 집계), 학습(진행률, 맞춤 진로), 게시판(뱃지)은 이 이벤트를 받고, 시도 수·최근 결과·제출은 조회 서비스로 읽습니다.
@@ -54,6 +54,10 @@
 | 코드 길이 / 표준 입력 길이 | 50,000자 / 10,000자 | 400 `VALIDATION_FAILED` | 요청 DTO 검증(기존) |
 | 대기·실행 중인 서버 실행 | 학생당 1건 | 409 `SERVER_RUN_ALREADY_QUEUED` | `exec:run:pending:{userId}` |
 | 대기·채점 중인 제출 | 학생당 1건(JUDGE-11) | 409 `SUBMISSION_ALREADY_PENDING` | 부분 고유 인덱스 `submission_one_pending_per_user` |
+| 채점 중인 제출이 있는 학생의 서버 실행 | 제출과 서버 실행을 합쳐 처리 중 1건(JUDGE-11, SEC-13, 11/11) | 409 `SERVER_RUN_BLOCKED_BY_SUBMISSION` | 서버 실행 접수가 자리를 잡은 뒤 `submission` 의 `QUEUED`·`JUDGING` 유무 확인 |
+| 서버 실행이 대기·실행 중인 학생의 제출 | 위와 같음 | 409 `SERVER_RUN_ALREADY_QUEUED` | 제출 저장(커밋) 뒤 `exec:run:pending:{userId}` 확인, 있으면 방금 저장한 제출을 지움 |
+
+같은 종류끼리의 제한과 멱등 키 재전송(200)은 그대로이고, 브라우저 실행(Python) 기록은 막지 않습니다. 과제·자유 연습의 네 경로(과제·연습 각각의 서버 실행·제출)에 모두 걸립니다. 한 학생이 느린 제출과 느린 서버 실행을 함께 넣어 서버 전체의 작업자 2개를 붙잡을 수 있던 것을 막으려는 규칙입니다(침해 테스트). 남는 틈은 두 가지입니다. 서버 실행의 자리는 TTL 3분이 지나면 풀려 그 실행은 제출을 막지 못하고, 두 요청이 거의 동시에 오면 둘 다 409를 받을 수 있습니다(둘 다 통과하는 경우는 없음).
 
 | 이름 | 한도 | 창 | 넘을 때 |
 | --- | --- | --- | --- |
@@ -74,10 +78,10 @@
 ### POST `/api/assignments/{assignmentId}/server-runs`
 
 - 요청 `CreateServerRunRequest`(바뀜: `sessionId` 뺌) → 202 `ServerRunResponse`(`status = QUEUED`, `ahead`)
-- 오류: 409 `SERVER_RUN_ALREADY_QUEUED`, 429 `RATE_LIMITED`
+- 오류: 409 `SERVER_RUN_ALREADY_QUEUED`, 409 `SERVER_RUN_BLOCKED_BY_SUBMISSION`(채점 중인 제출이 있을 때, 11/11), 429 `RATE_LIMITED`
 - 규칙
   - 브라우저 실행 엔진이 없는 언어만 받습니다(4주는 Kotlin·Java). 브라우저 실행 엔진이 있는 언어(Python)면 400(`language`).
-  - 학생당 대기·실행 중인 서버 실행은 1건입니다(`SET NX`). 4주 범위의 web은 409를 받으면 server 안내 문구('앞에 누른 실행이 아직 끝나지 않았어요.')만 보이고, 결과는 STOMP 대신 1초마다 `GET /api/server-runs/{id}`로 받습니다(60초 넘으면 다시 실행 안내). 진행 중인 실행 이어 받기는 web의 서버 실행 결과 받기를 STOMP(`SERVER_RUN_UPDATED`)로 바꿀 때 넣습니다. 앞 작업이 끝나면(또는 자리 TTL 3분) 자리가 풀려 다시 실행됩니다.
+  - 학생당 대기·실행 중인 서버 실행은 1건입니다(`SET NX`). 4주 범위의 web은 409를 받으면 server 안내 문구('앞에 누른 실행이 아직 끝나지 않았어요.', 채점 중인 제출 때문이면 '앞에 낸 코드를 채점하고 있어요. 결과가 나오면 다시 실행해 주세요.')만 보이고, 결과는 STOMP 대신 1초마다 `GET /api/server-runs/{id}`로 받습니다(60초 넘으면 다시 실행 안내). 진행 중인 실행 이어 받기는 web의 서버 실행 결과 받기를 STOMP(`SERVER_RUN_UPDATED`)로 바꿀 때 넣습니다. 앞 작업이 끝나면(또는 자리 TTL 3분) 자리가 풀려 다시 실행됩니다.
   - 대기열에서 꺼내면 `RUNNING`, 끝나면 `FINISHED`·`FAILED`로 바꾸고 그때마다 `SERVER_RUN_UPDATED`를 보냅니다.
   - 입력 방식은 채점과 같습니다. STDIO는 소스 그대로 돌리고 `stdinData`를 표준 입력으로 줍니다. FUNCTION은 채점과 같은 래퍼(`harness_template` + `type_map`)로 감싸고, `stdinData`를 테스트케이스 `inputData` 형식(인자 JSON 배열)으로 검사해(problems `validateInput(problemVersionId, input)`, 아니면 400 `stdinData`) 표준 입력으로 줍니다. 래퍼가 반환값을 JSON 한 줄로 `stdout`에 출력합니다(PRIMM-02·03).
   - 제한 시간은 `time_limit_ms × time_factor`, 메모리는 `memory_limit_kb`, 출력·프로세스 수는 엔진 상한입니다(JUDGE-12).
@@ -96,13 +100,14 @@
 ### POST `/api/assignments/{assignmentId}/submissions`
 
 - 요청 `CreateSubmissionRequest`(바뀜) → 202 `SubmissionResponse`(`status = QUEUED`, `ahead`, `results = []`). 같은 멱등 키면 200 `SubmissionResponse`(지금 상태)
-- 오류: 409 `SUBMISSION_ALREADY_PENDING`, 409 `PROBLEM_VERSION_NOT_AVAILABLE`, 429 `RATE_LIMITED`
+- 오류: 409 `SUBMISSION_ALREADY_PENDING`, 409 `SERVER_RUN_ALREADY_QUEUED`(서버 실행이 대기·실행 중일 때, 11/11), 409 `PROBLEM_VERSION_NOT_AVAILABLE`, 429 `RATE_LIMITED`
 - 처리 순서
   1. **멱등(JUDGE-15):** (호출자, `idempotencyKey`)인 제출이 있으면 바로 200으로 그 제출을 줍니다. 본문이 달라도 처음 것을 줍니다. 대기 1건 검사보다 먼저 해야, 응답을 못 받고 다시 보낸 요청이 409가 아니라 200을 받습니다.
   2. 공통 접수 조건.
   3. 제출 빈도 → 429.
   4. `submission` 저장(`QUEUED`). 고유 제약 위반이면 같은 키의 제출을 다시 찾아 있으면 200, 없으면(`submission_one_pending_per_user`) 409 `SUBMISSION_ALREADY_PENDING`입니다. 동시에 들어온 같은 키 요청도 이렇게 1건이 됩니다.
-  5. 커밋 뒤 채점 대기열에 넣고 `SubmissionAccepted`를 냅니다. 202 본문의 `ahead`는 넣은 직후 값입니다.
+  5. 서버 실행이 대기·실행 중이면(`exec:run:pending:{userId}`) 방금 저장한 제출을 지우고 409 `SERVER_RUN_ALREADY_QUEUED`입니다(11/11, JUDGE-11). 저장을 먼저 커밋하고 보므로, 서버 실행이 자리를 잡은 뒤 제출을 확인하는 것과 겹쳐도 둘 다 통과하지 않습니다.
+  6. 커밋 뒤 채점 대기열에 넣고 `SubmissionAccepted`를 냅니다. 202 본문의 `ahead`는 넣은 직후 값입니다.
 - 채점은 아래 '채점 처리', 시도 판정은 '코드 변경 판정'을 따릅니다.
 
 ### GET `/api/submissions/{submissionId}`
@@ -312,6 +317,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | JUDGE-09 | 브라우저에서 조작한 결과로는 통과 처리되지 않음 | `browser-runs`는 `code_run`만 쓰고 통과 개념이 없음. 통과는 서버 채점의 `SubmissionJudged`에서만 |
 | JUDGE-11 | 30건 동시 제출 시 순번이 줄어드는 방향으로만 갱신 | `INCR` 점수 + `ZRANK`(넣기와 한 Lua), 재시도 재삽입 없음, 복구는 맨 뒤, web은 최솟값만 표시. 확인은 `SubmissionApiTest`의 30명 동시 제출(접수 각 1건, 두 번째 409, 학생별 순번 감소, 모두 채점) |
 | JUDGE-11 | 학생당 대기 제출 2건 이상 불가 | `submission_one_pending_per_user` → 409 `SUBMISSION_ALREADY_PENDING` |
+| JUDGE-11, SEC-13 | 제출과 서버 실행을 합쳐 학생당 처리 중 1건 | 채점 중인 제출이 있으면 서버 실행 409 `SERVER_RUN_BLOCKED_BY_SUBMISSION`, 서버 실행이 대기·실행 중이면 제출 409 `SERVER_RUN_ALREADY_QUEUED`. 확인은 `ServerRunApiTest`·`SubmissionApiTest`·`PracticeSubmissionApiTest` |
 | JUDGE-12 | 무한 루프·무한 출력·프로세스 대량 생성 코드가 제한 안에서 끝나고 다른 학생 채점에 영향 없음 | 케이스마다 `time_limit_ms × time_factor`·메모리·엔진 상한, 디스패처 동시 수 = 엔진 동시 실행 수 |
 | JUDGE-13 | 목록의 오류마다 한국어 이름·힌트, 사전에 없는 오류는 원문만 | `errorType`·`errorLine` + `errorMessage`·`stderr` 원문(사전은 web, 컴파일 오류는 문구 패턴) |
 | JUDGE-14 | 숨김 테스트케이스의 출력이 노출되지 않음 | `forStudent`에서 HIDDEN은 상태와 오류 종류·학생 코드 줄(11/29)만, STOMP에는 결과를 싣지 않음. 테스트: 출력·오류 원문·실행 시간에 입력을 싣는 코드를 제출해도 학생 응답에 없음(`SubmissionApiTest`·`SubmissionLiveTest`) |
@@ -432,7 +438,8 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 코드 | 상태 | 문구 | 언제 |
 | --- | --- | --- | --- |
 | `SUBMISSION_ALREADY_PENDING` | 409 | 앞에 낸 코드를 채점하고 있어요. 결과가 나오면 다시 제출해 주세요. | 학생의 `QUEUED`·`JUDGING` 제출이 이미 있을 때 |
-| `SERVER_RUN_ALREADY_QUEUED` | 409 | 앞에 누른 실행이 아직 끝나지 않았어요. | 학생의 서버 실행이 대기·실행 중일 때 |
+| `SERVER_RUN_ALREADY_QUEUED` | 409 | 앞에 누른 실행이 아직 끝나지 않았어요. | 학생의 서버 실행이 대기·실행 중일 때(제출 접수에서도 같은 코드) |
+| `SERVER_RUN_BLOCKED_BY_SUBMISSION` | 409 | 앞에 낸 코드를 채점하고 있어요. 결과가 나오면 다시 실행해 주세요. | 학생의 `QUEUED`·`JUDGING` 제출이 있을 때의 서버 실행 접수 |
 | `PROBLEM_VERSION_NOT_AVAILABLE` | 409 | 이 문제는 지금 풀 수 없어요. 화면을 새로 고쳐 주세요. | `problemVersionId`가 이 학생이 이 과제에서 풀 수 있는 버전이 아닐 때(교사가 도전·연습 문제 배정을 취소함 등). learning.md `activity-answers` POST(취소된 진로의 활동)도 같은 코드 |
 
 429 `RATE_LIMITED`는 README의 공통 코드를 씁니다.

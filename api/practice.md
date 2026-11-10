@@ -128,7 +128,7 @@
   - 브라우저 실행: `RecordPracticeBrowserRunRequest`(`RecordBrowserRunRequest`에서 `stage`를 뺀 것) → 201 `CodeRunResponse`
   - 서버 실행: `CreatePracticeServerRunRequest`(`CreateServerRunRequest`에서 `stage`를 뺀 것) → 202 `ServerRunResponse`
   - 제출: `CreateSubmissionRequest`(기존 그대로) → 202 `SubmissionResponse`, 같은 멱등 키면 200
-- 오류: 409 `PRACTICE_LOCKED`, 404 `RESOURCE_NOT_FOUND`(`problemVersionId`가 그 문제의 공개 버전이 아님 - 11/29, 전에는 최신 공개 버전이 아니면 409 `PRACTICE_PROBLEM_UPDATED`), 그리고 과제 경로와 같은 400(`language`·`runMode`·`outcome`·`stdinData`·길이)·409(`SERVER_RUN_ALREADY_QUEUED`·`SUBMISSION_ALREADY_PENDING`)·429
+- 오류: 409 `PRACTICE_LOCKED`, 404 `RESOURCE_NOT_FOUND`(`problemVersionId`가 그 문제의 공개 버전이 아님 - 11/29, 전에는 최신 공개 버전이 아니면 409 `PRACTICE_PROBLEM_UPDATED`), 그리고 과제 경로와 같은 400(`language`·`runMode`·`outcome`·`stdinData`·길이)·409(`SERVER_RUN_ALREADY_QUEUED`·`SERVER_RUN_BLOCKED_BY_SUBMISSION`·`SUBMISSION_ALREADY_PENDING`)·429
 - 접수 조건(execution.md '공통 접수 조건'을 과제 대신 문제로)
 
 | 순서 | 검사 | 실패하면 |
@@ -140,7 +140,7 @@
 | 5 | (제출만) 같은 멱등 키의 제출이 있으면 그 제출 200 | — |
 | 6 | `language`가 그 버전의 허용 ∩ 켜진 언어 | 400 `VALIDATION_FAILED`(`language`) |
 | 7 | 실행별 검사(브라우저 엔진 유무, `TRACE`는 `live_trace` 언어, `STEP_LIMIT`은 `TRACE`만, 함수형 서버 실행 입력 형식) | 400 |
-| 8 | 빈도(과제와 합산) → 학생당 대기 1건 | 429 → 409 |
+| 8 | 빈도(과제와 합산) → 학생당 처리 중 1건(제출·서버 실행 합쳐) | 429 → 409 |
 
 - 기록
   - 단계(`stage`)는 server가 `MAKE`로 채웁니다(제작 전용 문제).
@@ -201,7 +201,7 @@
 | --- | --- | --- | --- |
 | 연습 코드 길이 | 50,000자 | 400 `VALIDATION_FAILED` | 실행·제출 코드와 같은 값 |
 | 표준 입력 길이 | 10,000자 | 400 | 과제와 같음 |
-| 대기·실행 중 서버 실행 / 대기·채점 중 제출 | 학생당 1건(과제와 합쳐) | 409 | `exec:run:pending:{userId}`, `submission_one_pending_per_user` |
+| 대기·실행 중 서버 실행 / 대기·채점 중 제출 | 학생당 처리 중 1건(과제와 합치고, 제출과 서버 실행도 합쳐 - 11/11, JUDGE-11) | 409 | `exec:run:pending:{userId}`, `submission_one_pending_per_user`. 채점 중 제출이 있을 때의 서버 실행은 `SERVER_RUN_BLOCKED_BY_SUBMISSION`, 서버 실행 중일 때의 제출은 `SERVER_RUN_ALREADY_QUEUED` |
 
 | 이름 | 한도 | 창 | 넘을 때 |
 | --- | --- | --- | --- |
