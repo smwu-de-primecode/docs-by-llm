@@ -146,7 +146,7 @@
 | --- | --- | --- | --- |
 | `activity-answer` | 학생당 30회 | 60초 | 429 `RATE_LIMITED` |
 
-- `attemptNo`: 이 과제에서 내 같은 활동 응답의 최대 + 1. 고유 제약(`assignment_id, activity_id, user_id, attempt_no`, db-artifacts V2(11/11)) 충돌이면 한 번 다시 매깁니다(PRIMM-02 시도 번호). 멱등 키는 두지 않고, 웹이 응답을 받을 때까지 보내기 버튼을 잠급니다.
+- `attemptNo`: 이 과제에서 내 같은 활동 응답의 최대 + 1. 고유 제약(`assignment_id, activity_id, user_id, attempt_no`, db-artifacts V2(11/11)) 충돌이면 다음 번호로 최대 5번까지 다시 매기고, 그래도 겹치면 409 `ACTIVITY_ANSWER_CONFLICT`('답을 한꺼번에 여러 번 보냈어요. 잠시 뒤 다시 내 주세요.')입니다(PRIMM-02 시도 번호, 11/11 침해 테스트에서 동시 세 건 이상이 500이던 것을 고침). 멱등 키는 두지 않고, 웹이 응답을 받을 때까지 보내기 버튼을 잠급니다.
 - `isCorrect`: problems `activities`의 정답이 있는 필드만 앞뒤 공백을 지우고 그대로 비교해 모두 같으면 true. 보낸 필드 중 정답이 있는 것이 없으면 null. 응답에 정답 원문은 넣지 않습니다.
 - `assignment_id`(db-artifacts V2(11/11))는 경로 과제로, `lessonId`(DB `session_id`)는 요청에서 받지 않고 분반의 진행 중 차시가 있으면 server가 채웁니다(lesson `findActiveLessonId(sectionId)`).
 - 마감 뒤에도 받습니다(제안값, 제출과 같은 규칙).
@@ -264,7 +264,7 @@
 | 범위 | assignment `StudentAssignments.requireStudent`(분반 학생·공개일), 실행·제출의 `requireSolvable`도 이것을 거칩니다. 진로(`track` `CHALLENGE`·`PRACTICE`)는 11/23 PRIMM-10과 함께 넣었습니다(배정된 적 없으면 404, 취소됐으면 409 - 아래 '맞춤 진로 구현') |
 | 풀이 내용 | problems `SolveContents.solveContent`(공개 버전만, 허용 ∩ 활성 언어 순서, 그 언어 템플릿, 공개 예제 - 학생에게 보내도 되는 값만)와 활동 원본 `SolveContents.activities`(공개 버전만, ⚠️ 정답 포함, learning만 - 11/15 코드 검토로 나눔). 활동 `content`는 assignment `StudentContents`가 위 표의 키만 복사합니다 |
 | 열기 | `INSERT … ON CONFLICT DO NOTHING` 뒤 `first_opened_at IS NULL`일 때만 채우는 조건부 UPDATE(멱등, 204) |
-| 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 한 번 다시 매깁니다(커밋 전 같은 번호를 기다린 뒤 다시 매김·동시 두 건은 `LearningApiTest`로 확인). 재시도가 한 번뿐이라 같은 학생이 같은 활동에 세 건 이상을 동시에 보내면 500이 날 수 있습니다(웹은 응답을 받을 때까지 보내기 버튼을 잠금). 응답에 정답 원문은 없습니다 |
+| 응답 | 검사는 `AnswerRules`(PREDICT 모든 질문·필드, INVESTIGATE 질문 있는 조사 지점만, 모르는 키·빠진 칸·1~200자, 오류 경로 `answers.q1.out`). 시도 번호는 최대 + 1을 짧은 트랜잭션으로 저장하고 고유 제약에 걸리면 다음 번호로 최대 5번(`SAVE_TRIES`)까지 다시 매깁니다(커밋 전 같은 번호를 기다린 뒤 다시 매김·동시 두 건은 `LearningApiTest`로 확인). 겹칠 때마다 다른 요청 하나가 저장되므로 동시 5건까지는 모두 받고, 그보다 많아 5번이 모두 겹치면 500이 아니라 409 `ACTIVITY_ANSWER_CONFLICT`입니다(11/11, 웹은 응답을 받을 때까지 보내기 버튼을 잠금). 응답에 정답 원문은 없습니다 |
 | 진행 갱신 | execution `SubmissionJudged`(최종 판정 반영 트랜잭션에서 냄)를 `ProgressUpdates`가 커밋 뒤 새 트랜잭션으로 받아, `ACCEPTED`면 MAIN 행을 만들고 `passed_at`이 비었을 때만 그 제출의 접수 시각(`submittedAt`, 위 '맞춤 진로 판정' 표의 '통과 시각'과 같은 정의 - 대기열 지연과 무관)을 씁니다. 학생당 대기 제출이 1건이라 판정이 차례로 와서 처음 쓴 값이 곧 첫 `ACCEPTED`의 `submittedAt`입니다(11/15 코드 검토로 고침 - 전에는 판정 시각). 시도 수(`attempt_count`)·맞춤 진로는 11/23 PRIMM-10과 함께 넣었습니다(아래 '맞춤 진로 구현' - 다시 계산해 저장) |
 | 학생 홈(11/14, PRIMM-08) | `MyAssignmentController`의 `GET /api/me/assignments`. 분반은 organization `SectionMembers.openSectionIdsOf`(현재 학생이고 마감되지 않은 분반 - `/api/me/sections`와 같은 기준), 과제는 공개일이 지났거나 없는 것만 분반 → 순서 → ID 순, 상태는 풀이 화면과 같은 규칙입니다. 학생이 아니면 빈 목록입니다. 열린 진로 `tracks`는 11/23 PRIMM-10과 함께 더했습니다(필드 추가라 하위 호환) |
 | 교사의 응답 열람(11/20) | GET `activity-answers?userId=`(DASH-02, 위 상세의 '구현') |
@@ -433,6 +433,7 @@
 | `BRANCH_RULE_IN_USE` | 409 | 이 문제를 받은 학생이 있어 바꿀 수 없어요. 먼저 배정을 취소해 주세요. | 배정 학생이 있는 진로의 대상 변경·삭제 |
 | `BRANCH_RULE_MISSING` | 409 | 먼저 이 과제의 심화·보충 문제를 정해 주세요. | 규칙 없는 진로에 직접 배정 |
 | `TRACK_NOT_CANCELLABLE` | 409 | 기본 과제는 취소할 수 없어요. | MAIN 행 취소 |
+| `ACTIVITY_ANSWER_CONFLICT` | 409 | 답을 한꺼번에 여러 번 보냈어요. 잠시 뒤 다시 내 주세요. | 예측·조사 응답의 시도 번호가 다시 매겨도 5번 겹칠 때(11/11) |
 
 진로 관련 코드는 교사 엔드포인트에서만 나오므로 문구에 '심화'·'보충'을 써도 학생에게 가지 않습니다.
 
