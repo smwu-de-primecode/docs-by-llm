@@ -132,7 +132,7 @@
 | `lesson:{lessonId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각(ms, 설계서 키). 이 차시에 보고한 적이 있는 학생 목록도 됨 |
 | `lesson:{lessonId}:inactive` | 정렬 집합 | 무반응 표시 중인 학생 ID → 무반응 시작 시각. 무반응 한 번에 신호 하나 |
 | `lesson:{lessonId}:events:{userId}` | 해시 | 현재 10초 구간의 수(`keystrokes`, `maxInsertChars`, `pastes`, `blockedPastes`, `focusLostSeconds`, `runs`, `submits`, `reacted`)와 현재 위치(`stage`, `assignmentId`). 위치는 구간을 기록해도 지우지 않음(설계서 키) |
-| `lesson:{lessonId}:dirty` | 집합 | 다음 2초 묶음에 보낼 바뀐 학생 ID |
+| `lesson:{lessonId}:dirty` | 집합 | 다음 2초 묶음에 보낼 바뀐 학생 ID. 구간 기록(`ActivityWindows.record`)·무반응 표시 지우기(`InactiveStudents.clear`) 끝에서도 `EXPIRE` 12시간(`ActivityKeys.TTL`)을 걸어, 차시 종료로 키를 지운 뒤 늦게 돈 기록이 끝난 차시의 키를 TTL 없이 남기지 않습니다(11/29 사용자 결정, server `b37057d`) |
 | `lesson:{lessonId}:dashboard-version` | 문자열(`INCR`) | 묶음 메시지 버전 |
 | `submit:rate:{userId}` | 정렬 집합 | 제출 ID → 접수 시각, 최근 180초만(설계서 키). `FREQUENT_SUBMISSION` 판정 |
 | `alert:cooldown:{lessonId}:{userId}:{alertType}` | 문자열(`SET NX EX`) | 같은 신호가 짧은 시간에 여러 번 생기지 않게 |
