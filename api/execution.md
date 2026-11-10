@@ -116,7 +116,7 @@
 | --- | --- | --- |
 | SAMPLE 케이스의 모든 값 | 보냄 | 보냄 |
 | HIDDEN 케이스의 `testCaseId`, `kind`, `seq`, `status` | 보냄 | 보냄 |
-| HIDDEN 케이스의 `errorType`(오류 종류 - 예외 이름), `errorLine`(학생 코드 기준 줄) | 보냄(11/29 사용자 결정, 전에는 null) | 보냄 |
+| HIDDEN 케이스의 `errorType`(오류 종류 - 예외 이름), `errorLine`(학생 코드 기준 줄) | 보냄(11/29 사용자 결정, 전에는 null) - `errorType`은 표준 예외 이름만(학생 코드가 지은 이름은 null) | 보냄 |
 | HIDDEN 케이스의 `timeMs`, `memoryKb`, `outputExcerpt`, `errorMessage`(오류 원문·stderr) | null | 보냄 |
 | 테스트케이스 입력·기대 출력 | 없음(SAMPLE은 learning.md 묶음 응답에 있음) | 없음(`GET /api/problems/{problemId}/editor?versionId=`, problems.md '분반 과제 문제') |
 
@@ -217,7 +217,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 
 | 순서 | go-judge 실행 결과 | 어댑터 결과 |
 | --- | --- | --- |
-| 1 | `Internal Error`·`File Error`·모르는 상태. HTTP 오류, 연결 실패, 응답 시간 초과(설정 기본값 연결 2초·응답 30초), 응답 해석 실패, 결과 수가 1이 아님, 요청을 만들지 못함(잘못된 주소 등, 로그에는 예외 클래스 이름만). 토큰이 없거나 보이는 ASCII(`!`~`~`) 밖 글자가 듦(앞뒤 공백·줄바꿈은 빼고 봄, 엔진을 부르지 않음) | `EngineError` |
+| 1 | `Internal Error`·`File Error`·모르는 상태. HTTP 오류, 연결 실패, 응답 시간 초과(설정 기본값 연결 2초·응답 60초 - 컴파일 실제 시간 상한 45초보다 길게, 11/29), 응답 해석 실패, 결과 수가 1이 아님, 요청을 만들지 못함(잘못된 주소 등, 로그에는 예외 클래스 이름만). 토큰이 없거나 보이는 ASCII(`!`~`~`) 밖 글자가 듦(앞뒤 공백·줄바꿈은 빼고 봄, 엔진을 부르지 않음) | `EngineError` |
 | 2 | `Output Limit Exceeded`, stdout(UTF-8)이 65,536바이트 초과, 또는 `Accepted`가 아니고 stderr에 `File too large` | `OUTPUT_LIMIT` |
 | 3 | `Time Limit Exceeded` | `TIME_LIMIT` |
 | 4 | `Memory Limit Exceeded`, 또는 `Accepted`가 아니고 stderr에 `OutOfMemoryError` | `MEMORY_LIMIT` |
@@ -328,7 +328,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 | 항목 | 구현 |
 | --- | --- |
 | 대기열 | `execution/queue/ExecutionQueue`. 멤버·키는 위 표 그대로이고, 넣기는 모두 `ZADD NX`(복구가 다시 넣어도 한 번)입니다. `ahead`는 정수(OpenAPI int64)입니다 |
-| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(엔진 요청 하나의 응답 제한과 같은 값 - 보통 작업은 몇 초) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 그 뒤 웹 요청 graceful 종료 단계(Spring 기본 최대 30초)가 이어지므로, 컨테이너 stop 유예 시간은 이 둘을 합친 것보다 길게(예: 60초 이상, Docker 기본 10초면 그 전에 SIGKILL) infra 배포 때 정합니다 |
+| 디스패처 | `ExecutionDispatcher`(SmartLifecycle). 작업자 가상 스레드 `primecode.execution.dispatcher.workers`개(환경 변수 `EXECUTION_WORKERS`, 기본 2)가 하나씩 꺼내고, 비었으면 200ms 쉽니다. 작업 하나의 예외는 오류 로그만 남기고 다음 작업을 꺼냅니다. 대기열 꺼내기 예외(Redis 연결 끊김 등)는 경고 로그 뒤 1초 쉬고 계속 돕니다(작업자가 끝나지 않음). 멈출 때는 다음 작업을 꺼내지 않고 처리 중인 작업이 끝나기를 모두 합쳐 최대 30초(보통 작업은 몇 초, 컴파일이 오래 걸리는 엔진 요청은 응답 제한 60초까지 갈 수 있음) 기다립니다. 넘기면 끊기고 복구(10분 `SYSTEM_ERROR`)가 정리합니다. 그 뒤 웹 요청 graceful 종료 단계(Spring 기본 최대 30초)가 이어지므로, 컨테이너 stop 유예 시간은 이 둘을 합친 것보다 길게(예: 60초 이상, Docker 기본 10초면 그 전에 SIGKILL) infra 배포 때 정합니다 |
 | 주기 작업 | `ExecutionSchedules`(`primecode.execution.scheduled`, 기본 켬)가 1초마다 순번 알림, 10초마다 복구(`QueueMaintenance`)를 부릅니다(11/29 사용자 결정 - 30초에서 줄임, server `30decb1`). 복구의 재삽입은 접수 10초(`REQUEUE_AFTER`, 전에는 30초)가 지난 `QUEUED`만(커밋과 대기열 넣기 사이 제출을 건드리지 않게, 접수 순서대로), 10분이 지나면 `QUEUED`·`JUDGING` 모두 `SYSTEM_ERROR`와 `SUBMISSION_UPDATED`와 대기열 멤버 `ZREM`입니다 |
 | 서버 실행 작업 | `exec:run:{id}`는 해시 대신 JSON 문자열 하나(`ServerRunJob`)입니다. 접수 뒤에는 작업자만 쓰므로 통째로 바꿔 씁니다. 대기 중 TTL 15분(자리 TTL 3분보다 길게), 끝나면 10분입니다. 학생당 1건 자리(`exec:run:pending:{userId}`)는 끝날 때 값이 그 작업일 때만 지웁니다(Lua). 출력의 NUL은 U+FFFD로 바꿔 넣습니다(앱 JSON 설정이 NUL을 거부해 읽지 못하므로) |
 | 케이스 채점 | `CaseJudge`. 래퍼 → 엔진(엔진 오류면 `execute` 전체를 한 번 다시) → 케이스 상태를 제출 채점·모범 답안 검증·서버 실행이 같이 씁니다. 래퍼를 만들지 못하면(언어 데이터가 바뀜 등) 모든 케이스 `SYSTEM_ERROR`, 꺼진 언어도 같습니다 |
@@ -459,7 +459,7 @@ server `execution/engine`(어댑터)과 `execution/service/HarnessGenerator`(래
 - **서버 실행은 Redis 작업:** `code_run.outcome`이 NOT NULL이고 출력은 기록 대상이 아니어서, 끝난 뒤 `code_run` 한 행만 씁니다. ID는 README의 정수 ID 규칙에 맞춰 `INCR`로 주고, `executor_ref`는 따로 UUID를 써서 Redis가 비어 번호가 다시 시작해도 기존 행과 겹치지 않게 합니다.
 - **순번 점수는 순서 번호, 재시도는 재삽입 없음:** '줄어드는 방향으로만'을 서버가 보장하고, web의 최솟값 표시는 한 번 더 막는 장치입니다.
 - **멱등 조회를 가장 먼저:** 응답을 못 받고 다시 보낸 요청이 대기 1건 규칙에 걸려 409가 되지 않게 합니다.
-- **HIDDEN은 상태와 오류 종류·줄까지(11/29 사용자 결정):** 설계 때는 학생 코드가 숨김 입력을 예외 이름·오류 줄·실행 시간·메모리에 실어 내보낼 수 있어(예: 입력값을 이름으로 한 예외) 모두 뺐습니다. 11/29 에 학생이 숨김 테스트에서 난 오류를 고칠 수 있게 오류 종류(예외 이름)와 학생 코드 기준 줄을 보이기로 정했고, 입력·기대 출력·실제 출력·오류 원문·시간·메모리는 그대로 숨깁니다(requirements JUDGE-14). 예외 이름은 학생 코드가 정할 수 있어(`[A-Za-z0-9_.$]` 100자) 이름에 숨김 입력 일부를 담을 수 있다는 점은 남습니다([결정 대기](open-questions.md) '11/29 구현에서 생긴 확인').
+- **HIDDEN은 상태와 오류 종류·줄까지(11/29 사용자 결정):** 설계 때는 학생 코드가 숨김 입력을 예외 이름·오류 줄·실행 시간·메모리에 실어 내보낼 수 있어(예: 입력값을 이름으로 한 예외) 모두 뺐습니다. 11/29 에 학생이 숨김 테스트에서 난 오류를 고칠 수 있게 오류 종류(예외 이름)와 학생 코드 기준 줄을 보이기로 정했고, 입력·기대 출력·실제 출력·오류 원문·시간·메모리는 그대로 숨깁니다(requirements JUDGE-14). 예외 이름은 학생 코드가 정할 수 있어(`[A-Za-z0-9_.$]` 100자) 이름에 숨김 입력 일부를 담을 수 있으므로, 학생에게는 언어 표준 예외 이름과 `OutputLimitExceeded`만 보내고(`SubmissionResultResponse.STUDENT_ERROR_TYPES`) 그 밖의 이름은 null 입니다(11/29 사용자 결정 - web 은 '실행 오류'와 줄). 교사 응답은 원래 이름 그대로입니다.
 - **결과 상세는 GET으로만:** STOMP에 결과를 실으면 학생용·교사용 값을 두 곳에서 골라야 합니다.
 - **시도 판정은 저장하지 않음:** 직전 1건 비교라 인덱스 한 번이면 되고, 스키마를 바꾸지 않습니다. 느려지면 그때 지문 컬럼을 추가합니다.
 - **목록은 `/api/me/submissions`와 `/api/sections/{sectionId}/submissions`:** 학생 본인과 분반 운영의 범위가 달라 경로를 나누고, 항목은 코드를 뺀 `SubmissionSummaryResponse`로 줍니다.
