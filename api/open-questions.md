@@ -41,7 +41,7 @@
 | EXAONE 응답 대기·길이 | 응답 40초, `max_tokens` 4096(추론 포함), `reasoning_effort` low | 키를 넣은 뒤 `aiLiveTest`로 길이 끊김(503)·시간 초과를 보고 정함 | [ai.md](ai.md) |
 | EXAONE 답의 코드 펜스 | 글 전체를 감싼 펜스 하나와 앞뒤 공백을 벗기고 안은 엄격하게 검사 | 벗기지 않음(형식 오류 503 이 늘 수 있음) | [ai.md](ai.md) |
 | EXAONE 토큰 수 | `usage.completion_tokens`를 `ai_message.output_tokens`에 그대로(추론 토큰 포함 여부는 문서에 없음) | 키를 넣은 뒤 `reasoning_tokens`와 견줘 정함 | [ai.md](ai.md) |
-| `AI_PROVIDER` 빈 값·오타 | server 가 뜨지 않음(빠른 실패). 시연 compose·`.env.example`은 빈 값이면 `exaone` | 모르는 값이면 기본 제공사 | [ai.md](ai.md) |
+| `AI_PROVIDER` 빈 값·오타 | server 가 뜨지 않음(빠른 실패). 로컬 `.env.example`은 `exaone`으로 채워 두고, 시연 compose 는 빈 값이면 `exaone` | 모르는 값이면 기본 제공사 | [ai.md](ai.md) |
 | **맞춤 진로(PRIMM-10)** | | | |
 | 기본 과제 화면의 '내 제출' | 과제 전체(그 과제에서 푼 도전·연습 문제 제출 포함), 'n번째'도 과제 기준. 진로 화면만 문제 버전으로 거름 | 기본 화면도 과제 버전으로 거름(web 한 줄) | [learning.md](learning.md) |
 | 대상이 바뀐 진로의 처음 연 시각 | 규칙 저장 때 대상이 바뀌거나 지워진 진로의 (모두 취소된) 행을 비움 - 취소 중에도 null, A → B → A 도 비움 | 다시 배정할 때만 비움(db-artifacts 에 대상 버전 칸 필요) | [learning.md](learning.md) |
