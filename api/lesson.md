@@ -196,7 +196,7 @@
 | 이름 | 돌려주는 것 | 쓰는 곳 |
 | --- | --- | --- |
 | `findActiveLessonId(sectionId)` | 진행 중인 차시 ID, 없으면 `null` | execution·learning·ai(`submission`·`code_run`·`activity_response`·`ai_conversation`의 `session_id`), dashboard(스냅샷·학생 상세의 진행 중 차시), workspace(잠금 대상 차시) |
-| `findActiveLessonIds(sectionIds)` | 분반 ID → 진행 중인 차시 ID(조회 한 번) | organization(`/api/me/sections`의 `activeLessonId`) |
+| `findActiveLessonIds(sectionIds)` | 진행 중인 차시 ID 목록(`List<Long>`, 조회 한 번). 진행 중인 차시가 없는 분반은 빠지고 분반 ID와의 짝은 돌려주지 않음 | workspace(편집 잠금 `EditLocks`), `isControlLocked` |
 | `activeLessons()` | 진행 중인 차시 전체의 `lessonId`·`sectionId` | dashboard(10초·2초 작업) |
 | `latestLessonId(sectionId)` | 분반의 가장 최근 차시(진행 중이면 그 차시), 없으면 `null` | dashboard(학생 상세의 기본 차시) |
 | `lessonIdsOf(sectionId)` | 분반의 차시 ID 전체(끝난 차시 포함) | dashboard(신호 목록·미검토 신호 수·학생 상세 신호의 분반 범위) |

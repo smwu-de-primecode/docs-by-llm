@@ -7,7 +7,7 @@
 | 요구사항 | ADM-01·06~09 (분반 설정 키는 DASH-03~06과 함께 씀) |
 | server 패키지 | `organization` |
 | 관련 테이블 | 쓰기: `school`, `subject`, `section`, `section_member` · identity 서비스로 읽기: `app_user`, `academic_record`, `pii.user_identity` · audit 서비스로 쓰기: `audit_log` |
-| 주차 | 1주 (설정 변경 방송과 `SectionResponse.activeLessonId`는 3주) |
+| 주차 | 1주 (설정 변경 방송은 3주) |
 
 ## 개요
 
@@ -139,7 +139,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | --- | --- |
 | 응답 | 200 `ListResponse<SectionResponse>`. 호출자가 현재 구성원이고 마감되지 않은(`archived_at IS NULL`) 분반만. 정렬은 학년도↓, 학기↓(`null`은 0으로 보아 맨 뒤), 과목 이름, 분반 이름, `id` |
 | 규칙 | 학생·교사·조교 모두 씁니다. 각 분반을 호출자의 역할에 맞춰 만듭니다(학생에게는 학생용). 관리자는 빈 목록입니다. 탈퇴·이동·교체로 나간 분반은 나오지 않습니다. |
-| 쓰는 화면 | 교사 첫 화면: 과목별로 묶고, `myRole`로 '조교' 표시, `studentCount`, `activeLessonId`로 '수업 중' 표시. 학생 앱 막대: 분반 머리글(`subjectName` · `name`), 분반이 둘 이상이면 고르기. |
+| 쓰는 화면 | 교사 첫 화면: 과목별로 묶고, `myRole`로 '조교' 표시, `studentCount`. '수업 중' 표시는 이 응답이 아니라 `GET /api/sections/{id}/lessons/current`로 알아냅니다. 학생 앱 막대: 분반 머리글(`subjectName` · `name`), 분반이 둘 이상이면 고르기. |
 
 ### GET `/api/sections/{sectionId}` · 분반 하나
 
@@ -253,7 +253,8 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | `term` | Short? | 학기, 구분 없으면 `null` |
 | `myRole` | `SectionRole`? | 호출자의 역할. 구성원이 아닌 관리자는 `null` |
 | `studentCount` | Int? | 현재 수강 학생 수. 학생에게 `null` |
-| `activeLessonId` | Long? | 진행 중인 차시, 없으면 `null`. lesson `findActiveLessonIds(sectionIds)`로 목록 전체를 한 번에 채움. 3주(LIVE-01)에 추가 |
+
+`activeLessonId`(진행 중인 차시)는 싣지 않습니다. 구현하지 않았고, 학생·교사는 `GET /api/sections/{sectionId}/lessons/current`와 수업 채널 `/topic/sections/{sectionId}/lesson`([lesson.md](lesson.md))으로 진행 중인 차시를 압니다.
 
 담당 교사 정보(실명·ID)는 싣지 않습니다. 학생 화면의 '선생님' 표시는 제안대로 구현(11/6), 결정됨(11/29)입니다(server `SectionResponse.forStudent` 주석에는 '결정 대기'가 남아 있음).
 
