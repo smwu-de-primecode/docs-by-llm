@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "primecode/redis/stomp-relay.schema.json",
+  "title": "Redis Pub/Sub stomp:relay - 서버 사이 STOMP 전달(server → 모든 server, NFR-04)",
+  "description": "server 가 보내는 STOMP 알림을 모든 server(보낸 server 포함)가 받아 자기 브로커로 넘깁니다(api/README.md '실시간 메시지'). userId 가 있으면 /user/{userId}{destination} 으로 그 사용자 연결이 있는 server 에서만 닿고, null 이면 destination(/topic/...) 그대로입니다. 받는 server 는 모르는 칸이 있으면 읽지 못해 버리므로 칸을 더하려면 모든 server 를 먼저 올립니다(server StompRelay.RelayedMessage).",
+  "type": "object",
+  "required": ["destination", "userId", "body"],
+  "additionalProperties": false,
+  "properties": {
+    "destination": { "type": "string", "pattern": "^/" },
+    "userId": { "type": ["integer", "null"] },
+    "body": { "type": "string", "description": "클라이언트가 받을 본문 JSON 글자(stomp/ 의 각 형식)" }
+  }
+}
