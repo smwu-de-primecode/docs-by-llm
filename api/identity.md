@@ -545,7 +545,7 @@
 | 태블릿 앱 | `login_history.client_type = TABLET_APP`을 요청 헤더(예: `X-Client-Type`)로 판별 | 동결된 `LoginRequest`를 바꾸지 않음 |
 | ADM-11 학기 마감 | 마감 분반을 `targetSectionId`로 고르면 409 `SECTION_ARCHIVED`(organization.md 코드) | 분반 확인을 organization `SectionAccess`에 맡기고, 오류 코드 추가는 호환 |
 | OPS-04 시스템 상태 | 활성 세션 수 | `session:user:*` 집합으로 셀 수 있음 |
-| 보기 설정 계정 저장(design-system.md 가정) | `GET`·`PUT /api/me/preferences`, `app_user`에 JSON 컬럼 하나 | 4주는 web이 `localStorage`에 기기별로 둡니다(제안, 키에 `userId`를 넣어 같은 컴퓨터의 다른 학생과 섞지 않음). 경로·컬럼 추가라 호환 |
+| 보기 설정 계정 저장(design-system.md 가정) | `GET`·`PUT /api/me/preferences`, `app_user`에 JSON 컬럼 하나 | 4주는 web이 `localStorage`에 기기별로 둡니다(결정됨(11/29), 키에 `userId`를 넣어 같은 컴퓨터의 다른 학생과 섞지 않음). 경로·컬럼 추가라 호환 |
 
 ## 결정과 이유
 
