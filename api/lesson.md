@@ -128,6 +128,7 @@
 - **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
 - **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`
   - 크기 20MB 이하(제안값). Spring multipart 한도도 파일 20MB·요청 21MB로 두고, 한도를 넘는 예외도 같은 응답으로 바꿉니다.
+  - 파일 이름은 저장하지 않지만 multipart 칸 머리글 상한(2KB, `server.tomcat.max-part-header-size`, 11/11 - 전에는 기본 512B 라 한글 이름 약 137자부터 '파일이 너무 커요'로 거부, SEC-11)이 같이 걸려, 이보다 긴 파일 이름은 올리기 자체가 거부됩니다([identity.md](identity.md) 일괄 등록의 파일 이름과 같은 설정).
   - 첫 바이트가 `%PDF-`. 클라이언트가 보낸 Content-Type과 확장자는 믿지 않습니다.
   - PDF 를 해석하지 않습니다(11/29 사용자 결정 - 서버 공격면을 줄이려고 크기와 매직 바이트만, server `2bbf589`·`5644c7a`). 11/17~11/28 에는 PDFBox 로 열리고 암호가 없고 1~300쪽인지 보고 쪽수를 `page_count`에 넣었습니다. 이제 깨진·암호 걸린 PDF 도 201 이고 `page_count`는 NULL 입니다(`MaterialResponse.pageCount`는 원래 `integer|null`). 쪽 수·암호·깨짐은 화면의 pdf.js 가 열 때 보고 안내합니다('이 PDF 는 열 수 없어요' 등, web `PdfPage`·`StudentMaterialView`).
 - **요청 크기**(SEC-13): Nginx는 이 경로(`^/api/sections/[0-9]+/materials$`)에만 `client_max_body_size 21m`을 둡니다. 21MB를 넘으면 Nginx가 413으로 끊으므로 web은 올리기 전에 20MB를 확인합니다. 11/22 infra `deploy/nginx.conf`에 넣었습니다(전에는 전역 1m 이라 1MB 넘는 PDF 가 시연 서버에서 413). 나머지 `/api`는 11/29 사용자 결정으로 server 의 다른 요청 상한과 같은 `client_max_body_size 4m`입니다(전에는 Nginx 기본 1MB 라 1MB~4MiB 요청 - 큰 템플릿·테스트케이스 저장 - 이 413).

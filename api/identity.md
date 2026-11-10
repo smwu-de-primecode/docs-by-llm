@@ -310,7 +310,7 @@
 | 분반 | 호출자가 `targetSectionId`에 `ROSTER_MANAGE`(그 분반의 담당 교사, 관리자)를 가져야 합니다. 볼 수 없는 분반은 404, 보지만 담당 교사가 아니면 403(organization `SectionAccess.require`). organization `sectionInfo(targetSectionId)`의 `schoolId`가 경로의 학교가 아니거나 `schoolYear`가 요청의 `schoolYear`와 다르면 400 `VALIDATION_FAILED`(`targetSectionId`) |
 | 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(1일, 결정됨(11/29))으로 반영·취소하지 않아도 지워집니다. 수명 규칙은 S3 수명 규칙 API 대신 SeaweedFS filer 설정(`locationPrefix /buckets/primecode-bulk-jobs/`, `ttl 1d`)으로 겁니다(infra `s3-lifecycle.sh`, 시연 서버는 `deploy.sh`가 `docker compose up -d` 뒤 실행 - 11/29). 규칙을 건 뒤 새로 쓰는 정리본에만 적용되고 이미 있던 객체는 남습니다. 로컬 공용 SeaweedFS(`primecode-s3-1`)와 시연 서버에는 11/29 까지 아직 걸지 않았습니다(사용자·배포 몫). 1일 만료는 같은 경로에 1분 TTL 을 걸어 사라짐과 `BULK_JOB_EXPIRED`로 대신 확인했습니다. `row_results`에는 행 번호·결과·사유(`SKIPPED`·`CREATED`는 계정 ID)만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
 | 저장 위치(구현에서 정함(11/7)) | 일괄 생성 전용 버킷 `primecode-bulk-jobs`(설정 `primecode.storage.bulk-job-bucket`, 환경 변수 `S3_BULK_JOB_BUCKET`로 바꿈), 키 `학교 ID/UUID.csv`. 버킷이 없으면 처음 저장할 때 서버가 만들고, 지우기에 실패하면 경고 로그만 남깁니다 |
-| 파일 이름(구현에서 정함(11/7)) | `file_name`은 원래 이름에서 경로 부분을 떼고, 100자를 넘으면 확장자를 남기고 자릅니다. 제어 문자(NUL 포함)가 든 이름은 `file` 칸 오류입니다 |
+| 파일 이름(구현에서 정함(11/7)) | `file_name`은 원래 이름에서 경로 부분을 떼고, 100자를 넘으면 확장자를 남기고 자릅니다. 제어 문자(NUL 포함)가 든 이름은 `file` 칸 오류입니다. multipart 칸 머리글 상한은 2KB(`server.tomcat.max-part-header-size`, 11/11 - 전에는 Tomcat 기본 512B 라 UTF-8 한글 파일 이름 약 137자부터 '파일이 너무 커요'로 거부됨)라 150자 한글 이름도 받아 100자로 줄여 저장하고, 머리글이 2KB 를 넘는 이름(한글 약 680자 이상)은 올리기 자체가 거부됩니다 |
 | 응답의 실명 | `rows`에 파일에서 읽은 학년·반·번호·이름이 들어갑니다. 요청자가 올린 값이라 감사하지 않습니다. |
 
 파일 검사(SEC-11, 수치는 제안값)
