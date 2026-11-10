@@ -1,6 +1,6 @@
 # ADR-003 브라우저 디버거: Pyodide 추적 후 재생
 
-- 상태: 결정 (2026-11-02)
+- 상태: 결정 (2026-11-02, 11/29 지원 iPadOS 26 이상 - 사용자 결정)
 - 관련 요구사항: PRIMM-04, PRIMM-05, JUDGE-07, SEC-10 (대안으로 남기는 것: PRIMM-06)
 - 근거 자료: `web/docs/spike-s3.md`(스파이크 S3), `web/scripts/trace-compare/`(CPython·Pyodide 비교 스크립트와 예제 19개)
 
@@ -42,6 +42,7 @@ Python 조사 단계(PRIMM-04·05)는 **브라우저에서 한 번 끝까지 추
 - **같은 추적기로 검사:** 브라우저와 CPython이 같은 `tracer.py`를 씁니다. 추적기를 바꾸면 `node scripts/trace-compare/compare.mjs`로 다시 비교합니다.
 - **대안 보존:** 기록 형식(`line`·`event`·`func`·`globals`·`locals`·`returnValue`·`outputLength`)을 `execution_trace.trace`의 형식 후보로 둡니다. 그러면 나중에 서버 추적기(PRIMM-06)도 같은 재생 화면을 쓸 수 있습니다.
 - iPad Safari에서 첫 준비 시간과 상한 시간이 허용 범위인지 11/12에 확인하는 것이 조건입니다. 넘으면 시간 상한이나 기록 상한을 조정합니다.
+- **지원 iPadOS 는 26 이상입니다(11/29 사용자 결정, requirements NFR-07·JUDGE-06).** 11/12 시뮬레이터에서 iOS 18.2 Safari 는 Pyodide 314.0.7 준비가 실패했고 iOS 27.0 은 동작했습니다(아래 '남은 결정'). 브라우저 준비가 실패하면 서버 실행으로 돌리거나 이전 Pyodide 로 고정하는 대안은 쓰지 않습니다.
 
 ## 근거
 
@@ -103,6 +104,6 @@ Python 조사 단계(PRIMM-04·05)는 **브라우저에서 한 번 끝까지 추
 
 ## 남은 결정
 
-- **FUNCTION 문제의 함수 호출 래퍼.** 이번 스파이크는 표준 입력(STDIO)만 확인했습니다. 구현에서 정함(11/12): 래퍼 코드를 붙이지 않고 `tracer.py`가 학생 코드를 실행한 뒤 인자 JSON 배열로 함수를 직접 불러 그 안까지 추적합니다(브라우저 실행 `runner.py`와 같은 호출). 줄 번호는 학생 코드 그대로이고, 함수를 부르기 전의 맨 바깥 끝 단계는 기록하지 않으며(프로그램 끝은 함수 반환), 반환값은 공백 없는 JSON(`returnValue`)입니다. 비교 예제 20(함수형)도 CPython·Pyodide 결과가 같습니다. web이 래퍼를 가지는 방식 자체는 [api/open-questions.md](../api/open-questions.md)에서 확인 대기입니다.
+- **FUNCTION 문제의 함수 호출 래퍼.** 이번 스파이크는 표준 입력(STDIO)만 확인했습니다. 구현에서 정함(11/12): 래퍼 코드를 붙이지 않고 `tracer.py`가 학생 코드를 실행한 뒤 인자 JSON 배열로 함수를 직접 불러 그 안까지 추적합니다(브라우저 실행 `runner.py`와 같은 호출). 줄 번호는 학생 코드 그대로이고, 함수를 부르기 전의 맨 바깥 끝 단계는 기록하지 않으며(프로그램 끝은 함수 반환), 반환값은 공백 없는 JSON(`returnValue`)입니다. 비교 예제 20(함수형)도 CPython·Pyodide 결과가 같습니다. web이 래퍼를 가지는 방식 자체도 11/29 사용자 결정으로 그대로 정했습니다(결정됨(11/29)).
 - **안내 문구(JUDGE-13 사전).** 구현에서 정함(11/12): `STEP_LIMIT`은 나누지 않고 "너무 오래 돌아서 앞부분만 기록했어요 - 10,000단계(또는 기록할 수 있는 변수 크기)까지"로 그 앞 단계를 따라가게 하고, `TIMEOUT`은 "따라갈 기록을 만들지 못했어요 - 5초 안에 끝나지 않았어요", `OutputLimitExceeded`는 실행 결과와 같은 오류 풀이 카드(사전에 없으면 원문)입니다.
-- **시간 상한 5초.** iPad Safari(11/12) 결과로 맞는지 다시 봅니다. 11/12 Chromium(개발 서버) 다시 잼: 준비 1,150 ms, 함수형 17단계 2 ms, 무한 반복 1만 단계 54 ms. 같은 날 iPad 시뮬레이터 Safari(개발 화면 `/dev/debugger-spike`, 일회성): iOS 27.0(iPad Pro 11-inch M5)은 첫 준비 1,580 ms, 예제 01 18단계 Worker 49.3 ms·전체 212.5 ms로 동작합니다. **iOS 18.2(iPad Air 11-inch M2)는 Pyodide 준비가 실패합니다**(`RuntimeError: Out of bounds memory access`, 다시 불러오면 `call_indirect to a null table entry`, 둘 다 `_PyRun_SimpleString`). 브라우저 실행(JUDGE-07)도 같은 Pyodide라 iPadOS 18에서는 Python 브라우저 실행·조사 추적이 모두 안 됩니다. 실기기 확인과 대응은 [api/open-questions.md](../api/open-questions.md)의 결정 대기 항목입니다. 시뮬레이터 화면 갱신이 늦어 무한 반복의 상한 시간은 iPad에서 재지 못했습니다.
+- **시간 상한 5초.** iPad Safari(11/12) 결과로 맞는지 다시 봅니다. 11/12 Chromium(개발 서버) 다시 잼: 준비 1,150 ms, 함수형 17단계 2 ms, 무한 반복 1만 단계 54 ms. 같은 날 iPad 시뮬레이터 Safari(개발 화면 `/dev/debugger-spike`, 일회성): iOS 27.0(iPad Pro 11-inch M5)은 첫 준비 1,580 ms, 예제 01 18단계 Worker 49.3 ms·전체 212.5 ms로 동작합니다. **iOS 18.2(iPad Air 11-inch M2)는 Pyodide 준비가 실패합니다**(`RuntimeError: Out of bounds memory access`, 다시 불러오면 `call_indirect to a null table entry`, 둘 다 `_PyRun_SimpleString`). 브라우저 실행(JUDGE-07)도 같은 Pyodide라 iPadOS 18에서는 Python 브라우저 실행·조사 추적이 모두 안 됩니다. 대응은 11/29 사용자 결정으로 '지원 iPadOS 를 26 이상으로'(문서만, 위 '결정')입니다. 실기기로는 확인하지 않았습니다. 시뮬레이터 화면 갱신이 늦어 무한 반복의 상한 시간은 iPad에서 재지 못했습니다.
