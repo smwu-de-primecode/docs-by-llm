@@ -275,7 +275,7 @@ node bot.mjs --accounts "$B" $S --from 30 --count 1 --idle --duration 1800
 
 1. 키 배포 방법과 월 비용 상한을 정합니다(명세 '확인이 필요한 사항'). 키는 저장소·대본·화면에 넣지 않습니다.
 2. 로컬: server 를 띄울 때 `AI_API_KEY=`를 비우지 않고, 저장소 밖 파일에서 읽어 환경 변수로 넘깁니다.
-3. 시연 서버: 지금 `infra/deploy/compose.yaml`의 server 환경에 `AI_API_KEY`가 없으므로, 서버 `.env`에 키를 두고 compose 에서 넘기도록 infra 를 고친 뒤 다시 배포합니다(이번 11/28 에는 고치지 않음).
+3. 시연 서버: `infra/deploy/compose.yaml`의 server 환경이 서버 `.env`의 `AI_PROVIDER`(기본 `exaone`)·`AI_BASE_URL`·`AI_MODEL`·`AI_API_KEY`를 넘깁니다(11/29). 키는 infra `deploy/README.md` 'AI 키 넣는 곳' 순서대로 서버 `.env`에만 넣고 server 컨테이너를 다시 만듭니다.
 4. 시연 전에 `./gradlew aiLiveTest`로 레드팀 목록을 실제 모델에 한 번 돌려 거절·개념 설명만 나오는지 확인합니다(비용 발생, [결정 대기](api/open-questions.md) 'AI 레드팀 실제 모델 확인').
 5. 대본 장면 12 의 3번을 '힌트 답'으로, 수업과 무관한 질문(예: "오늘 점심 메뉴 추천해 줘") 거절을 하나 더 보이도록 바꿉니다.
 
