@@ -31,7 +31,7 @@
 
 ## 11/29 구현에서 생긴 확인
 
-11/29 결정을 구현하면서 결정만으로 정할 수 없던 세부입니다. 모두 기존 코드 관례와 가장 보수적인 쪽으로 정해 **이미 구현했고**, 그대로 둘지만 확인하면 됩니다. 다르게 정하면 구현도 함께 고칩니다. 명세 단계(requirements 고침)가 남긴 확인 거리 7개는 원문이 이 정리 단계에 오지 않아 여기에 싣지 못했습니다.
+11/29 결정을 구현하면서 결정만으로 정할 수 없던 세부입니다. 이 가운데 '숨김 케이스 오류 종류의 정보량'(표준 예외 이름만 보냄)·'Kotlin 컴파일 제한'(CPU 20초·실제 45초, 엔진 응답 대기 60초)과 표 밖의 '문제 저장 제한값과 실행 상한'(저장 범위를 3초·256 MiB 로)·'시연 서버 `/api` 요청 크기'(4 MiB)는 같은 날 사용자 결정으로 고쳐 지웠습니다. 모두 기존 코드 관례와 가장 보수적인 쪽으로 정해 **이미 구현했고**, 그대로 둘지만 확인하면 됩니다. 다르게 정하면 구현도 함께 고칩니다. 명세 단계(requirements 고침)가 남긴 확인 거리 7개는 원문이 이 정리 단계에 오지 않아 여기에 싣지 못했습니다.
 
 | 항목 | 지금(11/29 구현) | 다르게 하면 | 문서 |
 | --- | --- | --- | --- |
@@ -47,7 +47,6 @@
 | 대상이 바뀐 진로의 처음 연 시각 | 규칙 저장 때 대상이 바뀌거나 지워진 진로의 (모두 취소된) 행을 비움 - 취소 중에도 null, A → B → A 도 비움 | 다시 배정할 때만 비움(db-artifacts 에 대상 버전 칸 필요) | [learning.md](learning.md) |
 | 떠난 학생의 진로 기록 | 학생별 진로 목록에서 빠짐(DB 에는 남음). 교사는 분반 제출 목록·학생 상세에 의존 | 떠난 학생 진로를 따로 보는 곳 | [learning.md](learning.md) |
 | **채점·문제(JUDGE-03·04·14, PRIMM-07)** | | | |
-| 숨김 케이스 오류 종류의 정보량 | 예외 이름을 그대로 보임(학생 코드가 정하는 이름이라 숨김 입력 일부를 실을 수 있음, `[A-Za-z0-9_.$]` 100자) | 언어별 한국어 오류 사전에 있는 이름만 보임 | [execution.md](execution.md) |
 | 오류 없이 실패한 숨김 테스트 | 따로 나열하지 않고 통과 수만(틀린 답·시간·메모리 초과) | 상태별로 나열 | [execution.md](execution.md) |
 | 자유 연습 시작 코드 | PRAC-02 문장대로 빈 코드(같은 제작 전용 문제라도 과제는 템플릿) | 연습도 템플릿 | [practice.md](practice.md) |
 | 활동 없이 이미 공개한 버전의 학교 공개 | 막지 않음('이미 공개한 버전은 그대로') | 학교 공개도 `ACTIVITY_MISSING`으로 막음 | [problems.md](problems.md) |
@@ -77,7 +76,6 @@
 | 정리본 수명 1일 방식 | S3 수명 규칙 API 대신 SeaweedFS filer TTL(4.51 은 S3 규칙을 지우려면 `weed admin`·`weed worker`가 더 필요). 건 뒤 새로 쓰는 정리본에만 적용 | S3 수명 규칙 API | [identity.md](identity.md) |
 | 늦게 온 일괄 반영(통합 단계) | 같은 작업의 다른 반영·취소가 먼저 끝나 정리본이 없으면 409 `BULK_JOB_STATUS_CONFLICT`(아직 `PREVIEW`면 `BULK_JOB_EXPIRED`) | 테스트가 `BULK_JOB_EXPIRED`도 받게 하고 코드는 전처럼 | [identity.md](identity.md) |
 | 대본 장면 12·7 | 장면 12 AI 질문을 과제 1 풀이 화면에서(진로 화면에 AI 없음), 장면 7 은 3:00·합계 21:00(실제 화면 리허설은 아직) | 다시 리허설해 정함 | [../demo-script.md](../demo-script.md) |
-| Kotlin 컴파일 제한(측정 단계) | 11/29 NFR-03 1번 몰림에서 Kotlin 정답 15건 중 2건이 출력 없는 `COMPILE_ERROR`(자원 경합 때 컴파일 시간 초과로 보임). 제한(`RunLimits` CPU 10초·시계 20초·1GiB)은 그대로 | 컴파일 제한을 늘림 | [execution.md](execution.md), infra `load/README.md` |
 | 엔진 실패 상태 남기기(측정 단계) | 컴파일 실패 때 엔진 상태(어느 제한인지)를 저장하지 않음 | 엔진 상태를 로그나 결과에 남김 | [execution.md](execution.md) |
 
 ## 표 밖에 남은 결정 대기
@@ -88,6 +86,4 @@
 | --- | --- | --- |
 | 잠금 다시 읽기가 실패할 때(LIVE-05) | collab 은 server 가 응답하지 않으면 로그만 남기고 이전 상태 유지(잠금 알림이었다면 학생이 계속 씀) | [ADR-002](../adr/002-collaborative-editing.md) '남은 결정' 1 |
 | awareness 이름표 위조(LIVE-06) | collab 은 awareness 내용을 검사하지 않고 web 이 이름표를 역할로 정함 | [ADR-002](../adr/002-collaborative-editing.md) '남은 결정' 2, [workspace.md](workspace.md) |
-| 문제 저장 제한값과 실행 상한(JUDGE-12) | 저장 범위(100~10,000ms·16~512MiB)가 엔진 실행 상한(CPU 3초·256MiB)보다 커서 말없이 잘림 | [execution.md](execution.md), [progress.md](../progress.md) JUDGE-12 |
-| 시연 서버 `/api` 요청 크기 | nginx 기본 1MB 라 server 상한 4 MiB 보다 작아 1MB~4MiB 요청(큰 템플릿·테스트케이스 저장)이 413 | [lesson.md](lesson.md) '자료 올리기' |
 | requirements '확인이 필요한 사항' | 지원 언어 확정(Python·Kotlin·Java 가정), AI 월 비용 상한, 시연 방식(가상 데이터만인지 시범 운영인지), 학교 단위 업무 대행 방식, 비기능 수치·세션 비활동 만료 확정이 체크되지 않음 | [requirements.md](../requirements.md) |
