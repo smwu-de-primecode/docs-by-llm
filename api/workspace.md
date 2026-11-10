@@ -60,7 +60,7 @@
 - **규칙**
   1. (호출자, `problemVersionId`) 문서가 있으면 그대로 200입니다. 요청의 `language`는 무시합니다(언어는 아래 PUT으로만 바꿈).
   2. 없으면 언어를 정합니다. `language`, 또는 null이면 허용 ∩ 활성 언어 중 `allowed_languages`의 첫 번째입니다. 허용 밖이면 400 `VALIDATION_FAILED`(`language`).
-  3. 시작 코드는 learning `codeStart(problemVersionId)`가 `STARTER`면 그 언어의 `starter_code`(없으면 빈 문자열), `EMPTY`면 빈 문자열입니다(PRIMM-07).
+  3. 시작 코드는 그 언어의 `starter_code`(없으면 빈 문자열)입니다(PRIMM-07). 11/28 까지는 learning `codeStart`가 `EMPTY`(제작만 있는 버전)면 빈 문자열이었고, 11/29 사용자 결정으로 활동과 관계없이 템플릿 코드로 만듭니다(server `bb4daa7`). 이미 있는 문서는 그대로 200 입니다.
   4. `yjs_state` = 빈 바이트, `plain_text` = 시작 코드로 `INSERT … ON CONFLICT (user_id, problem_version_id) DO NOTHING` 한 뒤 다시 읽습니다. 두 탭이 동시에 불러도 문서는 하나이고, 실제로 넣은 요청만 201입니다(SEC-04).
 - 빈 `yjs_state`는 'Yjs 상태가 아직 없음' 표시입니다. server는 Yjs를 해석하거나 만들지 않고, collab이 처음 불러올 때 `plain_text`로 채웁니다(아래 '문서 상태 읽기').
 - **부르는 때(web):** 학생이 풀이 화면의 수정·제작 활동에 처음 들어갈 때(제안). 예측·실행·조사 단계는 `solve-view`의 `starterCode`를 읽기 전용으로 씁니다(→ [learning.md](learning.md)).
@@ -90,7 +90,7 @@
 
 ### 템플릿 초기화 (API 없음)
 
-- 학생이 '처음 코드로'를 누르거나 언어를 바꾸면, web이 `solve-view`의 `starterCode[language]`(`codeStart`가 `EMPTY`면 빈 문자열)로 편집기 내용을 통째로 바꿉니다. REST 호출은 없습니다.
+- 학생이 '처음 코드로'를 누르거나 언어를 바꾸면, web이 `solve-view`의 `starterCode[language]`(11/29 부터 `codeStart`가 늘 `STARTER`)로 편집기 내용을 통째로 바꿉니다. REST 호출은 없습니다.
 - 편집기 트랜잭션으로 넣되 `userEvent`를 붙이지 않습니다. 그래서 DASH-03 측정에서 빠지고(아래 'DASH-03 제외 규칙'), 학생 본인의 실행 취소로 되돌릴 수 있습니다(LIVE-07).
 - 잠긴 동안에는 편집기가 읽기 전용이고, 조작한 클라이언트가 보내도 collab이 거부합니다.
 
@@ -125,8 +125,9 @@
 
 ### 잠금 해제 `DELETE /api/lessons/{lessonId}/edit-locks/{userId}`
 
-- **응답:** 204. 권한·범위 검사는 잠금과 같고, 잠겨 있지 않으면(끝난 차시 포함) 아무것도 하지 않고 204입니다(멱등). web이 화면을 닫으며 보내는 해제가 실패로 보이지 않게 하기 위해서입니다.
+- **응답:** 204. 권한·범위 검사는 잠금과 같고, 끝난 차시면 아무것도 하지 않고 204입니다(멱등). web이 화면을 닫으며 보내는 해제가 실패로 보이지 않게 하기 위해서입니다.
 - 잠금과 같은 순서로 감사 로그 `CODE_UNLOCKED`, `SREM`, 커밋 뒤 알림(`locked: false`)입니다.
+- 진행 중인 차시면 잠금 집합에 없어도 학생 STOMP `EDIT_LOCK_CHANGED`(`locked: false`)와 Pub/Sub `collab:control` `EDIT_LOCK_CHANGED`를 늘 보냅니다(11/29 사용자 결정, server `cd99c59`). Redis 가 잠금 집합을 잃으면 collab 은 다시 읽어 쓰기 가능이 되지만, STOMP 가 끊기지 않은 학생 화면은 해제 알림을 받지 못해 읽기 전용 표시가 남던 것(11/28 확인)을 교사의 해제 한 번으로 맞추기 위해서입니다. 집합에 없을 때의 해제는 바뀐 잠금이 없어 감사 `CODE_UNLOCKED`를 남기지 않습니다. 메시지 형식(contracts)은 그대로입니다.
 - **자동 해제:** `LessonEndedEvent`를 받으면 그 차시 집합의 학생마다 해제 알림을 보내고 키를 지웁니다. 두 번 받아도 집합이 비어 있어 결과가 같습니다. 이때 감사 로그는 남기지 않습니다(차시 종료 기록으로 충분, 제안). `SectionMembershipChanged`(`REMOVED`, `STUDENT`)를 받으면 그 분반 진행 중 차시의 집합에서도 뺍니다.
 - web은 교사가 원격 편집 화면을 닫을 때 해제합니다. 잊어도 차시가 끝나면 풀립니다.
 
@@ -151,7 +152,7 @@
 - **부르는 곳:** collab `onStoreDocument`. **요청·응답:** `SaveCollabDocumentRequest` → 204.
 - `yjs_state`, `plain_text`(`Y.Text('code')` 내용), `updated_at = now()`을 덮어씁니다. 상태 전체를 보내므로 같은 요청을 다시 보내도 결과가 같습니다.
 - 크기는 `plainText` 200,000자, `yjsState` 4MB까지입니다(제안값). 넘으면 400 `VALIDATION_FAILED`입니다. 편집기 한도(50,000자, web이 입력을 막고 제출에서 검사 - 11/22 web `CodeEditor`가 사용자 입력이 한도를 넘게 늘리면 그 입력을 버림, 지우기·원격 편집은 그대로)보다 넉넉히 두어 정상 편집이 저장 실패로 사라지지 않게 합니다.
-- collab 두 대가 같은 문서를 들고 있으면 자기 연결에서 변경을 받은 collab 만 저장합니다(11/27 Hocuspocus Redis 확장 4.7.1 - 다른 collab 에서 Redis 로 온 변경으로는 저장하지 않음). 두 대가 같은 문서를 함께 저장하려 하면 Redis 잠금(`{접두어}:code-document:{id}:lock`, 1초)을 못 잡은 쪽이 저장을 건너뛰고 다시 시도하지 않습니다. 상태 전체를 덮어쓰므로(나중 쓰기, 낙관적 락 없음) 건너뛴 변경은 다음 변경 때의 저장에 들어가지만, 즉시 저장(마지막 연결 끊김·종료·계속 입력 중 10초)이 겹친 뒤 아무도 더 고치지 않으면 그 마지막 변경이 DB 에 남지 않을 수 있습니다(collab `test/scale.test.ts` '(알려진 동작)', 보완 여부 [결정 대기](open-questions.md)).
+- collab 두 대가 같은 문서를 들고 있으면 자기 연결에서 변경을 받은 collab 만 저장합니다(11/27 Hocuspocus Redis 확장 4.7.1 - 다른 collab 에서 Redis 로 온 변경으로는 저장하지 않음). 두 대가 같은 문서를 함께 저장하려 하면 Redis 잠금(`{접두어}:code-document:{id}:lock`, 1초)을 못 잡은 쪽이 저장을 건너뛰고 다시 시도하지 않습니다. 상태 전체를 덮어쓰므로(나중 쓰기, 낙관적 락 없음) 건너뛴 변경은 다음 변경 때의 저장에 들어가지만, 즉시 저장(마지막 연결 끊김·종료·계속 입력 중 10초)이 겹친 뒤 아무도 더 고치지 않으면 그 마지막 변경이 DB 에 남지 않을 수 있습니다(collab `test/scale.test.ts` '(알려진 동작)', 보완하지 않고 그대로 두기로 결정됨(11/29)).
 - 저장에서는 잠금을 검사하지 않습니다. 저장 내용에는 교사 변경이 섞여 있어 구분할 수 없고, 잠금은 collab이 연결 단위로 강제합니다.
 
 ### 잠금 다시 읽기(내부) `GET /internal/collab/users/{userId}/edit-lock`
@@ -191,7 +192,7 @@
 | 저장 주기 | Hocuspocus `debounce` 2초, `maxDebounce` 10초(제안값). 마지막 연결이 끊기면 바로 저장 |
 | collab 한 대가 죽음 | 브라우저가 Y.Doc을 들고 있으므로 다른 collab에 다시 붙으며 빠진 변경을 보냄. 잃는 것 없음 |
 | collab과 브라우저가 함께 사라짐 | 마지막 저장 이후, 최대 `maxDebounce`(10초) 분량을 잃음 |
-| server 재시작·저장 실패 | collab은 1·2·4초 간격으로 3번 다시 저장(11/16 구현). 그래도 실패하면 오류 로그만 남기고 던지지 않음(던지면 Hocuspocus가 문서를 내리지 못해 종료가 멈춤). 연결이 남아 있으면 다음 변경 때 전체 상태로 다시 저장. 마지막 연결이 끊긴 뒤 끝내 실패하면 문서가 메모리에서 내려가 그 변경을 잃음 - 메모리에 둘지는 결정 대기 |
+| server 재시작·저장 실패 | collab은 1·2·4초 간격으로 3번 다시 저장(11/16 구현). 그래도 실패하면 오류 로그만 남기고 던지지 않음(던지면 Hocuspocus가 문서를 내리지 못해 종료가 멈춤). 연결이 남아 있으면 다음 변경 때 전체 상태로 다시 저장. 마지막 연결이 끊긴 뒤 끝내 실패하면 문서가 메모리에서 내려가 그 변경을 잃음 - 메모리에 두지 않고 지금대로(결정됨(11/29)) |
 | Redis 재시작 | 토큰이 사라짐 → web이 새 토큰을 받음. 잠금 집합이 사라짐 → 잠금이 풀린 것으로 보고 복구하지 않음(제안). collab이 다시 붙은 뒤 `collab:control`을 다시 구독하고 연결 중인 학생 잠금을 모두 다시 읽어(11/16 구현, 끊긴 동안의 `ACCESS_REVOKED`는 보충하지 않음) 쓰기 가능이 되고, 교사 화면은 문서 하나 조회의 `editLocked`로 확인해 다시 잠금 |
 | server 메모리 | 공유 상태 없음(NFR-04). 토큰·잠금은 Redis, 문서는 DB |
 
@@ -230,7 +231,7 @@
 
 | 종류 | 이름 | 상대 | 내용 |
 | --- | --- | --- | --- |
-| 부름 | `assignmentInfo(assignmentId)`, `canSolve(userId, assignmentId, problemVersionId)`, `codeStart(problemVersionId)` | learning | 문서 확보 범위(분반·공개일, 풀 수 있는 버전), 시작 코드 방식, 학생 문서 목록의 버전(기본 과제·진로 대상) |
+| 부름 | `assignmentInfo(assignmentId)`, `canSolve(userId, assignmentId, problemVersionId)` | learning | 문서 확보 범위(분반·공개일, 풀 수 있는 버전), 학생 문서 목록의 버전(기본 과제·진로 대상). 시작 코드 방식 `codeStart`는 11/29 에 지움(늘 템플릿) |
 | 부름 | `assignmentsOf(sectionId)` | learning | 문서의 분반 운영 판정(분반 과제의 기본 과제·진로 대상 버전) |
 | 부름 | `solveContent(problemVersionId)` | problems | 허용 ∩ 활성 언어(순서 유지, 활성 여부를 따로 묻지 않음), 언어별 템플릿 |
 | 부름 | `SectionAccess.require`, `sectionIdsOf(userId, roles)` | organization | 범위 판정, 문서의 분반 운영(두 사람의 분반이 겹치는지), 잠금 여부를 볼 분반 |
