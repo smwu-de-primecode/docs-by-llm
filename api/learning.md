@@ -120,9 +120,10 @@
 | INVESTIGATE | `language`, `input`, `checkpoints[].key`, `line`, `hit`, `watch`, `description`, `question`, `fields[].key`, `fields[].label` | `language`의 템플릿 코드를 `input`으로 브라우저에서 추적하고, `line`의 `hit`번째 실행에 도달하면 설명·질문 표시(PRIMM-05) |
 | RUN·MODIFY·MAKE | `task` | 할 일 안내 |
 
-- `codeStart`(PRIMM-07): 활동에 `MODIFY`가 있으면 `STARTER`(템플릿 코드로 시작), `MAKE`만 있으면 `EMPTY`(빈 코드). 코드 문서가 문제 버전당 하나라서 버전 단위로 정합니다. 문서를 만들거나 템플릿으로 초기화할 때 [workspace.md](workspace.md)가 이 값을 씁니다.
+- `codeStart`(PRIMM-07): 늘 `STARTER`(템플릿 코드로 시작)입니다. 11/29 사용자 결정으로 제작(`MAKE`)만 있는 버전도 빈 코드 대신 언어별 템플릿 코드로 시작합니다(server `bb4daa7`, requirements PRIMM-01·07). `EMPTY`는 열거형에 남기되 보내지 않고(하위 호환), learning 내부 함수 `codeStart(problemVersionId)`는 지웠습니다. 코드 문서는 [workspace.md](workspace.md)가 그 언어의 템플릿 코드로 만듭니다. 자유 연습은 PRAC-02 문장('빈 코드로 열어')대로 빈 코드 그대로입니다([practice.md](practice.md)).
 - 예측·실행·조사 단계(PRIMM-02~04)의 코드는 `starterCode`를 읽기 전용으로 보여 줍니다. 실행은 `languages[].browserEngine`이 있으면 브라우저에서 하고 `browser-runs`로 기록, 없으면(Kotlin·Java) `server-runs`로 서버에서 합니다([execution.md](execution.md)). PREDICT `input` 실행은 `stage = RUN`으로 보냅니다(실행 기록에 PREDICT 단계가 없음). 조사 추적만 INVESTIGATE `language`(`liveTrace` 언어)로 한정합니다.
-- Python FUNCTION 문제의 브라우저 실행(PRIMM-02·03 템플릿 실행, INVESTIGATE `input`)은 web이 Python 래퍼를 가집니다(구현에서 정함(11/11)). web `src/run/runner.py`의 `run_code`가 인자 JSON 배열로 `functionSignature.name` 함수를 불러 반환값을 공백 없는 JSON으로 돌려줍니다. 브라우저 실행 언어가 Python 하나라 `solve-view`에 `harness_template`을 싣지 않습니다.
+- Python 브라우저 실행·조사 추적은 같은 Pyodide 라 지원 iPadOS 는 26 이상입니다(11/29 사용자 결정, requirements NFR-07 - 11/12 시뮬레이터에서 iOS 18.2 Safari 는 Pyodide 준비가 실패, [ADR-003](../adr/003-browser-debugger.md)).
+- Python FUNCTION 문제의 브라우저 실행(PRIMM-02·03 템플릿 실행, INVESTIGATE `input`)은 web이 Python 래퍼를 가집니다(구현에서 정함(11/11), 결정됨(11/29) - 방식 (나)). web `src/run/runner.py`의 `run_code`가 인자 JSON 배열로 `functionSignature.name` 함수를 불러 반환값을 공백 없는 JSON으로 돌려줍니다. 브라우저 실행 언어가 Python 하나라 `solve-view`에 `harness_template`을 싣지 않습니다.
 - 예측 전 실행 잠금은 **server가 보장하지 않습니다.** Python은 브라우저에서 실행되어 막을 수 없기 때문입니다. 웹이 앞의 PREDICT 활동의 `latestAnswer`가 null이면 실행 활동의 실행 버튼과 조사 활동의 따라가기 버튼을 잠급니다(조사 잠금은 11/12 결정 - 추적도 템플릿을 실행해 출력이 보이므로).
 - 코드 문서 ID·연결 토큰은 [workspace.md](workspace.md), 내 제출 기록은 [execution.md](execution.md)를 따로 부릅니다.
 
@@ -175,10 +176,11 @@
 | 취소되지 않은 배정 학생이 있는 진로의 대상 변경·삭제 | 409 `BRANCH_RULE_IN_USE` |
 
 - 조건만 바꾸는 것은 언제든 됩니다. 이미 배정된 학생은 그대로이고, 다음 판정부터 새 조건을 씁니다. 새로 만든 규칙은 다음 판정 작업부터 이미 조건을 넘은 학생에게도 적용됩니다.
+- 대상 문제 버전을 바꾸거나 진로를 지우면, 그 진로의 (모두 취소된) 진행 행 `firstOpenedAt`을 저장할 때 비웁니다(11/29 사용자 결정 '대상이 바뀐 채 다시 배정하면 비움', server `0d03d23`). 진행 행에 대상 버전 칸이 없어 다시 배정하는 순간에는 대상이 바뀌었는지 알 수 없으므로 규칙 저장 때 비우는 보수적인 방식이고, 그래서 취소된 동안에도 `firstOpenedAt`이 null 이며 A → B → A 처럼 원래 대상으로 돌아와도 비워집니다([결정 대기](open-questions.md) '11/29 구현에서 생긴 확인').
 
 #### GET `/api/assignments/{assignmentId}/student-tracks`
 
-- 응답: 200 `{ "items": [AssignmentProgressResponse] }`. 학생별 MAIN·ENRICH·REMEDIAL 행(취소 포함)입니다. 학생 표시 이름은 분반 명단([organization.md](organization.md))과 `userId`로 잇습니다.
+- 응답: 200 `{ "items": [AssignmentProgressResponse] }`. 지금 이 분반을 수강하는 학생의 MAIN·ENRICH·REMEDIAL 행(취소 포함)입니다. 분반을 떠난 학생의 행은 DB 에 남지만 이 목록에서는 뺍니다(11/29 사용자 결정, server `aa292bd`, web 학생별 진행 카드 `f3dcdfd`). 학생 표시 이름은 분반 명단([organization.md](organization.md))과 `userId`로 잇습니다.
 - 대시보드의 학생별 경로(기본·심화·보충) 표시는 이 데이터(또는 같은 서비스)를 씁니다.
 
 #### POST `/api/assignments/{assignmentId}/student-tracks`
@@ -227,7 +229,7 @@
 | 서비스 | 쓰는 곳 | 돌려주는 것 |
 | --- | --- | --- |
 | `canSolve(userId, assignmentId, problemVersionId)` | execution(제출·실행 기록), workspace(문서 확보), ai(대화 만들기·질문) | `OK`(공개된 과제의 기본 버전 또는 나에게 배정되고 취소되지 않은 진로 대상), `CANCELLED`(나에게 배정됐다가 취소된 진로 대상), `NONE`(그 밖). 부르는 쪽은 `NONE`이면 404, `CANCELLED`면 409 `PROBLEM_VERSION_NOT_AVAILABLE`로 답합니다. 나에게 열리지 않은 진로 규칙이 있는지 드러나지 않게 하기 위해서입니다 |
-| `codeStart(problemVersionId)` | workspace | `STARTER`·`EMPTY` |
+| `codeStart(problemVersionId)` | (11/29 지움) | 11/29 사용자 결정으로 시작 코드가 늘 템플릿이라 workspace 가 부르지 않음 |
 | `assignmentInfo(assignmentId)` | execution(접수 조건의 분반·공개일), workspace(문서 확보 범위의 분반·공개일, 학생 문서 목록), community(제출 게시판 `boardPolicy`·`boardReleasedAt`·`dueAt`), ai(`sectionId`) | `sectionId`, `problemId`, `problemVersionId`, 진로 대상 버전들, `opensAt`, `dueAt`, `boardPolicy`, `boardReleasedAt` |
 | `assignmentsOf(sectionId)` | workspace(문서의 분반 운영 판정: 분반 과제의 기본·진로 대상 버전), community(질문 연결 문제 검사 `problemId`·`opensAt`, 선정 코드 `codeLocked`의 조회자 분반 기본 문제), ai(분반 대화 목록) | 분반 과제마다 위와 같은 값, `seq` 순 |
 | `findSectionAssignment(sectionId, assignmentId)` | lesson(LIVE-04), dashboard(활동 보고), ai(규칙 저장) | 같은 분반 과제인지와 공개 여부 |
@@ -269,7 +271,7 @@
 | web | 학생 홈 `/s`(11/14: 해야 할 과제·끝낸 과제·전체 탭, 과제마다 오늘 마감·마감 지남·통과 배지와 시작하기·이어서 하기·다시 보기 링크, 진행률 = 통과 수 ÷ 과제 수, 받은 과제 없음과 탭 결과 없음을 나눈 빈 상태). 학생 풀이 화면 `/s/assignments/:assignmentId`(열기 → `solve-view`, 예측 퀴즈·예측 뒤 템플릿 실행 비교·실행 활동, 예측 전 실행 잠금, 11/12 조사 디버거). Kotlin·Java 실행은 STOMP 연결 전이라 1초마다 `GET server-runs`로 받습니다 |
 | 조사 디버거(11/12, PRIMM-04) | INVESTIGATE `language` 템플릿을 `input`으로 브라우저에서 한 번 끝까지 추적해 재생합니다(ADR-003). 함수형은 추적기가 코드를 실행한 뒤 인자 JSON 배열로 `functionSignature.name` 함수를 불러 그 안까지 추적하고 반환값을 줍니다(브라우저 실행의 `runner.py`와 같은 호출, 래퍼 줄이 기록에 없음). 추적 기록은 `browser-runs`에 `stage = INVESTIGATE`, `runMode = TRACE`로 남깁니다. 앞의 예측을 내기 전에는 따라가기가 잠깁니다(11/12 결정). 조사 지점 질문은 아래 11/13 |
 | 조사 지점(11/13, PRIMM-05) | 추적 기록에서 조사 지점마다 `line` 줄의 `hit`번째 줄 실행 단계를 찾고(함수 반환 단계는 세지 않음), 그 단계에 오면 설명·질문·답안 칸과 `watch` 변수의 '그 줄을 지날 때마다' 값 표를 보입니다. '다음 중단점까지'는 조사 지점에서도 멈춥니다. 답 내기는 그 조사 지점 하나만 보내는 시도 한 번이고(정답 있는 칸만 맞음 여부), 답하지 않아도 다음 단계로 갑니다. 입력으로 지나지 않는 조사 지점은 끝에서 알립니다. 앞서 낸 답의 값은 마지막 시도 것만 채웁니다(`latestAnswer`) |
-| 수정·제작 화면(11/13, PRIMM-07) | 수정·제작 활동이 같은 코드(언어별)와 같은 제출 상태를 씁니다. 처음 코드는 `codeStart`(템플릿·빈 코드)이고, 실행(`stage` MODIFY·MAKE)은 채점과 무관합니다. 제출 → QueueStatus(대기 순번, 채점 중, 채점 서버 오류) → 통과 수, 실패한 공개 예제(입력·기대·내 출력), 숨김 테스트 묶음(통과 수만), 첫 오류 풀이. 통과하면 `solve-view`를 다시 받아 통과 배지가 됩니다. 코드는 아직 저장하지 않아 새로 고치면 처음 코드입니다(코드 문서는 workspace, LIVE-05와 함께) |
+| 수정·제작 화면(11/13, PRIMM-07) | 수정·제작 활동이 같은 코드(언어별)와 같은 제출 상태를 씁니다. 처음 코드는 `codeStart`(11/29 부터 늘 템플릿)이고, 실행(`stage` MODIFY·MAKE)은 채점과 무관합니다. 제출 → QueueStatus(대기 순번, 채점 중, 채점 서버 오류) → 통과 수, 실패한 공개 예제(입력·기대·내 출력), 숨김 테스트 묶음(통과 수만), 첫 오류 풀이. 통과하면 `solve-view`를 다시 받아 통과 배지가 됩니다. 코드는 아직 저장하지 않아 새로 고치면 처음 코드입니다(코드 문서는 workspace, LIVE-05와 함께) |
 
 ### 과제 배정 구현(구현에서 정함(11/12))
 
@@ -288,15 +290,15 @@
 | --- | --- |
 | 교사 경로 | server `assignment/web/TrackController`(`saveBranchRules`·`listStudentTracks`·`assignStudentTrack`·`cancelStudentTrack`) → `TrackService`. 같은 과제의 규칙 저장·직접 배정·취소는 과제 행을 잠가(`SELECT … FOR UPDATE`) 차례로 합니다 |
 | 규칙 저장 | 설계 표대로입니다. 검사 순서는 400(`rules[i].branch` - `MAIN`·같은 진로 두 번, `rules[i].condition` - 진로에 맞는 항목 하나 이상이고 다른 진로 항목 없음, `rules[i].targetProblemVersionId` - 과제 자신의 버전·두 진로의 같은 대상, 항목 범위는 기존 `BranchConditionRequest`의 분 1~180·횟수 1~50) → 대상 버전 404·409 `PROBLEM_NOT_PUBLISHED` → 409 `BRANCH_RULE_IN_USE`입니다. 조건 JSON 에는 값이 있는 항목만 저장합니다 |
-| 학생별 진로 | 그 과제의 모든 진행 행(MAIN·ENRICH·REMEDIAL, 취소 포함, 분반을 떠난 학생 포함)을 `userId` → `id` 순으로 줍니다. 조교·담당 교사 200, 학생·관리자 403, 다른 학교 교사 404 |
-| 직접 배정·취소 | 설계대로입니다. 지금 이 분반 학생이 아니면 404, 규칙 없으면 409 `BRANCH_RULE_MISSING`, `MAIN`은 400 `branch`. 동시 배정 5건에도 행 하나·201 하나입니다. 취소는 `cancelledAt`만 채우고 이미 취소됐으면 그대로(알림 없음), 다시 배정하면 `cancelledAt` null·`assignedBy` 호출자입니다. 다시 배정할 때 `attemptCount`·`passedAt`은 지금 규칙 대상 문제의 제출 이력으로 다시 셉니다(취소된 진로만 있으면 대상을 바꿀 수 있어, 이전 대상 문제의 통과가 새 문제의 통과로 보이지 않게 - 11/23 검토로 고침). `firstOpenedAt`은 그대로입니다 |
+| 학생별 진로 | 그 과제의 진행 행(MAIN·ENRICH·REMEDIAL, 취소 포함)을 `userId` → `id` 순으로 줍니다. 11/23 에는 분반을 떠난 학생도 줬고, 11/29 사용자 결정으로 지금 수강생만 줍니다. 조교·담당 교사 200, 학생·관리자 403, 다른 학교 교사 404 |
+| 직접 배정·취소 | 설계대로입니다. 지금 이 분반 학생이 아니면 404, 규칙 없으면 409 `BRANCH_RULE_MISSING`, `MAIN`은 400 `branch`. 동시 배정 5건에도 행 하나·201 하나입니다. 취소는 `cancelledAt`만 채우고 이미 취소됐으면 그대로(알림 없음), 다시 배정하면 `cancelledAt` null·`assignedBy` 호출자입니다. 다시 배정할 때 `attemptCount`·`passedAt`은 지금 규칙 대상 문제의 제출 이력으로 다시 셉니다(취소된 진로만 있으면 대상을 바꿀 수 있어, 이전 대상 문제의 통과가 새 문제의 통과로 보이지 않게 - 11/23 검토로 고침). `firstOpenedAt`은 다시 배정할 때 그대로이고, 대상이 바뀐 진로는 규칙 저장 때 비웁니다(11/29, 위 '진로 규칙 저장') |
 | 시도 수·통과 시각 | execution `SubmissionAttempts.count(userId, assignmentId, problemVersionId)`가 제출 이력을 접수 순으로 읽어 셉니다('코드 변경 판정' - 직전 제출(`SYSTEM_ERROR`·채점 전 제외)과 언어나 정규화한 코드가 다르면 시도, 첫 `ACCEPTED`까지, 통과 시각은 그 제출의 `submittedAt`). execution.md의 `attempts(userId, problemVersionId, includeRuns)`와 달리 과제로도 거르고 실행은 세지 않습니다(같은 버전을 배정한 다른 분반 과제의 제출이 섞이지 않게 - 분반 이동 학생. AI-03 의 `includeRuns`는 AI 영역 몫) |
 | 진행 갱신 | `ProgressUpdates`가 `SubmissionJudged`를 커밋 뒤 새 트랜잭션으로 받아, 과제 버전이면 MAIN 행(없으면 만듦 - 오답 판정에도), 규칙 대상 버전이면 배정된 그 진로 행(없으면 아무것도 안 함)을 고르고 MAIN 행을 `FOR UPDATE`로 잠근 뒤(진로 행도 잠금) `attemptCount`·`passedAt`을 다시 계산해 저장합니다. `AssignmentProgressChanged`를 내고, MAIN 이면 같은 트랜잭션에서 판정 함수를 부릅니다 |
 | 판정 | `TrackJudge.judge(userId, assignmentId)` 하나를 진행 갱신 직후와 30초 주기 작업(`AssignmentSchedules`, `fixedRate` 30초, `primecode.assignment.scheduled=false`면 꺼짐)이 부릅니다. MAIN 행 잠금 → 과제 행 공유 잠금(`FOR SHARE` - 판정 중 규칙 저장·배정이 끼어들지 않게) → 공개된 과제·지금 수강 학생만 → 규칙마다 조건(`BranchConditions`, 위 표 - 처음 연 시각이 없으면 시간 항목은 만족하지 않음) → `INSERT … ON CONFLICT DO NOTHING`이 넣었을 때만 알림. 주기 작업은 공개된 과제의 MAIN 행 중 규칙이 있는데 그 진로 행이 없는 것마다 따로 트랜잭션으로 판정합니다. 시각은 주입한 `Clock`(테스트는 고정 시계)입니다. 30초 주기, ShedLock 없이 시작(이 문서 설계대로 - plan.md 11/23 행의 '1분 주기 작업에 ShedLock'과 다름) |
 | 이벤트 | `AssignmentProgressChanged(userId, assignmentId, sectionId)`, `StudentTrackChanged(userId, assignmentId, sectionId, branch, OPENED·CLOSED)`. 위 서비스 표에 없는 `sectionId`를 더했습니다(대시보드가 진행 중 차시를 찾으려고) |
-| 학생 화면 | 홈 `tracks`와 `solve-view`의 `tracks`(이 과제에서 열린 다른 진로 - 지금 보는 진로 제외), `MyTrackResponse`는 `track`·`title`(대상 문제 제목)·`status`(그 진로 기준). 연습 문제 통과 뒤 원래 과제로 안내하는 값은 따로 두지 않고 `PRACTICE`의 `status = PASSED`입니다(web 이 원래 과제 `track` 없이 다시 엶). 진로 열기는 그 진로 행의 `firstOpenedAt`만 채우고 MAIN 시간은 다시 재지 않습니다. 예측·조사 응답은 과제 버전이나 나에게 열린 진로 대상 버전의 활동만(배정된 적 없는 진로의 활동 400, 취소 409) |
+| 학생 화면 | 홈 `tracks`와 `solve-view`의 `tracks`(이 과제에서 열린 다른 진로 - 지금 보는 진로 제외), `MyTrackResponse`는 `track`·`title`(대상 문제 제목)·`status`(그 진로 기준). 연습 문제 통과 뒤 원래 과제로 안내하는 값은 따로 두지 않고 `PRACTICE`의 `status = PASSED`입니다(web 이 원래 과제 `track` 없이 다시 엶). 진로 열기는 그 진로 행의 `firstOpenedAt`만 채우고 MAIN 시간은 다시 재지 않습니다. 예측·조사 응답은 과제 버전이나 나에게 열린 진로 대상 버전의 활동만(배정된 적 없는 진로의 활동 400, 취소 409). 11/29 사용자 결정: 도전·연습 문제 화면의 '내 제출'은 그 문제 버전의 제출만(`GET /api/me/submissions?problemVersionId=`, 'n번째 제출'도 그 기준, web `374ab71`)이고 AI 도우미 카드는 없습니다([ai.md](ai.md) '구현(11/29)'). 기본 과제 화면의 '내 제출'은 지금처럼 과제 전체(그 과제에서 푼 도전·연습 문제 제출 포함)입니다 |
 | 풀 수 있는 범위 | `StudentAssignments.canSolve(userId, assignmentId, problemVersionId)`(`OK`·`CANCELLED`·`NONE`)를 더했고, 실행·제출·코드 문서·AI 가 부르는 `requireSolvable`(이름·매개변수 그대로)이 이것으로 404·409 `PROBLEM_VERSION_NOT_AVAILABLE`을 냅니다. '문서의 분반 운영'·출제 화면 '분반 과제 문제'(`hasVersionInSections`)와 학생 문서 목록에 진로 대상 버전이 들어갑니다 |
-| 조건이 겹칠 때 | 심화·보충이 둘 다 열릴 수 있게 둠(저장 때 막지 않음) - 제안대로 구현(11/23), 결정 대기([open-questions.md](open-questions.md)) |
+| 조건이 겹칠 때 | 심화·보충이 둘 다 열릴 수 있게 둠(저장 때 막지 않음) - 제안대로 구현(11/23), 결정됨(11/29) |
 | 테스트 | server `BranchConditionsTest`(경계값 15분 0초·3회 → 심화, 15분보다 1밀리초·4회 → 아님, 19분 59초·4회 실패 → 아님, 20분 0초·5회 실패 → 보충), `BranchRuleApiTest`, `TrackJudgeApiTest`(제출로 판정·코드가 같은 재제출은 시도 아님·아무것도 하지 않아도 주기 작업이 보충을 엶·채점 결과와 주기 작업 동시 8건에 한 번·취소 뒤 재배정 없음), `StudentTrackApiTest`, `TrackAccessApiTest`, `TrackStudentViewApiTest`(학생 응답에 진로 조건·`ENRICH`·`REMEDIAL`·'심화'·'보충' 없음, 다른 학생 비노출, 질문 연결·제출 게시판 제외), `TrackDashboardApiTest`, `TrackLiveTest`(실제 엔진, `engineTest` - 원래 과제의 실제 채점 결과로 도전·연습 문제가 열리고, 도전 문제는 대상 버전의 테스트 케이스로 채점해 원래 과제 답은 오답, 연습 문제를 통과해도 원래 과제의 시도·통과는 그대로) |
 | 규칙 응답 대상 이름(11/23 web 단계) | `AssignmentBranchRuleResponse`에 `targetProblemId`·`targetProblemTitle`·`targetVersionNo`를 더했습니다(응답 필드 추가라 호환). 규칙에는 버전 ID 만 있어 교사 화면이 대상 문제 이름을 보일 수 없었기 때문입니다. 분반 과제 목록 `branchRules`와 규칙 저장 응답 둘 다 problem `summaries`·`requireAssignable` 값을 싣습니다(server `BranchRuleApiTest`) |
 | web(11/23) | 교사: 분반 과제 표 '맞춤 진로' 칸(규칙 요약·링크) → `/t/sections/:sectionId/assignments/:assignmentId/tracks`(규칙 카드 - 진로마다 대상 문제 고르기(과제 자신·다른 진로 대상 제외)와 시간·횟수 칸, 처음 고르면 명세서 예 15분·3번 / 20분·5번, 통째 저장과 칸 오류·409 띠 / 학생별 진행 - 기본 과제 상태·시도 수와 진로 상태, 직접 배정·확인 창을 거친 취소, 조교·관리자는 보기만). 대시보드: 타일 '경로 기본·심화·보충' 배지와 학생 상세의 과제별 진로(취소 포함) - 확인 필요 신호 칩과 다른 모양. 학생: 홈 탭 위 '더 풀어 볼 문제'(탭과 상관없이 열린 도전·연습 문제, 연습 문제를 통과하고 원래 과제가 아직이면 '과제로 돌아가기'), 풀이 화면 `?track=CHALLENGE·PRACTICE`(진로 이름, '원래 과제로 돌아가기', 연습 문제 통과 띠, 열린 다른 진로 링크). 카운트다운·조건 값·심화·보충 낱말은 학생 화면에 없습니다(web `noTrackWords.test.ts`와 화면 테스트) |
@@ -419,7 +421,7 @@
 | --- | --- | --- |
 | `ProgressStatus` | `TODO`, `IN_PROGRESS`, `PASSED` | 학생 응답 |
 | `LearningTrack` | `MAIN`, `CHALLENGE`, `PRACTICE` | 학생 응답용 중립 이름. `ENRICH` → `CHALLENGE`, `REMEDIAL` → `PRACTICE` |
-| `CodeStart` | `STARTER`, `EMPTY` | PRIMM-07 |
+| `CodeStart` | `STARTER`, `EMPTY`(11/29 부터 보내지 않음 - 늘 `STARTER`) | PRIMM-07 |
 
 ## 오류 코드
 
