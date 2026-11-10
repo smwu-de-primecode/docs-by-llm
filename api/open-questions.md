@@ -8,15 +8,13 @@
 
 ## 11/29 결정 중 아직 끝나지 않은 것
 
-결정은 났지만 키·push·배포처럼 이 저장소들 밖의 일이 남은 항목입니다.
+결정은 났지만 키·push·배포처럼 이 저장소들 밖의 일이 남은 항목입니다. 로컬 공용 Redis 의 AOF 전환(데이터를 AOF 로 옮긴 뒤 다시 만듦, 키 그대로)·정리본 버킷 1일 수명 규칙과 로컬 S3 에 남은 리허설 객체 4개 지우기는 11/29 메인 세션이 마쳐 지웠습니다.
 
 | 항목 | 결정 | 남은 것 | 맡을 곳 |
 | --- | --- | --- | --- |
 | AI 실제 모델 확인(AI-01·02, SEC-12) | 사용자가 로컬 `infra/.env`에 `AI_API_KEY`를 넣었을 때만 `./gradlew aiLiveTest`(레드팀 `AiRedTeamLiveTest`·맥락 힌트 `AiContextLiveTest`)를 한 번 돌림 | 11/29 까지 키가 없어 돌리지 않음. EXAONE 은 가짜 HTTP 서버로만 확인. 월 비용 상한은 정하지 않음(requirements '확인이 필요한 사항') | 사용자(키), 그 뒤 server |
 | REST API 퍼징 CI(SEC-07) | server CI 에 Schemathesis 4.33.1 짧은 퍼징 | `api-fuzz.yml`을 넣었지만 GitHub Actions 실제 실행은 push 뒤 확인(러너의 psql·Node 24.22.1·`--network host`, 역할마다 60초) | push 뒤 |
 | 시연 서버 11/29 반영 | 11/29 에 메인 세션이 Tailscale SSH 로 배포하고 DB 를 새로 만들어 11/29 시드를 다시 넣음(옛 `seed/out/accounts.csv`는 지우지 않고 옆으로 옮김) | 배포 전. 함께 반영될 것: Redis AOF(처음 바꿀 때 기존 키를 비울지), 정리본 수명 규칙, 화면 `Permissions-Policy`·CORP, `%2F` JSON 400, `AI_*` 환경 변수, 과제 3 Kotlin 시드, 발표 맥의 봇(`bot-students.csv`) | 메인 세션 |
-| 로컬 공용 Redis·SeaweedFS | Redis AOF, 정리본 버킷 수명 1일(로컬·시연) | 다른 작업이 함께 쓰는 `primecode-redis-1`·`primecode-s3-1`은 다시 띄우지 않아 아직 AOF·수명 규칙이 아님(infra `CLAUDE.md` 명령으로 사용자가 바꿈) | 사용자 |
-| 로컬 S3 남은 객체 | 기록한 키 4개만 로컬 SeaweedFS 에서 지움(시연 서버 아님) | 11/29 워크플로의 어느 단계도 하지 않음(키 파일은 저장소 밖 scratchpad) | 메인 세션 |
 
 ## 다른 저장소·문서를 바꿔야 하는 것
 
