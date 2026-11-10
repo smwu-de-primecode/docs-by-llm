@@ -72,8 +72,8 @@
 - **요청·응답:** `ChangeLessonStateRequest`(상태 전체 + `baseVersion`) → 200 `LessonStateResponse`(새 버전).
 - **오류:** 409 `LESSON_STATE_CONFLICT`, `LESSON_ALREADY_ENDED`, `ASSIGNMENT_NOT_OPEN` / 429 `RATE_LIMITED`(빈도 제한 `lesson-state`: 사용자당 5회 / 1초, 제안값, SEC-13).
 - **입력 검사**(400 `VALIDATION_FAILED`, `fieldErrors[].field`에 필드 이름)
-  - `materialId`: 이 분반 과목의 자료.
-  - `materialPage`: `materialId`가 있을 때만 필수, 1 이상 `pageCount` 이하.
+  - `materialId`: 이 분반 과목의 자료. 숨김 삭제한 자료는 지금 상태의 `materialId`와 같을 때만 받고(보여 주던 자료는 이어서 넘김), 새로 고르면 `materialId` 오류('지운 자료는 새로 고를 수 없어요.', 11/29).
+  - `materialPage`: `materialId`가 있을 때만 필수, 1 이상. 11/29 사용자 결정으로 server 는 PDF 를 해석하지 않아 쪽 수 상한은 보지 않고, 교사 화면의 미리 보기 pdf.js 가 쪽 수를 알기 전이나 열지 못하면 다음 쪽 버튼을 막고 학생 화면은 쪽 수보다 큰 쪽이면 마지막 쪽을 보여 줍니다(web `7f2eeee`·`d327f6e`).
   - `assignmentId`: 이 분반의 과제(learning `findSectionAssignment(sectionId, assignmentId)`). 공개 전이면 409 `ASSIGNMENT_NOT_OPEN`.
 - **처리 순서**
   1. 차시를 읽어 범위를 검사하고, 끝난 차시면 409 `LESSON_ALREADY_ENDED`.
@@ -123,25 +123,25 @@
 
 ### 자료 올리기 `POST /api/sections/{sectionId}/materials`
 
-- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, PDFBox 3.0.5). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버는 11/22 부터 true 입니다(infra `deploy/compose.yaml`의 server `MATERIAL_X_ACCEL`, `deploy/nginx.conf`의 `internal` `/_protected/materials/` - 아래 '파일 전달'). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음), 11/20 학생 자료 모드 화면(위 '구현 상태(11/20)')까지 있습니다.
+- **구현 상태(11/17, LIVE-03):** 올리기·목록·파일·지우기를 이 절대로 구현했습니다(server `MaterialService`, 11/17 에는 PDFBox 3.0.5 - 11/29 에 뺌, 아래 '파일 검사'). 파일 전달은 설정 `primecode.storage.material-x-accel`(기본 false = server 가 직접 보냄)이고, 시연 서버는 11/22 부터 true 입니다(infra `deploy/compose.yaml`의 server `MATERIAL_X_ACCEL`, `deploy/nginx.conf`의 `internal` `/_protected/materials/` - 아래 '파일 전달'). web 은 수업 화면의 자료 카드(올리기·미리 보기)와 pdf.js 쪽 보기(`PdfPage`, 잠금이면 넘기는 버튼 없음), 11/20 학생 자료 모드 화면(위 '구현 상태(11/20)')까지 있습니다.
 
 - **요청:** `multipart/form-data`. `title`(텍스트, `CreateMaterialRequest` 규칙)과 `file`(PDF). **응답:** 201 `MaterialResponse`(`subjectId`는 `sectionInfo(sectionId).subjectId`).
 - **파일 검사**(SEC-11). 실패하면 400 `VALIDATION_FAILED`, `fieldErrors[].field = "file"`
   - 크기 20MB 이하(제안값). Spring multipart 한도도 파일 20MB·요청 21MB로 두고, 한도를 넘는 예외도 같은 응답으로 바꿉니다.
   - 첫 바이트가 `%PDF-`. 클라이언트가 보낸 Content-Type과 확장자는 믿지 않습니다.
-  - PDFBox로 열리고, 암호가 없고, 1~300쪽(제안값). 센 쪽수를 `page_count`에 넣습니다.
+  - PDF 를 해석하지 않습니다(11/29 사용자 결정 - 서버 공격면을 줄이려고 크기와 매직 바이트만, server `2bbf589`·`5644c7a`). 11/17~11/28 에는 PDFBox 로 열리고 암호가 없고 1~300쪽인지 보고 쪽수를 `page_count`에 넣었습니다. 이제 깨진·암호 걸린 PDF 도 201 이고 `page_count`는 NULL 입니다(`MaterialResponse.pageCount`는 원래 `integer|null`). 쪽 수·암호·깨짐은 화면의 pdf.js 가 열 때 보고 안내합니다('이 PDF 는 열 수 없어요' 등, web `PdfPage`·`StudentMaterialView`).
 - **요청 크기**(SEC-13): Nginx는 이 경로(`^/api/sections/[0-9]+/materials$`)에만 `client_max_body_size 21m`을 두고, 나머지 `/api`는 기본 1MB를 그대로 둡니다. 로그인 같은 JSON 엔드포인트가 큰 본문을 끝까지 읽지 않게 하기 위해서입니다. 21MB를 넘으면 Nginx가 413으로 끊으므로 web은 올리기 전에 20MB를 확인합니다. 11/22 infra `deploy/nginx.conf`에 넣었습니다(전에는 전역 1m 이라 1MB 넘는 PDF 가 시연 서버에서 413). server 의 다른 요청 상한 4 MiB 보다 Nginx 기본 1MB 가 작아, 1MB~4MiB 요청(큰 템플릿·테스트케이스 저장 등)은 시연 서버에서 Nginx 413 입니다(수치 차이 - 맞추려면 Nginx `/api`를 4m 로, 사용자 확인 필요).
 - **저장:** 저장소 키는 server가 `materials/{subjectId}/{UUID}.pdf`로 만들고 파일 이름을 쓰지 않습니다. 저장소에 먼저 올리고(트랜잭션 밖) 행을 저장하며, 행 저장이 실패하면 올린 객체를 지웁니다.
 
 ### 자료 목록 `GET /api/sections/{sectionId}/materials`
 
-- **응답:** 200 `{ "items": MaterialResponse[] }`, 최근 올린 순. 분반 과목의 자료 전체(같은 과목의 다른 분반이 올린 것 포함)입니다.
+- **응답:** 200 `{ "items": MaterialResponse[] }`, 최근 올린 순. 분반 과목의 자료 전체(같은 과목의 다른 분반이 올린 것 포함)이고, 숨김 삭제한 자료(`deleted_at` 있음, 11/29)는 뺍니다.
 - 과목당 수십 개 수준이라 길이가 정해진 목록으로 둡니다(페이지 없음).
 - 학생 자료실 화면은 4주 범위에 없으므로 학생은 403입니다.
 
 ### 파일 전달 `GET /api/materials/{materialId}/file`
 
-- **범위:** 자료 과목의 분반 운영은 모두, 학생은 '그 자료를 수업에서 본 분반 학생'일 때만(위 '범위'). 아직 보여 주지 않은 자료는 404입니다.
+- **범위:** 자료 과목의 분반 운영은 모두, 학생은 '그 자료를 수업에서 본 분반 학생'일 때만(위 '범위'). 아직 보여 주지 않은 자료는 404입니다. 숨김 삭제한 자료도 같은 범위로 받습니다(수업 기록을 다시 볼 수 있게, 11/29).
 - 상태 기록을 커밋한 뒤 방송하므로, 자료를 바꾼다는 메시지를 받은 학생은 바로 파일을 받을 수 있습니다.
 - **응답:** 200, 본문 없이 아래 헤더를 보내고 Nginx가 저장소에서 파일을 이어 보냅니다.
 
@@ -161,8 +161,9 @@
 
 ### 자료 삭제 `DELETE /api/materials/{materialId}`
 
-- **응답:** 204. **오류:** 409 `MATERIAL_IN_USE`(`lesson_state_log`가 참조하는 자료. 수업 이력을 지키기 위해서).
-- 행 삭제를 커밋한 뒤 저장소 객체를 지웁니다. 객체 삭제가 실패하면 로그만 남깁니다.
+- **응답:** 204. **오류:** 이미 숨김 삭제한 자료는 404. 올린 사람이 아니고 과목 책임 교사도 아니면 403.
+- 수업에서 보여 준 자료(`lesson_state_log`가 참조)는 숨김 삭제입니다: `material.deleted_at`을 채워(db-artifacts V9, 조건부 `UPDATE … WHERE deleted_at IS NULL`이라 동시에 지워도 한 번) 목록에서만 빠지고, 행·수업 기록·저장소 객체는 남습니다(11/29 사용자 결정, server `da02b7a` - 11/17~11/28 에는 409 `MATERIAL_IN_USE`). 보여 준 적 없는 자료는 지금처럼 행 삭제를 커밋한 뒤 저장소 객체를 지우고, 객체 삭제가 실패하면 로그만 남깁니다.
+- 숨김 삭제한 자료의 객체·행을 실제로 지울 시점은 정하지 않았습니다(보유기간 파기는 범위 밖). 리허설 정리(infra `seed/rehearsal.mjs clean`)는 숨긴 자료 행을 지우고 저장소 객체 키를 출력합니다(11/29).
 
 ### STOMP 연결과 세션 (AUTH-04~06, SEC-08)
 
@@ -182,7 +183,7 @@
 | --- | --- |
 | 평소 | Redis 해시 `lesson:{lessonId}:state`가 현재 상태(필드: 상태 필드 5개, `version`, `changedBy`, `changedAt`), `lesson_state_log`가 이력. 버전은 Redis Lua가 올림 |
 | Redis 키가 없음(재시작·비움) | 진행 중인 차시면 `lesson_state_log` 마지막 행으로 다시 채움. 키가 없을 때만 쓰는 Lua라 서버 두 대가 동시에 채워도 한 번. 버전도 그 행의 값 |
-| Redis 가 옛 스냅숏으로 되살아남(강제 종료 뒤 RDB, 11/28) | 키는 있지만 버전이 이력보다 낮음. 상태 변경은 새 버전 행이 이력에 이미 있으면 덮어쓰지 않고 409 `LESSON_STATE_CONFLICT`이고, 충돌하면 Redis 를 이력 마지막 행까지 올림(저장된 버전이 그 행 이하일 때만 쓰는 Lua). 교사 화면은 409 뒤 현재 차시를 다시 받아 이어 바꿈. 바로잡기 전까지 현재 차시 조회는 옛 상태를 돌려주고, 이미 더 높은 버전을 받은 학생은 낮은 버전을 버림 |
+| Redis 가 옛 스냅숏으로 되살아남(11/28 RDB 기본값에서 강제 종료 - 11/29 부터 AOF `appendfsync everysec`이라 잃는 것은 1초 안팎, infra `load/README.md` '결과(11/29 NFR-03 시드 문제)') | 키는 있지만 버전이 이력보다 낮음. 상태 변경은 새 버전 행이 이력에 이미 있으면 덮어쓰지 않고 409 `LESSON_STATE_CONFLICT`이고, 충돌하면 Redis 를 이력 마지막 행까지 올림(저장된 버전이 그 행 이하일 때만 쓰는 Lua). 교사 화면은 409 뒤 현재 차시를 다시 받아 이어 바꿈. 바로잡기 전까지 현재 차시 조회는 옛 상태를 돌려주고, 이미 더 높은 버전을 받은 학생은 낮은 버전을 버림 |
 | 서버 재시작·순차 배포 | 서버 메모리에 상태가 없음. 끊긴 클라이언트가 다른 서버에 다시 연결해 구독하고 현재 차시를 조회 |
 | 이력 기록 실패 | Redis 버전은 이미 올라갔으므로 500을 돌려주고 방송하지 않음. 다음 변경이 다음 번호로 이어지고, 이력 번호에 빈 칸이 생길 수 있음 |
 | 차시 종료 | 상태 키 삭제. 종료를 잊은 차시를 위해 키 TTL 12시간(제안값, 바뀔 때마다 갱신). TTL로 지워져도 위 복구로 다시 채움 |
@@ -222,7 +223,7 @@
 | AUTH-06 | 변경 전에는 다른 화면과 API에 접근 불가 | 임시 비밀번호 계정으로 `/ws` 연결 → 거부(수업 채널 구독·활동 보고 불가) |
 | SEC-08 | 다른 분반의 수업 조회 불가 | 다른 분반 학생의 현재 차시 조회·구독·파일 요청 → 404·구독 거부 |
 | SEC-08 | 학생이 수업 채널에 방송 불가 | 학생 연결로 `/topic/sections/{id}/lesson`에 `LESSON_ENDED` SEND → ERROR 프레임, 다른 구독자는 받지 않음. `/topic/sections/**` 구독 → 거부 |
-| SEC-11 | PDF 형식·크기 검사 | PDF가 아닌 파일, 20MB 초과, 암호 걸린 PDF → 400 |
+| SEC-11 | PDF 형식·크기 검사 | PDF가 아닌 파일(첫 바이트가 `%PDF-` 아님), 20MB 초과 → 400. 암호 걸린·깨진 PDF 는 11/29 부터 받고 화면의 pdf.js 가 안내 |
 
 위 표의 'web 통합 테스트'는 Vitest + Testing Library 로 앱 경로를 그리는 테스트(`renderApp`)입니다. 브라우저 E2E 도구는 두지 않고 실제 브라우저 확인으로 대신합니다.
 
@@ -285,14 +286,14 @@
 | `LESSON_ALREADY_ENDED` | 409 | 이미 끝난 수업이에요. | 끝난 차시를 종료하거나 상태를 바꿀 때 |
 | `LESSON_STATE_CONFLICT` | 409 | 수업 화면이 먼저 바뀌었어요. 바뀐 화면을 확인하고 다시 시도해 주세요. | `baseVersion`이 현재 버전과 다를 때(조교·다른 창이 먼저 바꿈) |
 | `ASSIGNMENT_NOT_OPEN` | 409 | 아직 공개되지 않은 과제예요. 공개일을 바꾼 뒤 열어 주세요. | 공개일 전인 과제를 원격으로 열 때 |
-| `MATERIAL_IN_USE` | 409 | 수업에서 보여 준 자료라 지울 수 없어요. | `lesson_state_log`가 참조하는 자료를 지울 때 |
+| `MATERIAL_IN_USE` | 409 | (11/29 에 지움) | 11/28 까지 수업에서 보여 준 자료를 지울 때. 11/29 사용자 결정으로 숨김 삭제 204 가 되어 오류 코드를 없앰(server `cb8266f`) |
 
 ## 확장 지점
 
 | 기능 | 들어올 자리 | 지금 설계가 막지 않는 이유 |
 | --- | --- | --- |
 | ADM-11 학기 마감 | 마감한 분반의 차시 시작은 409 새 코드(예: `SECTION_ARCHIVED`). 마감할 때 진행 중인 차시는 종료 서비스 함수를 그대로 부름(해제 없음) | 종료가 서비스 함수 하나이고, 오류 코드 추가는 호환되는 변경 |
-| ADM-10 과목 복제 | 저장소 객체를 새 키로 복사(CopyObject)하고 새 과목의 `material` 행을 만듦 | 자료가 과목 단위이고 `storage_key`는 server가 만든 키라 복사본을 따로 둘 수 있음 |
+| ADM-10 과목 복제 | 저장소 객체를 새 키로 복사(CopyObject)하고 새 과목의 `material` 행을 만듦(숨김 삭제한 자료는 뺌) | 자료가 과목 단위이고 `storage_key`는 server가 만든 키라 복사본을 따로 둘 수 있음 |
 | OPS-04 시스템 상태 | STOMP 연결 수, 방송 지연 지표(Micrometer → Prometheus) | 연결·방송이 shared STOMP 설정 한 곳을 지남 |
 | 공지 | 분반 수업 채널의 새 `type` 또는 새 대상 | 받는 쪽이 모르는 `type`을 버림(README) |
 | 학교 관리자 | `LESSON_OPERATE` 배정 표에 열 추가 | 권한 키로 검사 |
