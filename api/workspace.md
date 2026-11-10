@@ -139,7 +139,7 @@
   1. `GETDEL collab:token:{token}`. 없으면 401입니다. 요청의 `documentName`이 토큰의 것과 다르면 401입니다(토큰은 이미 지워짐).
   2. 권한을 다시 봅니다. `OWNER`는 계정이 `ACTIVE`인지, `OPERATOR`는 아직 문서의 분반 운영인지(위 '문서의 분반 운영' 판정).
   3. `readOnly` = 역할이 `OWNER`이고 문서 주인이 진행 중인 차시에서 잠겨 있음. `OPERATOR`는 항상 쓰기 가능입니다.
-- 응답에 실명·닉네임을 넣지 않습니다. 커서 이름표는 web이 역할로 정합니다('선생님'·'학생').
+- 응답에 실명·닉네임을 넣지 않습니다. 커서 이름표는 web이 역할로 정하고('선생님'·'학생'), collab 이 awareness 의 `user` 가 그 연결 역할의 고정 값(이름·색)인지 검사해 다르면 다른 연결에 전달하기 전에 그 연결을 닫습니다(LIVE-06·SEC-01, 11/11 침해 테스트에서 학생이 '선생님'으로 바꿀 수 있던 것을 막음).
 
 ### 문서 상태 읽기(내부) `GET /internal/collab/documents/{documentId}`
 
@@ -215,7 +215,7 @@
 
 | 요구사항 | 맡는 곳 | server·collab이 보장할 것 |
 | --- | --- | --- |
-| LIVE-06 커서 | Yjs awareness(collab이 전달, web y-codemirror가 표시) | 잠긴 학생 연결의 awareness도 전달. collab 2대 사이 awareness도 Redis 확장으로 전달. awareness에 실명을 넣지 않음 |
+| LIVE-06 커서 | Yjs awareness(collab이 전달, web y-codemirror가 표시) | 잠긴 학생 연결의 awareness도 전달. collab 2대 사이 awareness도 Redis 확장으로 전달. awareness에 실명을 넣지 않음. 커서 이름표(`user`)는 연결 역할(`OWNER` '학생'·`OPERATOR` '선생님')의 고정 값만 받고(collab `src/collabServer.ts` 의 `CURSOR_USERS`, web `collabSession.ts` 와 같은 값), 다른 값이면 적용·전달 전에 그 연결을 닫음(11/11). 커서 위치 등 `user` 밖의 칸과 이름표 없는 상태는 그대로 통과. 다른 collab 에서 Redis 로 온 것은 그 collab 이 이미 검사함 |
 | LIVE-07 사용자별 실행 취소 | web `Y.UndoManager`(자기 편집기에서 낸 변경만 추적, y-codemirror 기본) | collab은 받은 업데이트를 바꾸거나 다시 쓰지 않음(서식 정리·정규화 금지). 문서 채우기는 clientID 0의 원격 변경이라 누구의 실행 취소 대상도 아님 |
 
 ### 실행·제출 코드의 출처 ([execution.md](execution.md)와의 경계)
