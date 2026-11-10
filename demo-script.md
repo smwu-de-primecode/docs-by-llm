@@ -74,6 +74,19 @@
 
 `연결됨 27/27명`·`연결됨 1/1명`(두 개)이 찍히면 됩니다. 봇은 수업이 시작되기 전부터 로그인해 있다가 장면 5 의 수업 시작을 받아 활동을 보고합니다. 봇은 과제 1(짝수만 더하기)의 템플릿 코드를 내므로 제출은 대부분 '통과 못 함'이고 대시보드 통과 수는 0 입니다(실제 교실과 비슷).
 
+시연 서버(https://primecode.vvvf.dev)로 할 때는 발표 맥에서 같은 세 명령에 공개 주소를 더해 띄웁니다(11/29 결정). 계정은 그 서버에 넣은 시드의 맥 `infra/seed/out/bot-students.csv`이고, 관리자·교사도 든 `accounts.csv`는 봇에 넘기지 않습니다.
+
+```sh
+cd infra/bot && npm ci
+B=../seed/out/bot-students.csv
+S="--server https://primecode.vvvf.dev --collab wss://primecode.vvvf.dev/collab --origin https://primecode.vvvf.dev"
+node bot.mjs --accounts "$B" $S --from 2 --count 27 --duration 1800
+node bot.mjs --accounts "$B" $S --from 29 --count 1 --submit-every 12 --type-every 900 --run-every 900 --duration 1800
+node bot.mjs --accounts "$B" $S --from 30 --count 1 --idle --duration 1800
+```
+
+봇은 https·Secure 쿠키에서도 코드 수정 없이 붙습니다(11/29 로컬 https 앞단으로 로그인·STOMP·제출 확인, infra `bot/README.md` '시연 서버에 붙이기'). 실제 시연 서버에는 아직 붙여 보지 않았으므로 리허설 때 한 번 띄워 `연결됨`을 봅니다. 현장 네트워크를 타고, 시연 서버는 채점 작업자 1개라 봇 제출이 몰리면 장면 7 에서 '앞에 N명'이 보일 수 있습니다.
+
 ### 4. 시작 직전 확인
 
 - 창 2 대시보드: '아직 수업을 시작하지 않았어요', 학생 30명
@@ -270,7 +283,7 @@
 
 - 주소가 https://primecode.vvvf.dev 하나라 교사·학생 쿠키를 호스트로 나눌 수 없습니다. 교사는 Chrome, 1번 학생은 Chrome 다른 프로필(또는 다른 브라우저), '다른 브라우저·다른 컴퓨터'는 Safari 나 iPad 로 합니다. https 라 Secure 쿠키가 저장됩니다.
 - 시드 계정은 맥의 `infra/seed/out/accounts.csv`·`bot-students.csv`입니다. 시연 서버는 채점 작업자 1개·엔진 CPU 1 이라 Kotlin 이 로컬보다 느립니다.
-- 봇을 어디서 시연 서버에 붙일지는 정하지 않았습니다(결정 대기 - 발표 맥에서 공개 주소로 붙이면 현장 네트워크를 탐).
+- 봇은 발표 맥에서 공개 주소로 붙입니다(11/29 결정, 명령은 '시연 전 준비' 3). 현장 네트워크를 타므로 붙지 않으면 '장애별 대처'의 첫 줄대로 로컬 리허설 환경으로 바꿉니다. 장면 10 의 `board.mjs`도 같은 `--server https://primecode.vvvf.dev --origin https://primecode.vvvf.dev`를 줍니다.
 - 장면 1~2 의 임시 비밀번호·안내문은 공개 서버의 실제 계정이므로 화면에 오래 두지 않고, 시연 뒤 새 학교 계정은 관리자가 정리합니다.
 
 ## 리허설
