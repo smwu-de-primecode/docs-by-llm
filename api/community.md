@@ -253,7 +253,7 @@
 | 권한 | 제출한 과제 분반의 분반 교사. 조교는 403. 관리자 선정(BOARD-05 권장)은 확장 지점입니다 |
 | 선정할 수 있는 제출 | 과제 기본 문제 버전의 판정된 제출입니다(execution `submissions(ids)`의 상태·과제·문제 버전). `EXEMPLARY`는 `ACCEPTED`, `COMMON_MISTAKE`는 `ACCEPTED`·`QUEUED`·`JUDGING`·`SYSTEM_ERROR`가 아닌 제출(제안). 아니면 409 `SUBMISSION_NOT_CURATABLE` |
 | 이유·범위 | `reason`은 앞뒤 공백을 지우고 비면 400입니다. `visibility = PUBLIC`이고 `showAuthor = true`면 400 `VALIDATION_FAILED`(`showAuthor`) |
-| 전체 공개 동의 | `PUBLIC`은 작성자의 `PUBLIC_CODE_SHARING` 동의(취소되지 않은 것)가 있어야 합니다(`curation` 테이블 주석). 없으면 409 `PUBLIC_SHARING_CONSENT_REQUIRED`. server는 identity `Consents.has(userId, PUBLIC_CODE_SHARING)`로 읽기만 하고(11/18 구현), 4주는 동의 행을 테스트 픽스처로 넣습니다. **계획 조정 필요(결정 대기)**: plan.md 11/28 시연 데이터 시드에 `PUBLIC_CODE_SHARING` 동의 행. 동의 화면은 확장 지점입니다 |
+| 전체 공개 동의 | `PUBLIC`은 작성자의 `PUBLIC_CODE_SHARING` 동의(취소되지 않은 것)가 있어야 합니다(`curation` 테이블 주석). 없으면 409 `PUBLIC_SHARING_CONSENT_REQUIRED`. server는 identity `Consents.has(userId, PUBLIC_CODE_SHARING)`로 읽기만 하고(11/18 구현), 4주는 동의 행을 테스트 픽스처와 시연 시드로 넣습니다(11/28 infra seed 가 1~5번 학생에게 보호자 동의 v1 - 제안대로 구현, 결정 대기). 동의 화면은 확장 지점입니다 |
 | 저장 | `section_id` = 과제 분반, `selected_by_scope = TEACHER`, `selected_by` = 호출자. 고유 제약 (`submission_id`, `kind`) 위반은 409 `CURATION_DUPLICATE` |
 | 수용 기준 | BOARD-05 '학교 밖으로 공개하면 작성자는 별명으로만 표시': `PUBLIC` + `showAuthor: true`는 400이고, 다른 학교 조회자의 응답은 `showAuthor`와 관계없이 언제나 `author.kind = NICKNAME`, `userId: null`입니다 |
 
@@ -515,7 +515,7 @@
 | ADM-10 과목 복제 | 변경 없음(게시판은 복사하지 않음) | 게시물이 분반에 매여 있음 |
 | 학교 관리자 | `CONTENT_MODERATE`·`ANONYMOUS_AUTHOR_REVEAL`·`CURATION_SELECT`를 '학교' 범위로, 학교 단위 선정(`selected_by_scope = SCHOOL`) | 권한 키로 검사하고, 열거형에 `SCHOOL`이 있음 |
 | 플랫폼 관리자 선정(BOARD-05 권장) | 같은 선정 POST, `selected_by_scope = PLATFORM`, 권한 키 표에 관리자 열 | 열거형·컬럼이 있음 |
-| 개인정보 동의·파기 | 동의 화면이 `pii.consent_record`를 쓰고, `PUBLIC` 선정은 그대로 읽음 | 지금도 identity `Consents.has` 하나로 확인(4주는 픽스처 행, 시연 시드는 **계획 조정 필요(결정 대기)**). 실명은 identity 서비스 한 곳에서 읽음 |
+| 개인정보 동의·파기 | 동의 화면이 `pii.consent_record`를 쓰고, `PUBLIC` 선정은 그대로 읽음 | 지금도 identity `Consents.has` 하나로 확인(4주는 픽스처 행과 시연 시드 1~5번 학생 동의 행, 제안대로 구현(11/28), 결정 대기). 실명은 identity 서비스 한 곳에서 읽음 |
 | 공지(범위 밖) | 질문 목록의 고정 글 | 목록이 처음부터 페이지 응답이라 필드 추가가 호환 |
 | 수정·삭제, 공감 취소, 채택 변경, 선정 수정 | `PUT /api/questions/{questionId}`, `DELETE /api/questions/{questionId}/reactions/me`, `PUT /api/curations/{curationId}` 등 | 새 경로 추가만 |
 | 새 답변·신고 실시간 알림 | `/user/queue/board`의 새 `type` | 메시지 `type` 추가는 호환 |
