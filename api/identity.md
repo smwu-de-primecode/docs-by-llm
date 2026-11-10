@@ -8,7 +8,7 @@
 | server 패키지 | `identity`(실명은 `identity.pii`에서만 읽음), `audit` |
 | 관련 테이블 | `app_user`, `pii.user_identity`, `pii.consent_record`(읽기), `academic_record`, `bulk_job`, `login_history`, `audit_log` |
 | Redis | `session:user:{userId}`(그 계정의 세션 ID 집합), `login:fail:{loginId}`(연속 로그인 실패 수), `login:code:{userId}`(일회용 로그인 코드) |
-| 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(버킷 `primecode-bulk-jobs`, 키 `학교 ID/UUID.csv`. 반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 **infra 설정 필요(결정 대기)**) |
+| 파일 저장소 | 일괄 생성 업로드를 정리한 CSV(버킷 `primecode-bulk-jobs`, 키 `학교 ID/UUID.csv`. 반영·취소 뒤 삭제, 늦어도 1일 뒤 수명 규칙으로 삭제. 수명 규칙은 결정됨(11/29) - infra `s3-lifecycle.sh`가 SeaweedFS filer TTL 1일로 겁니다) |
 | 주차 | 1주 (차시 종료 때 세션 일괄 해제는 3주, → [lesson.md](lesson.md)) |
 
 ## 개요
@@ -308,7 +308,7 @@
 | 빈도 제한 | `bulk-upload` · 10회 · 1분 · 429 `RATE_LIMITED`(제안값, README '빈도 제한'). 요청자당이고, 같은 키로 다시 보낸 요청과 권한·분반 검사에서 거부된 요청(404·403·400)은 세지 않습니다. 로그인 확인 뒤의 검사 순서는 multipart 크기 상한(파일 512KB·요청 1MB, 넘으면 400 `VALIDATION_FAILED` `file`)과 본문 해석(깨지면 400 `INVALID_REQUEST`) → 폼 바인딩·검증(400 `VALIDATION_FAILED`) → 모르는 칸·NUL(400 `INVALID_REQUEST`) → 권한·학교(404·403) → 멱등 조회 → 분반 → 빈도 제한 → 파일 읽기입니다. 앞의 세 단계가 권한·학교 검사보다 먼저라, 학생이나 다른 학교 교사가 잘못된 폼을 보내면 404·403이 아니라 400을 받습니다(구현에서 정함(11/7)) |
 | 멱등 | 같은 `idempotencyKey`(요청자 기준 고유 제약)면 파일을 다시 읽지 않고 처음 작업을 200 `BulkJobDetailResponse`(아래 GET 상세와 같은 내용)로 돌려줍니다. 동시에 같은 키가 오면 고유 제약 위반을 잡아 먼저 만든 작업을 돌려주고 방금 저장한 파일은 지웁니다. 이때 Hibernate가 고유 제약 위반을 WARN 로그로 남깁니다(ERROR 아님). |
 | 분반 | 호출자가 `targetSectionId`에 `ROSTER_MANAGE`(그 분반의 담당 교사, 관리자)를 가져야 합니다. 볼 수 없는 분반은 404, 보지만 담당 교사가 아니면 403(organization `SectionAccess.require`). organization `sectionInfo(targetSectionId)`의 `schoolId`가 경로의 학교가 아니거나 `schoolYear`가 요청의 `schoolYear`와 다르면 400 `VALIDATION_FAILED`(`targetSectionId`) |
-| 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(제안 1일)으로 반영·취소하지 않아도 지워집니다. **infra 설정 필요(결정 대기):** SeaweedFS 버킷 수명 규칙이 아직 infra에 없고, 생기기 전에는 `BULK_JOB_EXPIRED`가 나지 않습니다. `row_results`에는 행 번호·결과·사유(`SKIPPED`·`CREATED`는 계정 ID)만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
+| 저장 | 원본 파일은 저장하지 않고 읽은 네 칸만 UTF-8 CSV로 정리해 파일 저장소에 둡니다(`file_storage_key`, `file_name`은 원래 이름). 정리본은 실명이 든 임시 파일(NFR-06 예외)이라 일괄 생성 버킷의 수명 규칙(1일, 결정됨(11/29))으로 반영·취소하지 않아도 지워집니다. 수명 규칙은 S3 수명 규칙 API 대신 SeaweedFS filer 설정(`locationPrefix /buckets/primecode-bulk-jobs/`, `ttl 1d`)으로 겁니다(infra `s3-lifecycle.sh`, 시연 서버는 `deploy.sh`가 `docker compose up -d` 뒤 실행 - 11/29). 규칙을 건 뒤 새로 쓰는 정리본에만 적용되고 이미 있던 객체는 남습니다. 로컬 공용 SeaweedFS(`primecode-s3-1`)와 시연 서버에는 11/29 까지 아직 걸지 않았습니다(사용자·배포 몫). 1일 만료는 같은 경로에 1분 TTL 을 걸어 사라짐과 `BULK_JOB_EXPIRED`로 대신 확인했습니다. `row_results`에는 행 번호·결과·사유(`SKIPPED`·`CREATED`는 계정 ID)만 넣고 실명은 넣지 않습니다(V1 COMMENT). |
 | 저장 위치(구현에서 정함(11/7)) | 일괄 생성 전용 버킷 `primecode-bulk-jobs`(설정 `primecode.storage.bulk-job-bucket`, 환경 변수 `S3_BULK_JOB_BUCKET`로 바꿈), 키 `학교 ID/UUID.csv`. 버킷이 없으면 처음 저장할 때 서버가 만들고, 지우기에 실패하면 경고 로그만 남깁니다 |
 | 파일 이름(구현에서 정함(11/7)) | `file_name`은 원래 이름에서 경로 부분을 떼고, 100자를 넘으면 확장자를 남기고 자릅니다. 제어 문자(NUL 포함)가 든 이름은 `file` 칸 오류입니다 |
 | 응답의 실명 | `rows`에 파일에서 읽은 학년·반·번호·이름이 들어갑니다. 요청자가 올린 값이라 감사하지 않습니다. |
@@ -328,7 +328,7 @@
 
 | 결과 | 조건 | `message` 예 |
 | --- | --- | --- |
-| `ERROR` | 학년이 학교급(organization `schoolInfo(schoolId).schoolLevel`) 범위 밖(중학교 1~3), 반·번호가 1~99 정수가 아님, 이름이 비었거나 30자 초과·한글·영문·공백 밖의 문자·첫 글자가 `=`·`+`·`-`·`@`, 같은 파일 앞 행과 학년·반·번호가 같음, 같은 학교·학년도·학년·반·번호의 학적이 있는데 이름이 다름(제안대로 구현(11/7), [결정 대기](open-questions.md)) | 반이 비어 있어요 |
+| `ERROR` | 학년이 학교급(organization `schoolInfo(schoolId).schoolLevel`) 범위 밖(중학교 1~3), 반·번호가 1~99 정수가 아님, 이름이 비었거나 30자 초과·한글·영문·공백 밖의 문자·첫 글자가 `=`·`+`·`-`·`@`, 같은 파일 앞 행과 학년·반·번호가 같음, 같은 학교·학년도·학년·반·번호의 학적이 있는데 이름이 다름(제안대로 구현(11/7), 결정됨(11/29)) | 반이 비어 있어요 |
 | `SKIPPED` | 같은 학교·학년도·학년·반·번호의 학적이 있고 이름도 같음(같은 파일을 다시 올린 경우) | 이미 있는 학생이에요 |
 | `READY` | 그 밖. 반영하면 만들어짐 | — |
 
@@ -354,7 +354,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 요청 → 응답 | 본문 없음 → 200 `BulkJobApplyResponse` |
-| 오류 | 409 `BULK_JOB_STATUS_CONFLICT`(`PREVIEW`가 아님), 409 `BULK_JOB_EXPIRED`(정리본이 수명 규칙으로 지워짐) |
+| 오류 | 409 `BULK_JOB_STATUS_CONFLICT`(`PREVIEW`가 아님), 409 `BULK_JOB_EXPIRED`(정리본이 수명 규칙으로 지워짐). 정리본이 없을 때는 작업 행을 잠가(`SELECT status … FOR UPDATE`, `BulkJobRepository.lockStatus`) 지금 상태를 다시 보고, 아직 `PREVIEW`면 `BULK_JOB_EXPIRED`, 같은 작업의 다른 반영·취소가 먼저 끝나 정리본을 지웠으면 `BULK_JOB_STATUS_CONFLICT`입니다(11/29 통합에서 고침, server `e00a488` - 전에는 동시에 반영하면 늦게 온 요청이 드물게 `BULK_JOB_EXPIRED`) |
 | 1. 트랜잭션 밖 | 정리한 CSV를 다시 읽어(없으면 409 `BULK_JOB_EXPIRED`) 행 검사를 다시 하고, `READY` 행마다 임시 비밀번호와 해시를 미리 만듭니다(해시는 CPU 작업이라 DB 연결을 오래 잡지 않게). 그 전에 상태가 `PREVIEW`가 아니면 바로 409이고, `targetSectionId`가 있으면 호출자의 `ROSTER_MANAGE`를 한 번 봅니다(구현에서 정함(11/7)). |
 | 2. 트랜잭션 안 | ① `UPDATE bulk_job SET status = 'RUNNING' WHERE id = ? AND status = 'PREVIEW'`가 0행이면 409(같은 작업을 두 번 반영할 수 없음). ② `pg_advisory_xact_lock`(키: 학교 ID)으로 같은 학교의 반영을 한 번에 하나씩(다른 작업과 같은 학생을 동시에 만들지 않게). ③ 행마다 학적을 다시 대조하고(그사이 생겼으면 `SKIPPED`), 로그인 ID를 뽑아 `app_user`(`STUDENT`, `must_change_password = true`, `created_by` = 요청자, 별명)·`pii.user_identity`(실명)·`academic_record`를 만듭니다. ④ `targetSectionId`가 있으면 `CREATED` 학생을 organization `enrollStudents`로 수강 배정합니다. ⑤ `row_results`(`READY` → `CREATED` + `userId`), `status = COMPLETED`, `finished_at`, 감사 `BULK_ACCOUNTS_CREATED` |
 | 3. 커밋 뒤 | 정리한 CSV를 지웁니다(`file_storage_key`는 기록으로 남김). 지우기에 실패하면 로그만 남깁니다. |
@@ -532,7 +532,7 @@
 | `ACCOUNT_WITHDRAWN` | 409 | 탈퇴한 계정이에요. | 탈퇴 계정에 임시 비밀번호·로그인 코드·잠금·해제·탈퇴 |
 | `TEACHER_STILL_ASSIGNED` | 409 | 담당하는 분반이 있는 교사예요. 먼저 담당 교사를 바꿔 주세요. | 교사 탈퇴 |
 | `BULK_JOB_STATUS_CONFLICT` | 409 | 지금 작업 상태에서는 할 수 없어요. 새로 고친 뒤 다시 확인해 주세요. | 반영·취소(`PREVIEW` 아님), 안내문 다시 만들기(`COMPLETED` 아님) |
-| `BULK_JOB_EXPIRED` | 409 | 미리보기 기간이 지났어요. 파일을 다시 올려 주세요. | 반영. 정리본이 수명 규칙(제안 1일, **infra 설정 필요(결정 대기)**)으로 지워짐 |
+| `BULK_JOB_EXPIRED` | 409 | 미리보기 기간이 지났어요. 파일을 다시 올려 주세요. | 반영. 정리본이 수명 규칙(1일, infra `s3-lifecycle.sh` - 11/29)으로 지워졌고 작업이 아직 `PREVIEW` |
 
 ## 확장 지점
 
