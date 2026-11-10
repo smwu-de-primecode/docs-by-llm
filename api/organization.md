@@ -214,9 +214,10 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 요청 → 응답 | `MoveSectionMemberRequest` → 200 `SectionMemberResponse`(옮겨 간 분반의 구성원, `realName`은 `null`) |
 | 오류 | 409 `MEMBER_ROLE_NOT_ALLOWED`(학생 구성원이 아님), 409 `DIFFERENT_SUBJECT`, 409 `ALREADY_SECTION_MEMBER`(옮길 분반에 이미 있음, `toSectionId`가 원래 분반인 경우 포함). 원래 분반의 현재 구성원이 아니면 404. 옮길 학생에도 대상 계정 규칙을 적용해 탈퇴 계정은 404입니다(server 28abcd8). 검사 순서는 두 분반 권한(404·403) → 원래 분반의 현재 구성원 아님(404) → 대상 계정 규칙(404·409) → 과목 행 잠금과 권한 재판정 → `DIFFERENT_SUBJECT` → `ALREADY_SECTION_MEMBER`입니다(server 4f7775e). 둘 다 구현에서 정함(11/6) |
 | 권한 | 원래 분반과 옮길 분반 모두 `ROSTER_MANAGE`가 필요합니다. 옮길 분반을 볼 수 없으면 404, 보지만 담당 교사가 아니면 403입니다. |
-| 규칙 | 같은 과목의 분반으로만 옮깁니다(제안). 한 트랜잭션에서 원래 행의 `left_at`을 채우고 옮길 분반에 `STUDENT` 행을 넣거나 되살립니다. |
-| 기록 | `MEMBER_REMOVED`(`detail {movedToSectionId}`), `MEMBER_ADDED`(`detail {movedFromSectionId}`), 이벤트 둘. `detail`에 `role`은 넣지 않습니다 |
-| 수용 기준 | ADM-09 '기존 제출 기록은 원래 분반에'와 '이동 후 두 분반 대시보드에 각각 올바르게': 원래 분반은 명단·실시간 대시보드에서 학생이 빠지고, 과제별 제출 목록에는 기존 제출이 남습니다(이름은 `includeLeft=true` 명단으로 표시). 옮겨 간 분반은 명단·대시보드에 학생이 나타나고, 진행률은 그 분반 과제의 제출로만 셉니다. 제출은 `submission.assignment_id`(분반별 과제)로 원래 분반에 묶여 있으므로 데이터를 옮기지 않습니다. |
+| 규칙 | 같은 과목의 분반으로만 옮깁니다(제안대로 구현, 결정됨(11/29)). 한 트랜잭션에서 원래 행의 `left_at`을 채우고 옮길 분반에 `STUDENT` 행을 넣거나 되살립니다. |
+| 기록 이어 받기(11/29) | `carryOverRecords = true`면 같은 트랜잭션에서 assignment `ProgressCarryOver.carryOver`가 원래 분반 과제의 MAIN 진행 행(처음 연 시각·통과 시각·시도 수)을 새 분반의 같은 문제 버전 과제에 복사합니다(11/29 사용자 결정 - 분반 옮기기 창의 '같은 문제 기록 이어 받기' 체크 상자, 기본 꺼짐, server `a74bd64`, web `c568285`). 새 분반 과제에 이미 기록이 있으면 덮지 않고, 원래 분반의 진행·제출·활동 응답은 그대로입니다. 예측·조사 응답, 코드 문서, 제출 목록, 진로 행은 옮기지 않습니다(진로는 새 분반 규칙으로 30초 주기 작업이 다시 판정). 진행 갱신은 이어 받은 통과 시각을 지우지 않고 시도 수는 큰 쪽을 씁니다(server `3ce72ab`). 끄면(기본) 새 분반에서 0부터입니다 |
+| 기록 | `MEMBER_REMOVED`(`detail {movedToSectionId}`), `MEMBER_ADDED`(`detail {movedFromSectionId}`, 이어 받았으면 `carryOverRecords: true`도), 이벤트 둘. `detail`에 `role`은 넣지 않습니다 |
+| 수용 기준 | ADM-09 '기존 제출 기록은 원래 분반에'와 '이동 후 두 분반 대시보드에 각각 올바르게': 원래 분반은 명단·실시간 대시보드에서 학생이 빠지고, 과제별 제출 목록에는 기존 제출이 남습니다(이름은 `includeLeft=true` 명단으로 표시). 옮겨 간 분반은 명단·대시보드에 학생이 나타나고, 진행률은 그 분반 과제의 제출로만 셉니다(기록 이어 받기를 켜면 같은 문제 버전 과제의 MAIN 진행도, 11/29). 제출은 `submission.assignment_id`(분반별 과제)로 원래 분반에 묶여 있으므로 데이터를 옮기지 않습니다. |
 
 ### POST `/api/sections/{sectionId}/replace-teacher` · 담당 교사 교체
 
@@ -254,7 +255,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | `studentCount` | Int? | 현재 수강 학생 수. 학생에게 `null` |
 | `activeLessonId` | Long? | 진행 중인 차시, 없으면 `null`. lesson `findActiveLessonIds(sectionIds)`로 목록 전체를 한 번에 채움. 3주(LIVE-01)에 추가 |
 
-담당 교사 정보(실명·ID)는 싣지 않습니다. 학생 화면의 '선생님' 표시는 [결정 대기](open-questions.md)이고, server `SectionResponse.forStudent` 주석에도 그렇게 표시했습니다(11/6).
+담당 교사 정보(실명·ID)는 싣지 않습니다. 학생 화면의 '선생님' 표시는 제안대로 구현(11/6), 결정됨(11/29)입니다(server `SectionResponse.forStudent` 주석에는 '결정 대기'가 남아 있음).
 
 **`SectionSettingsResponse`** (새)
 
@@ -335,6 +336,7 @@ workspace의 '문서의 분반 운영'은 새 함수를 두지 않고, 두 사�
 | 필드 | 타입 | 검증 |
 | --- | --- | --- |
 | `toSectionId` | Long | `@Positive` |
+| `carryOverRecords` | Boolean? | 선택(11/29 추가, `null`은 `false`) - 새 분반의 같은 문제 버전 과제에 원래 분반의 MAIN 진행을 이어 받음 |
 
 ## 오류 코드
 
