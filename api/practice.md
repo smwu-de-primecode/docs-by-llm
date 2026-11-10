@@ -108,7 +108,7 @@
 - → 200 `PracticeSolveViewResponse`
 - 규칙
   - 최신 공개 버전 하나로 채웁니다. 지문·입력 방식·함수 시그니처·제한·공개 예제는 problems `solveContent(problemVersionId)`, 할 일은 그 버전 `MAKE` 활동의 `task`(마크다운, seq 순)입니다.
-  - 언어는 허용 ∩ 켜진 언어(허용 순서, JUDGE-10). 템플릿 코드는 싣지 않습니다(빈 코드로 열기, PRAC-02 - 제작 전용 문제의 과제 `codeStart = EMPTY`와 같음).
+  - 언어는 허용 ∩ 켜진 언어(허용 순서, JUDGE-10). 템플릿 코드는 싣지 않습니다(빈 코드로 열기, PRAC-02. 과제는 제작 전용 문제도 템플릿 코드로 열려(`codeStart = STARTER`) 이쪽과 다름).
   - `codes`는 저장한 연습 코드 중 지금 언어 목록에 있는 것만, 마지막 저장 순입니다. web은 첫 항목의 언어로 열고(없으면 첫 언어·빈 코드), 언어를 바꾸면 그 언어 코드를 씁니다. 새로 고쳐도 서버에 저장된 마지막 코드입니다(PRAC-02).
   - 다른 학생의 코드·제출, 숨김 케이스, 모범 답안, 활동 정답은 없습니다.
   - 수업 잠금 중이면 409 `PRACTICE_LOCKED`.
@@ -239,7 +239,7 @@ execution은 practice를 부르지 않습니다. 연습 제출의 교사 열람 
 | PRAC-02 | 언어를 바꿨다가 돌아와도 앞 언어의 코드가 그대로, 새로 고쳐도 마지막으로 저장한 코드 | 언어별 `practice_code` 행, 풀이 화면 `codes`(마지막 저장 순). 테스트 `PracticeSolveApiTest` 같은 이름(11/23). web은 언어별 코드를 따로 들고 언어를 바꾸기 전에 저장 - web `PracticeSolvePage.test` 같은 이름(11/23) |
 | PRAC-02 | 연습 제출이 과제 진도와 대시보드 집계에 들어가지 않음 | `assignment_id`·`session_id` NULL, `SubmissionAccepted`·`CodeRunRecorded` 없음, 진행 갱신이 `assignmentId = null`을 건너뜀. 테스트 `PracticeIsolationApiTest`(같은 버전을 과제로도 배정한 수업 중 분반 - 과제 진도·대시보드 진행률·구간 실행·제출 수·반복 제출 신호·분반 제출 목록·뱃지, 같은 버전을 과제로 내면 들어감까지)와 '연습 제출은 제출 게시판과 우수 코드 선정에 들어가지 않는다'(11/23) |
 | PRAC-03 | 과제를 통과하면 연습 목록에서 '푼 문제' | 상태 `SOLVED`는 그 문제 어느 버전이든 `ACCEPTED` 제출(과제 포함). 테스트 `PracticeIsolationApiTest`(이전 버전 과제 통과도 푼 문제, 복제한 문제의 통과는 원본과 다른 문제, 11/23) |
-| PRAC-03 | 연습에서 통과해도 같은 문제의 과제는 미통과이고 과제의 처음 코드로 열림 | 과제 진행(`assignment_progress`)은 과제 제출만 갱신, 과제 코드 문서(`code_document`)는 `practice_code`를 읽지 않음. 테스트 `PracticeIsolationApiTest` 같은 이름(학생 홈·풀이 화면 미통과, 코드 문서 빈 코드, 11/23) |
+| PRAC-03 | 연습에서 통과해도 같은 문제의 과제는 미통과이고 과제의 템플릿 코드로 열림 | 과제 진행(`assignment_progress`)은 과제 제출만 갱신, 과제 코드 문서(`code_document`)는 `practice_code`를 읽지 않음. 테스트 `PracticeIsolationApiTest` 같은 이름(학생 홈·풀이 화면 미통과, 코드 문서는 연습 코드가 아닌 템플릿 코드, 11/23) |
 | PRAC-04 | 세 학생이 1·2·2번 만에 통과하면 2번, 1·2번이면 1번, 통과한 학생이 없으면 표시하지 않음 | '문제 통계'. 테스트 `PracticeStatsApiTest` 'PRAC-04 세 학생이 1·2·2번 만에 통과하면 2번', '두 학생이 1·2번 만에 통과하면 같은 수라 작은 값 1번', '통과한 학생이 없으면 표시하지 않음', '채점 서버 오류 제출은 셈에서 빼고, 과제·연습과 버전에 상관없이 그 문제의 제출을 접수 시각 순으로 센다'(목록 항목과 풀이 화면 모두, 11/23). web은 최빈값이 null이면 표시하지 않음 - web `practiceText.test`·`PracticeListPage.test` 'PRAC-01 PRAC-04 … 통과한 학생이 없으면 통계를 표시하지 않는다'(11/23) |
 | PRAC-05 | 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부 | `practice-codes`·`practice-submissions` 403 `PRACTICE_NOT_SHARED`, `GET /api/submissions/{id}` 404. 테스트 `PracticeSharingApiTest` 'PRAC-05 나만 보기 학생의 연습 코드·제출을 교사가 API로 요청하면 거부하고 푼 문제 수만 보이며, 고르기 전도 같다'(11/23). web 학생 상세는 나만 보기·고르기 전이면 코드·제출을 요청하지 않음 - web `PracticeRecord.test`(11/23) |
 | PRAC-05 | 다시 보여 주기로 바꾸면 지난 기록도 보임 | 기록별 공개 여부 없이 지금 설정으로 판정. 테스트 'PRAC-05 다시 보여 주기로 바꾸면 지난 기록도 보임'·'연습 제출 상세는 … 나만 보기면 지난 제출도 404'(11/23) |
