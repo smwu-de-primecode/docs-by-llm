@@ -10,6 +10,7 @@
 | `stomp/code-documents.schema.json` | `/user/queue/code-documents`: `EDIT_LOCK_CHANGED` | server → 잠긴 학생 web(LIVE-05) |
 | `redis/collab-control.schema.json` | Redis Pub/Sub `collab:control`: `EDIT_LOCK_CHANGED`, `ACCESS_REVOKED` | server → collab(LIVE-05, SEC-08) |
 | `redis/stomp-relay.schema.json` | Redis Pub/Sub `stomp:relay`: 서버 사이 STOMP 전달 `{destination, userId, body}`(11/29) | server → 모든 server(NFR-04) |
+| `redis/stomp-left-section.schema.json` | Redis Pub/Sub `stomp:left-section`: 분반에서 빠진 사용자 ID 글자(11/29) | server → 모든 server(NFR-04, SEC-08) |
 | `stomp/lessons.schema.json` | `/topic/sections/{sectionId}/lesson`: `LESSON_STARTED`, `LESSON_STATE_CHANGED`, `LESSON_ENDED`, `SECTION_SETTINGS_CHANGED`(11/19) | server → 분반 구성원 web(LIVE-01~04, AUTH-04, DASH-04) |
 | `stomp/activity-reports.schema.json` | `SEND /app/lessons/{lessonId}/activity`: `ACTIVITY_REPORT` | 학생 대표 탭 web → server(PRIMM-09, DASH-01·03·04·08) |
 | `stomp/dashboard.schema.json` | `/topic/sections/{sectionId}/dashboard`: `DASHBOARD_STUDENTS_CHANGED`(타일 `tracks` 학생별 경로는 11/23), `ALERT_CREATED`(11/19), `ALERT_REVIEWED`·`DASHBOARD_ROSTER_CHANGED`(11/20) | server → 분반 운영 web(DASH-01·03·05·06·09, PRIMM-09·10, ADM-09) |
