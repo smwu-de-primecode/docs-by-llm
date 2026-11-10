@@ -39,7 +39,7 @@ API 서버와 동시 편집 서버는 여러 대로 늘릴 수 있습니다(NFR-
 | 모니터링 | Prometheus, Grafana | 1 | 지표 수집과 대시보드 |
 | 부하 테스트 | k6 | 1 | 학급 여러 개가 동시에 실행·제출하는 시나리오 검증 |
 | 코드 분석 워커 | Python(`ast`) | 3 | 표절·잦은 오답 군집·학습 경향 분석. Redis 큐에서 작업 수신 |
-| 외부 LLM API | 미정 | 3 | AI 피드백 생성과 자연어 규칙 변환. API 서버만 호출 |
+| 외부 LLM API | LG EXAONE(K-EXAONE 2.5) 기본, 설정으로 Anthropic Claude(11/29 사용자 결정, [ai.md](api/ai.md)) | 3(4주 조건부로 구현) | AI 피드백 생성과 자연어 규칙 변환. API 서버만 호출 |
 
 ## 코드 실행 엔진
 
@@ -101,8 +101,8 @@ PRIMM의 조사 단계에서 학생이 살펴보는 코드는 교사가 준 템�
 | --- | --- | --- |
 | PostgreSQL (`public`) | 학교·분반·문제·제출·질문 등 영속 데이터, 수업 상태 변경 이력, 활동 이벤트 요약, 감사 로그 | 기록과 분석의 원본 |
 | PostgreSQL (`pii`) | 실명, 교사 이메일, 개인정보·보호자 동의 기록 | 접근 권한을 스키마 단위로 분리 |
-| Redis | 로그인 세션, 수업 실시간 상태, 실행·채점 대기열, 제출 빈도, 접속·마지막 반응 시각, 이벤트 집계 버퍼 | 원자적 연산과 서버 간 공유 |
-| 오브젝트 스토리지 | PDF 수업 자료 원본 | 대용량 파일. API가 권한을 확인한 뒤 Nginx X-Accel-Redirect로 같은 출처에서 전달(COEP 때문에 서명된 URL 직접 다운로드는 쓰지 않음) |
+| Redis | 로그인 세션, 수업 실시간 상태, 실행·채점 대기열, 제출 빈도, 접속·마지막 반응 시각, 이벤트 집계 버퍼 | 원자적 연산과 서버 간 공유. AOF(`appendonly yes`·`appendfsync everysec`)로 지속해 강제 종료 때도 1초 안팎만 잃음(11/29 사용자 결정, NFR-05) |
+| 오브젝트 스토리지 | PDF 수업 자료 원본(숨김 삭제해도 남음, 11/29), 일괄 생성 정리본(버킷 수명 1일) | 대용량 파일. API가 권한을 확인한 뒤 Nginx X-Accel-Redirect로 같은 출처에서 전달(COEP 때문에 서명된 URL 직접 다운로드는 쓰지 않음) |
 | 브라우저 | 대표 탭 잠금(Web Locks), WebAssembly 실행 엔진 캐시, Python 실시간 추적 기록 | 서버로 보낼 필요가 없는 상태 |
 | 실행 엔진 내부 저장소 | 컴파일 결과 캐시(go-judge 파일 캐시) | API 서버가 제출을 마치면 지우고, 엔진이 30분 뒤 남은 것을 정리. 결과는 API 서버가 받아 우리 DB에 기록 |
 
@@ -123,7 +123,7 @@ Redis 키는 다음과 같이 설계합니다.
 | `hocuspocus:code-document:{documentId}:lock` | 문자열 (TTL 1초) | 같은 문서를 두 대가 함께 저장하지 않게 하는 저장 잠금. 못 잡은 쪽은 저장을 건너뜀 |
 | `hocuspocus#reply:{identifier}` | Pub/Sub 채널 | 동시 편집 서버마다 하나인 답 채널(동기화 요청에 대한 다른 서버의 답) |
 | `lesson:{sessionId}:presence` | 정렬 집합 | 학생 ID → 마지막 반응 시각. 무활동 학생 조회 |
-| `exec:queue:run, exec:queue:grade` | 정렬 집합 | 실행·제출 ID → 접수 시각. 실행 대기열을 먼저 처리하고, 학생당 실행·제출 빈도는 `rate:run:{userId}`·`rate:submit:{userId}`로 제한([API 공통 규칙](api/README.md) '빈도 제한'). 대기 순번 = `ZRANK` |
+| `exec:queue:run, exec:queue:grade` | 정렬 집합 | 멤버 `run:{serverRunId}:{userId}`·`submission:{submissionId}:{userId}`(검증 작업은 `verification:{problemVersionId}:{jobId}`), 점수 = `exec:queue:seq`(`INCR`) 접수 순서 번호(설계 때의 '접수 시각' 대신, [execution.md](api/execution.md) '대기열'). 실행 대기열을 먼저 처리하고, 학생당 실행·제출 빈도는 `rate:run:{userId}`·`rate:submit:{userId}`로 제한([API 공통 규칙](api/README.md) '빈도 제한'). 대기 순번 = `ZRANK` |
 | `submit:rate:{userId}` | 정렬 집합 | 최근 제출 시각. 3분 창으로 잦은 제출 판정 |
 | `lesson:{sessionId}:events:{userId}` | 해시 | 현재 집계 구간의 키 입력·실행·붙여넣기 수. 10초마다 `activity_event_summary`에 기록 |
 
@@ -342,6 +342,7 @@ erDiagram
         bigint subject_id FK
         text storage_key UK
         integer page_count
+        timestamptz deleted_at
     }
     section {
         bigint id PK
@@ -583,7 +584,7 @@ erDiagram
 | 문제·PRIMM | `execution_trace` | 조사 단계용 사전 생성 추적 기록(언어·입력별) | 3 |
 | 문제·PRIMM | `reference_solution` | 언어별 모범 답안과 테스트케이스 검증 시각 | 1 |
 | 수업 운영 | `assignment` | 분반별 과제 배정, 진도 순서, 게시판 공개 기준 | 1 |
-| 수업 운영 | `material` | PDF 수업 자료(과목 단위로 공유) | 2 |
+| 수업 운영 | `material` | PDF 수업 자료(과목 단위로 공유). 수업에서 보여 준 자료를 지우면 `deleted_at`만 채우는 숨김 삭제(V9, 11/29), `page_count`는 11/29 부터 새 자료는 NULL | 2 |
 | 수업 운영 | `lesson_session` | 수업 차시. 분반당 진행 중인 차시 1개 | 2 |
 | 수업 운영 | `lesson_state_log` | 화면 모드·잠금·페이지·배정 과제 변경 이력 | 2 |
 | 수업 운영 | `session_participant` | 차시별 접속 여부와 참여 시간 | 2 |
