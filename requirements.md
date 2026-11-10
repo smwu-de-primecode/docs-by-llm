@@ -244,7 +244,7 @@ AI 피드백은 권장 항목입니다. 다만 AI-01을 구현한다면 AI-02\~A
 | SEC-07 | 퍼징 | REST API(OpenAPI 기반 Schemathesis, server CI에서 짧게 실행), CSV·엑셀 가져오기, 채점 래퍼 생성기, 추적 기록·JSONB 파서, STOMP·동시 편집 메시지 처리를 속성 기반 테스트(server는 jqwik, collab은 fast-check 없이 씨앗을 고정한 직접 생성기)와 퍼징으로 검증합니다(CI 퍼징·도구는 11/29 사용자 결정). | 퍼징 중 500 오류·프로세스 중단 0건, CI에서 짧은 퍼징 실행 |
 | SEC-08 | 접근 제어 | 모든 API에서 서버가 권한 키와 분반 소속을 검사합니다. 다른 학생의 제출·코드·AI 대화를 ID만으로 조회할 수 없습니다. | 역할별 접근 제어 테스트(학생 A가 학생 B의 제출 ID로 조회하면 거부) |
 | SEC-09 | 인증·세션 | 비밀번호는 Argon2id 또는 bcrypt로 해시하고, 로그인할 때 세션 ID를 새로 발급하며(세션 고정 방지), 로그인 시도를 제한합니다. | 로그인 전후 세션 ID가 다름 |
-| SEC-10 | 전송·보안 헤더 | HTTPS와 HSTS, CSP, COOP·COEP, `X-Content-Type-Options`, `frame-ancestors`를 적용합니다. | 보안 헤더 점검 자동 테스트 |
+| SEC-10 | 전송·보안 헤더 | HTTPS와 HSTS, CSP, COOP·COEP·CORP(`same-origin`, 화면 정적 파일 포함), `Permissions-Policy`(쓰지 않는 카메라·마이크·위치 등 끔), `X-Content-Type-Options`, `frame-ancestors`를 적용합니다(화면의 CORP와 `Permissions-Policy`는 11/29 사용자 결정). | 보안 헤더 점검 자동 테스트 |
 | SEC-11 | 파일 업로드·내보내기 | CSV·엑셀·PDF는 형식과 크기를 검사합니다. 내보내는 CSV·엑셀은 `=`·`+`·`-`·`@`로 시작하는 셀을 이스케이프합니다(수식 주입 방지). | 수식으로 시작하는 이름이 내보낸 파일에서 실행되지 않음 |
 | SEC-12 | AI 프롬프트 인젝션 | 시스템 지시와 학생 입력을 분리하고, 학생 코드는 데이터로만 전달합니다(AI-02). AI에는 도구 호출 권한을 주지 않습니다. | AI-02의 레드팀 질문 목록 통과 |
 | SEC-13 | 서비스 거부 | 코드 길이·요청 크기·WebSocket 메시지 크기에 상한을 두고, 실행·제출·AI 요청 빈도를 제한합니다. | 상한을 넘는 요청 거부 |
