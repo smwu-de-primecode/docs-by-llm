@@ -83,7 +83,7 @@
 | 항목 | 지금 | 문서 |
 | --- | --- | --- |
 | 잠금 다시 읽기가 실패할 때(LIVE-05) | collab 은 server 가 응답하지 않으면 로그만 남기고 이전 상태 유지(잠금 알림이었다면 학생이 계속 씀) | [ADR-002](../adr/002-collaborative-editing.md) '남은 결정' 1 |
-| collab 2대일 때 awareness clientID 기록 틈(LIVE-06·NFR-04) | 11/11 collab 이 커서 이름표를 연결 역할의 값만 받고 연결마다 자기 clientID 하나만 올리게 했지만(전의 '이름표 위조' 항목은 이걸로 막음), clientID 주인 기록이 collab 한 대 안이라 2대일 때 다른 collab 에만 붙은 사람의 clientID 로 새 연결이 처음 올리는 것은 막지 못함(시연 서버는 한 대) | [workspace.md](workspace.md), [ADR-002](../adr/002-collaborative-editing.md) '남은 결정' 2 |
+| collab 2대일 때 awareness clientID 기록 틈(LIVE-06·NFR-04) | 11/11 collab 이 커서 이름표를 연결 역할의 값만 받고 연결마다 자기 clientID 하나만 올리게 했지만(전의 '이름표 위조' 항목은 이걸로 막음), clientID 주인 기록이 collab 한 대 안이라 2대일 때 다른 collab 에만 붙은 사람의 clientID 로 새 연결이 처음 올리는 것은 막지 못함(시연 서버는 한 대). 한 대에서도 교사·학생 연결이 모두 끊겨 문서가 collab 메모리에서 내려가면(collab 재시작 뒤도 같음) 기록이 사라져, 학생이 교사가 쓰던 clientID 로 먼저 붙으면 받아들여지고 교사가 다시 붙을 때 교사 연결이 닫힘(학생 연결이 끊기면 20초 안에 저절로 회복, 데이터 손실 없음, 11/11 E2E 재현) | [workspace.md](workspace.md), [ADR-002](../adr/002-collaborative-editing.md) '남은 결정' 2 |
 | 숨김 케이스의 오류 줄 번호로 숨김 입력 복원(JUDGE-14) | 오류 종류와 학생 코드 기준 줄 번호를 보여 주므로, 줄 번호가 달라지는 제출을 여러 번 내면 숨김 입력을 복원할 수 있음(11/11 침해 테스트에서 제출 5번으로 복원 확인) | [execution.md](execution.md) |
 | 비밀번호 뿌리기와 길이만 보는 비밀번호 규칙(AUTH-07·SEC-09) | 비밀번호 하나를 여러 계정에 시도하는 '뿌리기'가 막히지 않고, 비밀번호 규칙은 길이만 봄(11/11 침해 테스트) | [identity.md](identity.md) |
 | 수업 자료 PDF 는 크기와 첫 5바이트만 검사(SEC-11·LIVE-03) | 20MB 이하와 첫 5바이트 `%PDF-` 만 보고 PDF 를 해석하지 않으므로 깨진·암호 걸린 PDF 도 201(11/29 결정). 검사를 강화할지는 정해야 함 | [lesson.md](lesson.md) |
