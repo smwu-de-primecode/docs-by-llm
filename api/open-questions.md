@@ -38,7 +38,7 @@
 | **AI(AI-01)** | | | |
 | 진로 문제 AI 거부 코드 | 새 409 `AI_NOT_ALLOWED_FOR_TRACK`(풀 수 있는 버전이라 404 대신 상태 충돌) | 404 로 숨김 | [ai.md](ai.md) |
 | 11/29 전 진로 문제 AI 대화 | 학생·교사 조회는 그대로, 새 질문만 409 | 지우거나 숨김 | [ai.md](ai.md) |
-| EXAONE 응답 대기·길이 | 응답 40초, `max_tokens` 4096(추론 포함), `reasoning_effort` low | 키를 넣은 뒤 `aiLiveTest`로 길이 끊김(503)·시간 초과를 보고 정함 | [ai.md](ai.md) |
+| EXAONE 응답 대기·길이 | 응답 60초(12/3 사용자 결정 - 40초에서 늘림), `max_tokens` 4096(추론 포함), `reasoning_effort` low | 키를 넣은 뒤 `aiLiveTest`로 길이 끊김(503)·시간 초과를 보고 정함 | [ai.md](ai.md) |
 | EXAONE 답의 코드 펜스 | 글 전체를 감싼 펜스 하나와 앞뒤 공백을 벗기고 안은 엄격하게 검사 | 벗기지 않음(형식 오류 503 이 늘 수 있음) | [ai.md](ai.md) |
 | EXAONE 토큰 수 | `usage.completion_tokens`를 `ai_message.output_tokens`에 그대로(추론 토큰 포함 여부는 문서에 없음) | 키를 넣은 뒤 `reasoning_tokens`와 견줘 정함 | [ai.md](ai.md) |
 | `AI_PROVIDER` 빈 값·오타 | server 가 뜨지 않음(빠른 실패). 로컬 `.env.example`은 `exaone`으로 채워 두고, 시연 compose 는 빈 값이면 `exaone` | 모르는 값이면 기본 제공사 | [ai.md](ai.md) |
